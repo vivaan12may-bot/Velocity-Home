@@ -2,10 +2,6 @@ package app.jarvis
 
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
 import android.app.Activity
 import android.content.Intent
 import android.graphics.drawable.Drawable
@@ -24,7 +20,6 @@ import android.content.pm.PackageManager
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
-import kotlin.random.Random
 
 internal class RadialLauncher(
     private val activity: Activity,
@@ -57,7 +52,6 @@ internal class RadialLauncher(
     private var longPressRunnable: Runnable? = null
 
     private val entries = mutableListOf<AppEntry>()
-    private var lightningView: LightningView? = null
 
     private fun dp(value: Int): Int = (value * density).toInt()
 
@@ -180,15 +174,6 @@ internal class RadialLauncher(
         val radius = dp(112).toFloat()
         val bubbleSize = dp(65)
 
-        val lightning = LightningView(activity, host.width, host.height, density)
-        lightningView = lightning
-        host.addView(
-            lightning,
-            0,
-            FrameLayout.LayoutParams(host.width, host.height, Gravity.TOP or Gravity.START)
-        )
-        lightning.start()
-
         // Keep the Reactor's continuous orbit/pulse animation running while the menu opens.
         normalScaleX = reactor.scaleX
         normalScaleY = reactor.scaleY
@@ -263,10 +248,6 @@ internal class RadialLauncher(
         active = false
         closing = true
         cancelLongPress()
-
-        lightningView?.stop()
-        lightningView?.let { host.removeView(it) }
-        lightningView = null
 
         entries.forEachIndexed { index, entry ->
             val bubble = entry.view ?: return@forEachIndexed
@@ -444,75 +425,3 @@ internal class RadialLauncher(
 }
 
 
-
-private class LightningView(
-    context: android.content.Context,
-    private val viewWidth: Int,
-    private val viewHeight: Int,
-    private val density: Float
-) : View(context) {
-    private val random = Random(System.nanoTime())
-    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.rgb(35, 145, 255)
-        style = Paint.Style.STROKE
-        strokeWidth = 3.2f * density
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-        alpha = 75
-    }
-    private val boltPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.rgb(115, 205, 255)
-        style = Paint.Style.STROKE
-        strokeWidth = 1.35f * density
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-        alpha = 230
-    }
-    private val path = Path()
-    private var animator: ValueAnimator? = null
-
-    fun start() {
-        animator?.cancel()
-        animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 95L
-            repeatCount = ValueAnimator.INFINITE
-            addUpdateListener { invalidate() }
-            start()
-        }
-    }
-
-    fun stop() {
-        animator?.cancel()
-        animator = null
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val cx = viewWidth / 2f
-        val cy = viewHeight / 2f
-        val count = random.nextInt(2, 5)
-        repeat(count) {
-            val angle = random.nextDouble(0.0, Math.PI * 2.0)
-            val inner = random.nextFloat() * 16f * density + 48f * density
-            val outer = random.nextFloat() * 35f * density + 95f * density
-            val sx = cx + (cos(angle) * inner).toFloat()
-            val sy = cy + (sin(angle) * inner).toFloat()
-            val ex = cx + (cos(angle) * outer).toFloat()
-            val ey = cy + (sin(angle) * outer).toFloat()
-            path.reset()
-            path.moveTo(sx, sy)
-            val segments = random.nextInt(3, 6)
-            for (step in 1 until segments) {
-                val t = step.toFloat() / segments
-                val px = sx + (ex - sx) * t + random.nextFloat().minus(0.5f) * 30f * density
-                val py = sy + (ey - sy) * t + random.nextFloat().minus(0.5f) * 30f * density
-                path.lineTo(px, py)
-            }
-            path.lineTo(ex, ey)
-            glowPaint.alpha = random.nextInt(35, 90)
-            boltPaint.alpha = random.nextInt(130, 245)
-            canvas.drawPath(path, glowPaint)
-            canvas.drawPath(path, boltPaint)
-        }
-    }
-}
