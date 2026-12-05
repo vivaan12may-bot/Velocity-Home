@@ -536,6 +536,11 @@ class HomeActivity : Activity() {
                 setOnClickListener { openWeather() }
             }
             info.addView(weatherView)
+            thread {
+                val up = Bridge(cfg.bridgeUrl).isUp()
+                runOnUiThread { linkUp = up }
+                if (up) Jarvis(this@HomeActivity).syncPlans()
+            }
             addView(info)
         })
         v.addView(Barcode(this, faded(theme().accent, 130)), LinearLayout.LayoutParams(-1, dp(9)).apply { setMargins(0, 0, 0, dp(10)) })
