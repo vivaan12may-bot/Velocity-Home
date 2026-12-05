@@ -598,6 +598,20 @@ class Barcode(ctx: Context, private val color: Int, private val seed: Int = 5) :
     }
 }
 
+/** A row of thin bars, filled up to [fraction]. Used by other UI indicators. */
+class Segments(ctx: Context, private val fraction: Float, private val color: Int) : View(ctx) {
+    private val p = Paint()
+
+    override fun onDraw(c: Canvas) {
+        val n = 34
+        val step = width.toFloat() / n
+        repeat(n) { i ->
+            p.color = if ((i + 0.5f) / n <= fraction) color else faded(color, 38)
+            c.drawRect(i * step, 0f, i * step + step * 0.62f, height.toFloat(), p)
+        }
+    }
+}
+
 /** Live battery bars at the right of Search Apps: green above 20%, red at 20% or below. */
 class BatterySegments(ctx: Context) : View(ctx) {
     private val p = Paint()
