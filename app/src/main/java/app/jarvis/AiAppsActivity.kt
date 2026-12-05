@@ -141,7 +141,8 @@ class AiAppsActivity : Activity() {
         focusedPackage = preferences.getString("focused_package", null)
 
         buildPage()
-        // Page content is drawn immediately; app discovery runs off the UI thread.
+        // Render the known AI app icons immediately; replace with real installed apps after scan.
+        displayInitialApps()
 
     }
 
@@ -203,6 +204,31 @@ class AiAppsActivity : Activity() {
 
         page.addView(content, FrameLayout.LayoutParams(-1, -1))
         setContentView(page)
+    }
+
+    private fun displayInitialApps() {
+        val placeholders = aiAppTargets.map { target ->
+            val iconId = resources.getIdentifier(target.drawableName, "drawable", packageName)
+            val icon = if (iconId != 0) {
+                getDrawable(iconId) ?: getDrawable(android.R.drawable.sym_def_app_icon)!!
+            } else {
+                getDrawable(android.R.drawable.sym_def_app_icon)!!
+            }
+
+            InstalledApp(
+                name = target.name,
+                packageName = target.packageName,
+                icon = icon,
+                missing = true,
+                storePackage = target.storePackage,
+                downloadUrl = target.downloadUrl
+            )
+        }
+
+        appList.removeAllViews()
+        placeholders.forEach { app ->
+            appList.addView(createAppRow(app))
+        }
     }
 
     private fun refreshAppsAsync() {
