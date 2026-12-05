@@ -520,15 +520,8 @@ class HomeActivity : Activity() {
             override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
             override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
             override fun afterTextChanged(e: Editable) {
-                val q = e.toString()
-                val labels = apps.keys.toList()
-                val one = uniqueApp(q, labels)
-                if (one != null) {
-                    e.clear()
-                    Launch.app(this@HomeActivity, apps.getValue(one))
-                    return
-                }
-                showApps(q)
+                // Typing only filters the list. Never launch an app or clear the query automatically.
+                showApps(e.toString())
             }
         })
         v.addView(searchBar(search), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
