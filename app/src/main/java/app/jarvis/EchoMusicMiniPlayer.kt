@@ -40,6 +40,7 @@ class EchoMusicMiniPlayer(context: Context) : LinearLayout(context) {
     private var controller: MediaController? = null
     private var currentArtwork: Bitmap? = null
     private var launchRequestedAt = 0L
+    private var autoPlayWhenSessionAppears = false
     private val handler = Handler(Looper.getMainLooper())
     private val refresh = object : Runnable {
         override fun run() {
@@ -164,6 +165,10 @@ class EchoMusicMiniPlayer(context: Context) : LinearLayout(context) {
             playPause.setImageDrawable(RecordIcon(RecordIcon.Kind.PLAY, Color.WHITE))
             return
         }
+        if (autoPlayWhenSessionAppears) {
+            autoPlayWhenSessionAppears = false
+            runCatching { active.transportControls.play() }
+        }
         val metadata = active.metadata
         title.text = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() } ?: "EchoMusic"
         artist.text = metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() }
@@ -218,9 +223,10 @@ class EchoMusicMiniPlayer(context: Context) : LinearLayout(context) {
             return
         }
         launchRequestedAt = System.currentTimeMillis()
+        autoPlayWhenSessionAppears = true
         openEcho()
-        // Opening EchoMusic from a real widget tap is allowed by Android. Once its session appears,
-        // the user can tap the widget's real play control; no fake/local pause state is shown.
+        // The session is polled until EchoMusic registers; then the real session receives PLAY.
+        // Android may bring EchoMusic forward when its UI must be launched (see platform limits).
         handler.postDelayed(refresh, 400L)
     }
 
