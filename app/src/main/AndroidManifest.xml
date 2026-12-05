@@ -51,6 +51,11 @@
       </intent-filter>
       <meta-data android:name="android.service.wallpaper" android:resource="@xml/wallpaper" />
     </service>
+    <service android:name=".EchoMediaListener" android:label="Jarvis EchoMusic controls" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
+      <intent-filter>
+        <action android:name="android.service.notification.NotificationListenerService" />
+      </intent-filter>
+    </service>
     <service android:name=".VoiceService" android:exported="false" android:foregroundServiceType="microphone" />
     <service android:name=".WatcherService" android:exported="false" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
       <intent-filter>
