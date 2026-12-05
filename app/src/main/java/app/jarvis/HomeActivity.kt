@@ -111,7 +111,6 @@ class HomeActivity : Activity() {
     private var shownTab = 0
     private var screenTimeExpanded = false
     private var sensexView: TextView? = null
-    private var weatherView: TextView? = null
     private var weatherFetchInProgress = false
     private var bottomBarView: View? = null
     private val radialDimViews = mutableListOf<View>()
@@ -166,7 +165,6 @@ class HomeActivity : Activity() {
         render()
         sensexHandler.removeCallbacks(sensexRefresh)
         sensexHandler.post(sensexRefresh)
-        fetchWeather()
         wakeVoice()
         // Recents and app transitions show the system wallpaper, not this screen: make that Jarvis too.
         JarvisWallpaper.ensure(this)
@@ -359,34 +357,6 @@ class HomeActivity : Activity() {
         }
     }
 
-    private fun fetchWeather() {
-        if (weatherFetchInProgress) return
-        weatherFetchInProgress = true
-        thread {
-            var result: String? = null
-            try {
-                val connection = (URL("https://wttr.in/?format=%C+%t").openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 6500
-                    readTimeout = 6500
-                    requestMethod = "GET"
-                    setRequestProperty("User-Agent", "Mozilla/5.0 JARVIS-Home")
-                }
-                try {
-                    result = connection.inputStream.bufferedReader().use { it.readText() }.trim().replace("+", " ").takeIf { it.isNotBlank() }
-                } finally { connection.disconnect() }
-            } catch (_: Exception) { result = null }
-            runOnUiThread {
-                weatherFetchInProgress = false
-                weatherView?.text = result?.let { "WEATHER  $it" } ?: "WEATHER"
-            }
-        }
-    }
-
-    private fun openWeather() {
-        runCatching {
-            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://wttr.in/")))
-        }.onFailure { Toast.makeText(this, "Weather couldn't be opened", Toast.LENGTH_SHORT).show() }
-    }
     private fun openTradingView() {
         val appIntent = packageManager.getLaunchIntentForPackage("com.tradingview.tradingviewapp")
         if (appIntent != null) {
@@ -531,15 +501,6 @@ class HomeActivity : Activity() {
             }
             info.addView(mono(day("EEEE"), 12f, theme().alt).apply { gravity = Gravity.END })
             info.addView(mono(day("d MMMM"), 12f, theme().muted).apply { gravity = Gravity.END })
-            weatherView = mono("WEATHER", 10f, theme().muted).apply {
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                gravity = Gravity.END
-                setPadding(0, dp(4), 0, 0)
-                contentDescription = "Current weather, tap to open forecast"
-                setOnClickListener { openWeather() }
-            }
-            info.addView(weatherView)
             thread {
                 val up = Bridge(cfg.bridgeUrl).isUp()
                 runOnUiThread { linkUp = up }
