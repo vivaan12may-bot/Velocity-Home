@@ -145,7 +145,7 @@ fun Context.searchBar(input: android.widget.EditText): View {
             setOnClickListener { input.requestFocus() }
         }, LinearLayout.LayoutParams(dp(44), -1))
         addView(input, LinearLayout.LayoutParams(0, -2, 1f))
-        addView(Segments(context, 1f, theme().alt), LinearLayout.LayoutParams(dp(52), dp(14)).apply { rightMargin = dp(10) })
+        addView(BatterySegments(context), LinearLayout.LayoutParams(dp(52), dp(14)).apply { rightMargin = dp(10) })
     }
 }
 
@@ -598,15 +598,43 @@ class Barcode(ctx: Context, private val color: Int, private val seed: Int = 5) :
     }
 }
 
-/** A row of thin bars, filled up to [fraction]. */
-class Segments(ctx: Context, private val fraction: Float, private val color: Int) : View(ctx) {
+/** Live battery bars at the right of Search Apps: green above 20%, red at 20% or below. */
+class BatterySegments(ctx: Context) : View(ctx) {
     private val p = Paint()
+    private var fraction = 1f
+    private var lowBattery = false
+
+    private val batteryReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: android.content.Intent?) {
+            if (intent?.action != android.content.Intent.ACTION_BATTERY_CHANGED) return
+            val level = intent.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
+            val scale = intent.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1)
+            if (level >= 0 && scale > 0) {
+                fraction = (level.toFloat() / scale).coerceIn(0f, 1f)
+                lowBattery = fraction <= 0.20f
+                invalidate()
+            }
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        val filter = android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)
+        val sticky = context.registerReceiver(batteryReceiver, filter)
+        batteryReceiver.onReceive(context, sticky)
+    }
+
+    override fun onDetachedFromWindow() {
+        runCatching { context.unregisterReceiver(batteryReceiver) }
+        super.onDetachedFromWindow()
+    }
 
     override fun onDraw(c: Canvas) {
         val n = 34
         val step = width.toFloat() / n
+        val activeColor = if (lowBattery) Color.rgb(255, 24, 56) else Color.rgb(57, 255, 20)
         repeat(n) { i ->
-            p.color = if ((i + 0.5f) / n <= fraction) color else faded(color, 38)
+            p.color = if ((i + 0.5f) / n <= fraction) activeColor else faded(activeColor, 38)
             c.drawRect(i * step, 0f, i * step + step * 0.62f, height.toFloat(), p)
         }
     }
