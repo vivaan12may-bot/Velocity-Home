@@ -141,17 +141,15 @@ class AiAppsActivity : Activity() {
         focusedPackage = preferences.getString("focused_package", null)
 
         buildPage()
-        scanPhone()
-        displayApps()
+        // Page content is drawn immediately; app discovery runs off the UI thread.
+
     }
 
     override fun onResume() {
         super.onResume()
 
         if (::appList.isInitialized) {
-            focusedPackage = preferences.getString("focused_package", null)
-            scanPhone()
-            displayApps()
+            refreshAppsAsync()
         }
     }
 
@@ -207,6 +205,19 @@ class AiAppsActivity : Activity() {
         setContentView(page)
     }
 
+    private fun refreshAppsAsync() {
+        focusedPackage = preferences.getString("focused_package", null)
+        Thread {
+            scanPhone()
+            runOnUiThread {
+                if (!isFinishing && ::appList.isInitialized) {
+                    focusedPackage = preferences.getString("focused_package", null)
+                    displayApps()
+                }
+            }
+        }.start()
+    }
+
     private fun scanPhone() {
         val found = mutableListOf<InstalledApp>()
 
@@ -238,11 +249,13 @@ class AiAppsActivity : Activity() {
                 }
             }
         } catch (_: Exception) {
-            Toast.makeText(
-                this,
-                "Could not scan installed apps",
-                Toast.LENGTH_SHORT
-            ).show()
+            runOnUiThread {
+                Toast.makeText(
+                    this,
+                    "Could not scan installed apps",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         }
 
         scannedApps = found
