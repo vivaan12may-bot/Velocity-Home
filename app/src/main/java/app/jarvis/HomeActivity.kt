@@ -300,9 +300,7 @@ class HomeActivity : Activity() {
             setMargins(dp(3), 0, dp(3), 0)
         }
 
-        addView(chip("ECHO MUSIC  ▶") {
-            launchAppByLabel("Echo Music", "EchoMusic", "Echo")
-        }, cell())
+        addView(EchoMusicMiniPlayer(this@HomeActivity), cell())
 
         if (ideas) {
             val meterSlot = android.widget.FrameLayout(this@HomeActivity).apply {
