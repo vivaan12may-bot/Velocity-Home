@@ -2,6 +2,7 @@
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
@@ -81,7 +82,37 @@ class AiAppsActivity : Activity() {
     private data class InstalledApp(
         val name: String,
         val packageName: String,
-        val icon: Drawable
+        val icon: Drawable,
+        val missing: Boolean = false,
+        val storePackage: String? = packageName,
+        val downloadUrl: String? = null
+    )
+
+    private data class AiAppTarget(
+        val name: String,
+        val packageName: String,
+        val drawableName: String,
+        val matchKeys: List<String>,
+        val storePackage: String? = packageName,
+        val downloadUrl: String? = null
+    )
+
+    private val aiAppTargets = listOf(
+        AiAppTarget("ChatGPT", "com.openai.chatgpt", "ai_chatgpt",
+            listOf("chatgpt", "openai"),
+            downloadUrl = "https://play.google.com/store/apps/details?id=com.openai.chatgpt"),
+        AiAppTarget("Claude", "com.anthropic.claude", "ai_claude",
+            listOf("claude", "anthropic"),
+            downloadUrl = "https://play.google.com/store/apps/details?id=com.anthropic.claude"),
+        AiAppTarget("Gemini", "com.google.android.apps.bard", "ai_gemini",
+            listOf("gemini", "google.android.apps.bard"),
+            downloadUrl = "https://play.google.com/store/apps/details?id=com.google.android.apps.bard"),
+        AiAppTarget("Perplexity", "ai.perplexity.app.android", "ai_perplexity",
+            listOf("perplexity"),
+            downloadUrl = "https://play.google.com/store/apps/details?id=ai.perplexity.app.android"),
+        AiAppTarget("Groq", "com.groq.app", "ai_groq",
+            listOf("groq"), storePackage = null,
+            downloadUrl = "https://groq.com/")
     )
 
     private lateinit var appList: LinearLayout
@@ -281,9 +312,42 @@ class AiAppsActivity : Activity() {
             return
         }
 
-        val aiApps = scannedApps.filter { isAiApp(it) }
+        val aiApps = scannedApps.filter { app ->
+            isAiApp(app) || aiAppTargets.any { target ->
+                target.matchKeys.any { key ->
+                    app.name.contains(key, ignoreCase = true) ||
+                        app.packageName.contains(key, ignoreCase = true)
+                }
+            }
+        }
 
-        if (aiApps.isEmpty()) {
+        val missingApps = aiAppTargets.filter { target ->
+            aiApps.none { app ->
+                target.matchKeys.any { key ->
+                    app.name.contains(key, ignoreCase = true) ||
+                        app.packageName.contains(key, ignoreCase = true)
+                }
+            }
+        }.map { target ->
+            val iconId = resources.getIdentifier(target.drawableName, "drawable", packageName)
+            val icon = if (iconId != 0) {
+                getDrawable(iconId) ?: getDrawable(android.R.drawable.sym_def_app_icon)!!
+            } else {
+                getDrawable(android.R.drawable.sym_def_app_icon)!!
+            }
+            InstalledApp(
+                name = target.name,
+                packageName = target.packageName,
+                icon = icon,
+                missing = true,
+                storePackage = target.storePackage,
+                downloadUrl = target.downloadUrl
+            )
+        }
+
+        val displayList = aiApps + missingApps
+
+        if (displayList.isEmpty()) {
             appList.addView(TextView(this).apply {
                 text = "No AI apps detected yet."
                 setTextColor(theme().muted)
@@ -300,8 +364,8 @@ class AiAppsActivity : Activity() {
             return
         }
 
-        aiApps.forEach {
-            appList.addView(createAppRow(it))
+        displayList.forEach { app ->
+            appList.addView(createAppRow(app))
         }
     }
 
@@ -410,7 +474,11 @@ class AiAppsActivity : Activity() {
                             dx >= launchThreshold &&
                             abs(dx) > abs(dy) * 1.2f
                         ) {
-                            openAiApp(app)
+                            if (app.missing) {
+                                openDownloadPage(app)
+                            } else {
+                                openAiApp(app)
+                            }
                         } else {
                             returnIconAndName()
                         }
@@ -427,6 +495,10 @@ class AiAppsActivity : Activity() {
                 return true
             }
         })
+
+        if (app.missing) {
+            row.alpha = 0.35f
+        }
 
         return row.apply {
             layoutParams = LinearLayout.LayoutParams(-1, dp(76)).apply {
@@ -507,6 +579,28 @@ class AiAppsActivity : Activity() {
         })
 
         appList.addView(holder)
+    }
+
+    private fun openDownloadPage(app: InstalledApp) {
+        val storePackage = app.storePackage
+        if (!storePackage.isNullOrBlank()) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$storePackage")))
+                return
+            } catch (_: Exception) {
+                // Fall back to the web listing when Play Store cannot handle the link.
+            }
+        }
+
+        val url = app.downloadUrl
+        if (!url.isNullOrBlank()) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (_: Exception) {
+                Toast.makeText(this, "Could not open the download page for " + app.name,
+                    Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun openAiApp(app: InstalledApp) {
