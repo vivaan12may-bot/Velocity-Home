@@ -186,15 +186,9 @@ internal class RadialLauncher(
         val radius = dp(98).toFloat()
         val bubbleSize = (62.5f * density).toInt()
 
+        // Keep the Reactor's continuous orbit/pulse animation running while the menu opens.
         normalScaleX = reactor.scaleX
         normalScaleY = reactor.scaleY
-        reactor.animate().cancel()
-        reactor.animate()
-            .scaleX(125f / 131f)
-            .scaleY(125f / 131f)
-            .setDuration(340)
-            .setInterpolator(DecelerateInterpolator(1.6f))
-            .start()
 
         entries.forEachIndexed { index, entry ->
             val angle = Math.toRadians(-90.0 + index * 60.0)
@@ -226,10 +220,10 @@ internal class RadialLauncher(
             bubble.animate()
                 .translationX(entry.targetX)
                 .translationY(entry.targetY)
-                .alpha(0.35f)
-                .setStartDelay(index * 28L)
-                .setDuration(380)
-                .setInterpolator(DecelerateInterpolator())
+                .alpha(0.85f)
+                .setStartDelay(0L)
+                .setDuration(150L)
+                .setInterpolator(DecelerateInterpolator(1.4f))
                 .withEndAction {
                     if (active && entry.view === bubble) {
                         startPulse(entry, bubble)
