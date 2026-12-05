@@ -494,7 +494,7 @@ private class LightningView(
         repeat(count) {
             val angle = random.nextDouble(0.0, Math.PI * 2.0)
             val inner = random.nextFloat() * 16f * density + 48f * density
-            val outer = random.nextFloat() * 18f * density + 72f * density
+            val outer = random.nextFloat() * 35f * density + 95f * density
             val sx = cx + (cos(angle) * inner).toFloat()
             val sy = cy + (sin(angle) * inner).toFloat()
             val ex = cx + (cos(angle) * outer).toFloat()
