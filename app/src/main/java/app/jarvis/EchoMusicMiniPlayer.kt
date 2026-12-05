@@ -3,14 +3,13 @@ package app.jarvis
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.media.MediaController
+import android.media.session.MediaController
 import android.media.MediaMetadata
 import android.media.session.MediaSessionManager
 import android.provider.Settings
 import android.graphics.Color
 import android.graphics.Typeface
 import android.view.Gravity
-import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
