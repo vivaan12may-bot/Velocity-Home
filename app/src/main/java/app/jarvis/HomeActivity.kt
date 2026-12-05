@@ -14,6 +14,11 @@ import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -105,6 +110,15 @@ class HomeActivity : Activity() {
     private var shownPhase: Phase? = null
     private var shownTab = 0
     private var screenTimeExpanded = false
+    private var sensexView: TextView? = null
+    private val sensexHandler = Handler(Looper.getMainLooper())
+    private var sensexFetchInProgress = false
+    private val sensexRefresh = object : Runnable {
+        override fun run() {
+            fetchSensex()
+            sensexHandler.postDelayed(this, 60_000L)
+        }
+    }
 
     private var shownMode = 0
     private var planTomorrow = false
@@ -145,6 +159,8 @@ class HomeActivity : Activity() {
         Reminders.sync(this)
         askForVault()
         render()
+        sensexHandler.removeCallbacks(sensexRefresh)
+        sensexHandler.post(sensexRefresh)
         wakeVoice()
         // Recents and app transitions show the system wallpaper, not this screen: make that Jarvis too.
         JarvisWallpaper.ensure(this)
@@ -206,6 +222,7 @@ class HomeActivity : Activity() {
     }
     override fun onStop() {
         unregisterReceiver(clock)
+        sensexHandler.removeCallbacks(sensexRefresh)
         Live.tasks.remove(tasksChanged)
         // Screen off or another app: either way it comes back to the normal home, without a flash of the old one.
         morph?.finish()
@@ -283,13 +300,9 @@ class HomeActivity : Activity() {
             setMargins(dp(3), 0, dp(3), 0)
         }
 
-        val calcPackage = "advanced.scientific.calculator.calc991.plus"
-
-        if (packageManager.getLaunchIntentForPackage(calcPackage) != null) {
-            addView(chip("CALC") {
-                Launch.app(this@HomeActivity, calcPackage)
-            }, cell())
-        }
+        addView(chip("ECHO MUSIC  ▶") {
+            launchAppByLabel("Echo Music", "EchoMusic", "Echo")
+        }, cell())
 
         if (ideas) {
             val meterSlot = android.widget.FrameLayout(this@HomeActivity).apply {
@@ -311,6 +324,78 @@ class HomeActivity : Activity() {
             }, cell())
         }
     }
+    private fun launchAppByLabel(vararg candidates: String) {
+        val found = apps.entries.firstOrNull { (label, pkg) ->
+            candidates.any { candidate ->
+                label.contains(candidate, ignoreCase = true) ||
+                    pkg.contains(candidate.replace(" ", ""), ignoreCase = true)
+            }
+        }?.value
+
+        val intent = found?.let { packageManager.getLaunchIntentForPackage(it) }
+        if (intent != null) {
+            startActivity(intent)
+        } else {
+            Toast.makeText(this, "${candidates.first()} app not found", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openTradingView() {
+        val appIntent = packageManager.getLaunchIntentForPackage("com.tradingview.tradingviewapp")
+        if (appIntent != null) {
+            startActivity(appIntent)
+        } else {
+            runCatching {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.tradingview.com/symbols/BSE-SENSEX/")))
+            }.onFailure {
+                Toast.makeText(this, "TradingView couldn't be opened", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun fetchSensex() {
+        if (sensexFetchInProgress) return
+        sensexFetchInProgress = true
+        thread {
+            var price: Double? = null
+            var previous: Double? = null
+            try {
+                val connection = (URL("https://query1.finance.yahoo.com/v8/finance/chart/%5EBSESN?range=1d&interval=1m").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 7000
+                    readTimeout = 7000
+                    requestMethod = "GET"
+                    setRequestProperty("User-Agent", "Mozilla/5.0 JARVIS-Home")
+                }
+                try {
+                    val body = connection.inputStream.bufferedReader().use { it.readText() }
+                    val chart = JSONObject(body).getJSONObject("chart").getJSONArray("result").getJSONObject(0)
+                    val meta = chart.getJSONObject("meta")
+                    price = meta.optDouble("regularMarketPrice").takeIf { it.isFinite() && it > 0 }
+                    previous = meta.optDouble("chartPreviousClose").takeIf { it.isFinite() && it > 0 }
+                        ?: meta.optDouble("previousClose").takeIf { it.isFinite() && it > 0 }
+                } finally {
+                    connection.disconnect()
+                }
+            } catch (_: Exception) {
+                // Keep the last displayed quote if the network feed is unavailable.
+            }
+
+            runOnUiThread {
+                sensexFetchInProgress = false
+                val view = sensexView
+                if (view != null && price != null && previous != null) {
+                    val change = price!! - previous!!
+                    val percent = change / previous!! * 100.0
+                    val color = if (change >= 0) Color.rgb(55, 220, 130) else Color.rgb(255, 80, 90)
+                    view.text = "SENSEX  ${String.format(Locale.US, "%,.2f", price)}  ${if (change >= 0) "+" else ""}${String.format(Locale.US, "%.2f", percent)}%"
+                    view.setTextColor(color)
+                } else if (view != null && view.text.toString().contains("loading", true)) {
+                    view.text = "SENSEX  ·  tap for TradingView"
+                }
+            }
+        }
+    }
+
     private fun morning() {
         val v = column(center = true)
         if (awaitingConfirm) {
@@ -439,7 +524,36 @@ class HomeActivity : Activity() {
                 showApps(q)
             }
         })
-        v.addView(searchBar(search), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        v.addView(searchBar(search), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
+
+        // SENSEX quote at left; calculator app is a quiet text link at right.
+        val quickLinks = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), 0, dp(2), dp(8))
+        }
+        sensexView = TextView(this).apply {
+            text = "SENSEX  ·  loading"
+            setTextColor(theme().muted)
+            textSize = 12f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            gravity = Gravity.CENTER_VERTICAL
+            contentDescription = "Live SENSEX market quote, open TradingView"
+            setOnClickListener { openTradingView() }
+        }
+        quickLinks.addView(sensexView, LinearLayout.LayoutParams(0, dp(30), 1f))
+        val calcLink = TextView(this).apply {
+            text = "calcES  ↗"
+            setTextColor(theme().alt)
+            textSize = 12f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            setPadding(dp(12), 0, 0, 0)
+            contentDescription = "Open calcES calculator"
+            setOnClickListener { launchAppByLabel("calcES", "Calc ES", "Calculator ES") }
+        }
+        quickLinks.addView(calcLink, LinearLayout.LayoutParams(-2, dp(30)))
+        v.addView(quickLinks, LinearLayout.LayoutParams(-1, -2))
 
         // Searching swaps the tasks for the matching apps, right under the bar.
         val appsScroll = ListView(this).apply {
