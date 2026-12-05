@@ -111,6 +111,11 @@ class HomeActivity : Activity() {
     private var shownTab = 0
     private var screenTimeExpanded = false
     private var sensexView: TextView? = null
+    private var weatherView: TextView? = null
+    private var weatherFetchInProgress = false
+    private var bottomBarView: View? = null
+    private val radialDimViews = mutableListOf<View>()
+    private var radialDimmed = false
     private val sensexHandler = Handler(Looper.getMainLooper())
     private var sensexFetchInProgress = false
     private val sensexRefresh = object : Runnable {
@@ -161,6 +166,7 @@ class HomeActivity : Activity() {
         render()
         sensexHandler.removeCallbacks(sensexRefresh)
         sensexHandler.post(sensexRefresh)
+        fetchWeather()
         wakeVoice()
         // Recents and app transitions show the system wallpaper, not this screen: make that Jarvis too.
         JarvisWallpaper.ensure(this)
@@ -273,6 +279,7 @@ class HomeActivity : Activity() {
             addView(v)
         }, LinearLayout.LayoutParams(-1, 0, 1f))
         val bar = alwaysThere(ideas = fixed)
+        bottomBarView = bar
         root.addView(bar)
         // The fixed home gives its room to the keyboard: the ring and bar step aside while typing.
         if (fixed) root.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
@@ -338,6 +345,46 @@ class HomeActivity : Activity() {
         }
     }
 
+    private fun setRadialDim(dim: Boolean) {
+        radialDimmed = dim
+        radialDimViews.forEach { view ->
+            view.animate().cancel()
+            view.animate().alpha(if (dim) 0.20f else 1f).setDuration(170L).start()
+        }
+        bottomBarView?.let { view ->
+            view.animate().cancel()
+            view.animate().alpha(if (dim) 0.20f else 1f).setDuration(170L).start()
+        }
+    }
+
+    private fun fetchWeather() {
+        if (weatherFetchInProgress) return
+        weatherFetchInProgress = true
+        thread {
+            var result: String? = null
+            try {
+                val connection = (URL("https://wttr.in/?format=%C+%t").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 6500
+                    readTimeout = 6500
+                    requestMethod = "GET"
+                    setRequestProperty("User-Agent", "Mozilla/5.0 JARVIS-Home")
+                }
+                try {
+                    result = connection.inputStream.bufferedReader().use { it.readText() }.trim().replace("+", " ").takeIf { it.isNotBlank() }
+                } finally { connection.disconnect() }
+            } catch (_: Exception) { result = null }
+            runOnUiThread {
+                weatherFetchInProgress = false
+                weatherView?.text = result?.let { "WEATHER  $it" } ?: "WEATHER"
+            }
+        }
+    }
+
+    private fun openWeather() {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://wttr.in/")))
+        }.onFailure { Toast.makeText(this, "Weather couldn't be opened", Toast.LENGTH_SHORT).show() }
+    }
     private fun openTradingView() {
         val appIntent = packageManager.getLaunchIntentForPackage("com.tradingview.tradingviewapp")
         if (appIntent != null) {
@@ -482,21 +529,13 @@ class HomeActivity : Activity() {
             }
             info.addView(mono(day("EEEE"), 12f, theme().alt).apply { gravity = Gravity.END })
             info.addView(mono(day("d MMMM"), 12f, theme().muted).apply { gravity = Gravity.END })
-            val link = mono("LINK: ...", 11f, theme().muted).apply {
+            weatherView = mono("WEATHER", 11f, theme().muted).apply {
                 gravity = Gravity.END
                 setPadding(0, dp(4), 0, 0)
+                contentDescription = "Current weather, tap to open forecast"
+                setOnClickListener { openWeather() }
             }
-            info.addView(link)
-            thread {
-                val up = Bridge(cfg.bridgeUrl).isUp()
-                runOnUiThread {
-                    linkUp = up
-                    link.text = if (up) "LINK: ON" else "LINK: OFF"
-                    link.setTextColor(if (up) theme().good else theme().muted)
-                }
-                // Back online: plans told while it was away go to Jarvis now.
-                if (up) Jarvis(this@HomeActivity).syncPlans()
-            }
+            info.addView(weatherView)
             addView(info)
         })
         v.addView(Barcode(this, faded(theme().accent, 130)), LinearLayout.LayoutParams(-1, dp(9)).apply { setMargins(0, 0, 0, dp(10)) })
@@ -636,6 +675,7 @@ class HomeActivity : Activity() {
 
             radialLauncher = RadialLauncher(this@HomeActivity, this, reactor) { active ->
                 radialLauncherOpen = active
+                setRadialDim(active)
             }
 
 
@@ -656,7 +696,10 @@ class HomeActivity : Activity() {
             setMargins(-dp(16), dp(6), -dp(16), dp(6))
         })
 
+        radialDimViews.clear()
+        for (i in 1 until (v.childCount - 1)) radialDimViews.add(v.getChildAt(i))
         show(v, black = false, fixed = true)
+        setRadialDim(radialDimmed)
     }
 
     /** Today's screen time beside the ring; a tap opens Digital Wellbeing, or asks for usage access. */
