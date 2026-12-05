@@ -541,13 +541,13 @@ class HomeActivity : Activity() {
         }
         quickLinks.addView(sensexView, LinearLayout.LayoutParams(0, dp(30), 1f))
         val calcLink = TextView(this).apply {
-            text = "calcES  ↗"
+            text = "CALC"
             setTextColor(theme().alt)
             textSize = 12f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
             setPadding(dp(12), 0, 0, 0)
-            contentDescription = "Open calcES calculator"
+            contentDescription = "Open calculator"
             setOnClickListener { launchAppByLabel("calcES", "Calc ES", "Calculator ES") }
         }
         quickLinks.addView(calcLink, LinearLayout.LayoutParams(-2, dp(30)))
