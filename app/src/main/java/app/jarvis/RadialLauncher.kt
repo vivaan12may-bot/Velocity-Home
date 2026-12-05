@@ -2,6 +2,10 @@ package app.jarvis
 
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.app.Activity
 import android.content.Intent
 import android.graphics.drawable.Drawable
@@ -20,6 +24,7 @@ import android.content.pm.PackageManager
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.random.Random
 
 internal class RadialLauncher(
     private val activity: Activity,
@@ -52,6 +57,7 @@ internal class RadialLauncher(
     private var longPressRunnable: Runnable? = null
 
     private val entries = mutableListOf<AppEntry>()
+    private var lightningView: LightningView? = null
 
     private fun dp(value: Int): Int = (value * density).toInt()
 
@@ -65,17 +71,6 @@ internal class RadialLauncher(
             activity.packageManager.getApplicationIcon(packageName)
         }.getOrNull()
 
-    private fun findPackageByLabel(label: String): String? =
-        runCatching {
-            activity.packageManager
-                .getInstalledApplications(PackageManager.GET_META_DATA)
-                .firstOrNull {
-                    activity.packageManager
-                        .getApplicationLabel(it)
-                        .toString()
-                        .contains(label, ignoreCase = true)
-                }?.packageName
-        }.getOrNull()
 
     private fun actionEntry(label: String, intent: Intent): AppEntry {
         val icon = runCatching {
@@ -150,9 +145,8 @@ internal class RadialLauncher(
         val googleIntent = packageIntent(googlePackage)
             ?: Intent(Intent.ACTION_WEB_SEARCH)
 
-        val kitePackage = findPackageByLabel("Zerodha Kite")
-            ?: findPackageByLabel("Kite")
-            ?: findPackageByLabel("Zerodha")
+        // Avoid scanning every installed app during each menu open; use Kite's known package.
+        val kitePackage = "com.zerodha.kite3".takeIf { packageIntent(it) != null }
         val kiteIntent = kitePackage?.let { packageIntent(it) }
             ?: Intent(Intent.ACTION_VIEW).apply {
                 data = android.net.Uri.parse("https://kite.zerodha.com/")
@@ -183,8 +177,17 @@ internal class RadialLauncher(
 
         val centerX = host.width / 2f
         val centerY = host.height / 2f
-        val radius = dp(98).toFloat()
-        val bubbleSize = (62.5f * density).toInt()
+        val radius = dp(112).toFloat()
+        val bubbleSize = dp(65)
+
+        val lightning = LightningView(activity, host.width, host.height, density)
+        lightningView = lightning
+        host.addView(
+            lightning,
+            0,
+            FrameLayout.LayoutParams(host.width, host.height, Gravity.TOP or Gravity.START)
+        )
+        lightning.start()
 
         // Keep the Reactor's continuous orbit/pulse animation running while the menu opens.
         normalScaleX = reactor.scaleX
@@ -220,9 +223,9 @@ internal class RadialLauncher(
             bubble.animate()
                 .translationX(entry.targetX)
                 .translationY(entry.targetY)
-                .alpha(0.85f)
+                .alpha(0.92f)
                 .setStartDelay(0L)
-                .setDuration(150L)
+                .setDuration(95L)
                 .setInterpolator(DecelerateInterpolator(1.4f))
                 .withEndAction {
                     if (active && entry.view === bubble) {
@@ -241,11 +244,11 @@ internal class RadialLauncher(
         val pulse = ObjectAnimator.ofFloat(
             bubble,
             View.ALPHA,
-            0.35f,
-            0.85f
+            0.55f,
+            0.92f
         ).apply {
-            duration = 900L
-            startDelay = pulseIndex * 180L
+            duration = 720L
+            startDelay = pulseIndex * 110L
             repeatCount = ValueAnimator.INFINITE
             repeatMode = ValueAnimator.REVERSE
             interpolator = android.view.animation.AccelerateDecelerateInterpolator()
@@ -261,6 +264,10 @@ internal class RadialLauncher(
         closing = true
         cancelLongPress()
 
+        lightningView?.stop()
+        lightningView?.let { host.removeView(it) }
+        lightningView = null
+
         entries.forEachIndexed { index, entry ->
             val bubble = entry.view ?: return@forEachIndexed
 
@@ -271,8 +278,8 @@ internal class RadialLauncher(
                 .translationX(0f)
                 .translationY(0f)
                 .alpha(0f)
-                .setStartDelay(index * 14L)
-                .setDuration(240)
+                .setStartDelay(0L)
+                .setDuration(150)
                 .withEndAction {
                     host.removeView(bubble)
                 }
@@ -292,7 +299,7 @@ internal class RadialLauncher(
         handler.postDelayed({
             closing = false
             onActiveChanged(false)
-        }, 360L)
+        }, 170L)
     }
 
     private fun cancelLongPress() {
@@ -437,3 +444,75 @@ internal class RadialLauncher(
 }
 
 
+
+private class LightningView(
+    context: android.content.Context,
+    private val viewWidth: Int,
+    private val viewHeight: Int,
+    private val density: Float
+) : View(context) {
+    private val random = Random(System.nanoTime())
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(35, 145, 255)
+        style = Paint.Style.STROKE
+        strokeWidth = 3.2f * density
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        alpha = 75
+    }
+    private val boltPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(115, 205, 255)
+        style = Paint.Style.STROKE
+        strokeWidth = 1.35f * density
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        alpha = 230
+    }
+    private val path = Path()
+    private var animator: ValueAnimator? = null
+
+    fun start() {
+        animator?.cancel()
+        animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 95L
+            repeatCount = ValueAnimator.INFINITE
+            addUpdateListener { invalidate() }
+            start()
+        }
+    }
+
+    fun stop() {
+        animator?.cancel()
+        animator = null
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val cx = viewWidth / 2f
+        val cy = viewHeight / 2f
+        val count = random.nextInt(2, 5)
+        repeat(count) {
+            val angle = random.nextDouble(0.0, Math.PI * 2.0)
+            val inner = random.nextFloat() * 16f * density + 48f * density
+            val outer = random.nextFloat() * 18f * density + 72f * density
+            val sx = cx + (cos(angle) * inner).toFloat()
+            val sy = cy + (sin(angle) * inner).toFloat()
+            val ex = cx + (cos(angle) * outer).toFloat()
+            val ey = cy + (sin(angle) * outer).toFloat()
+            path.reset()
+            path.moveTo(sx, sy)
+            val segments = random.nextInt(3, 6)
+            for (step in 1 until segments) {
+                val t = step.toFloat() / segments
+                val px = sx + (ex - sx) * t + random.nextFloat().minus(0.5f) * 30f * density
+                val py = sy + (ey - sy) * t + random.nextFloat().minus(0.5f) * 30f * density
+                path.lineTo(px, py)
+            }
+            path.lineTo(ex, ey)
+            glowPaint.alpha = random.nextInt(35, 90)
+            boltPaint.alpha = random.nextInt(130, 245)
+            canvas.drawPath(path, glowPaint)
+            canvas.drawPath(path, boltPaint)
+        }
+    }
+}
