@@ -297,7 +297,7 @@ class HomeActivity : Activity() {
         }
     }
 
-    /** Bottom buttons: Spotify, Screen Time toggle, and JARVIS chat. */
+    /** Bottom bar: ECHO launcher, Screen Time, and JARVIS chat. */
     private fun alwaysThere(ideas: Boolean) = LinearLayout(this).apply {
         setPadding(dp(13), dp(4), dp(13), dp(10))
         clipChildren = false
@@ -307,7 +307,9 @@ class HomeActivity : Activity() {
             setMargins(dp(3), 0, dp(3), 0)
         }
 
-        addView(EchoMusicMiniPlayer(this@HomeActivity), cell())
+        addView(chip("ECHO") {
+            launchAppByLabel("Echo")
+        }, cell())
 
         if (ideas) {
             val meterSlot = android.widget.FrameLayout(this@HomeActivity).apply {
