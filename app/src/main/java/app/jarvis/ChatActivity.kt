@@ -1,4 +1,4 @@
-﻿package app.jarvis
+package app.jarvis
 
 import android.app.Activity
 import android.app.AlertDialog
@@ -69,6 +69,7 @@ class ChatActivity : Activity() {
             val dy = event.y - swipeStartY
             if (dx > dp(110) && dx > kotlin.math.abs(dy) * 1.3f) {
                 finish()
+                overridePendingTransition(R.anim.slide_enter_from_left, R.anim.slide_exit_to_right)
             }
         }
         return handled
