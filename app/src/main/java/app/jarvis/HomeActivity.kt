@@ -1,4 +1,4 @@
-﻿package app.jarvis
+package app.jarvis
 
 import android.Manifest
 import android.app.Activity
@@ -226,13 +226,13 @@ class HomeActivity : Activity() {
         val root = HomeSwipeLayout(
             this,
             enabled = fixed,
-            onSwipeLeft = { startActivity(Intent(this@HomeActivity, ChatActivity::class.java)) },
+            onSwipeLeft = {
+                startActivity(Intent(this@HomeActivity, ChatActivity::class.java))
+                overridePendingTransition(R.anim.slide_enter_from_right, R.anim.slide_exit_to_left)
+            },
             onSwipeRight = {
                 startActivity(Intent(this@HomeActivity, AiAppsActivity::class.java))
-                overridePendingTransition(
-                    android.R.anim.slide_in_left,
-                    android.R.anim.fade_out
-                )
+                overridePendingTransition(R.anim.slide_enter_from_left, R.anim.slide_exit_to_right)
             }
         ).apply {
             radialTouch = { event ->
