@@ -2,5 +2,5 @@
 <translate xmlns:android="http://schemas.android.com/apk/res/android"
     android:fromXDelta="0%p"
     android:toXDelta="100%p"
-    android:duration="280"
+    android:duration="170"
     android:interpolator="@android:interpolator/accelerate_cubic" />
