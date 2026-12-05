@@ -1,4 +1,4 @@
-﻿package app.jarvis
+package app.jarvis
 
 import android.app.Activity
 import android.content.Intent
@@ -158,7 +158,7 @@ class AiAppsActivity : Activity() {
     private fun buildPage() {
         page = AiAppsPageLayout(this) {
             finish()
-            overridePendingTransition(0, 0)
+            overridePendingTransition(R.anim.slide_enter_from_right, R.anim.slide_exit_to_left)
         }.apply {
             background = backdrop()
             clipChildren = false
