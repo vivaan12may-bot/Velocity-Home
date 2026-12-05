@@ -1,0 +1,41 @@
+# Build output
+.gradle/
+.kotlin/
+build/
+*.apk
+local.properties
+
+# Your own settings and secrets
+app/src/main/assets/config.json
+bridge/.token
+bridge/.env
+
+# What the bridge keeps about you
+bridge/state/
+bridge/memory/
+
+# Downloaded models and tools
+bridge/.venv/
+bridge/models/
+clips/
+__pycache__/
+
+# Local AI models
+models/*.gguf
+
+# Android generated build files
+.gradle/
+build/
+app/build/
+app/.cxx/
+app/.externalNativeBuild/
+local.properties
+
+# Compiled files
+*.o
+*.so
+*.dll
+*.exe
+
+# IDE
+.idea/

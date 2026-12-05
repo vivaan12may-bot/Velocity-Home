@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="104"
+    android:viewportHeight="104">
+    <circle cx="52" cy="52" r="46" fill="#06152A" fill-opacity="0.55" stroke="#00BFFF" stroke-width="1.5"/>
+    <circle cx="52" cy="52" r="39" fill="none" stroke="#087EBB" stroke-width="1"/>
+    <path d="M29 9 H47 M57 9 H75 M9 29 V43 M9 61 V75 M29 95 H45 M59 95 H75 M95 29 V43 M95 61 V75"
+        stroke="#00D8FF" stroke-width="3" fill="none"/>
+    <path d="M38 27 L45 24 L52 34 L46 40 Q53 52 65 58 L71 52 L81 59 L78 68 Q76 72 70 70 Q45 62 34 40 Q30 33 38 27 Z" fill="#00CFFF" stroke="#9AF4FF" stroke-width="2.5"/>
+</vector>

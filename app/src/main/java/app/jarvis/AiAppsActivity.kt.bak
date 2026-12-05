@@ -1,0 +1,367 @@
+﻿package app.jarvis
+
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import kotlin.math.abs
+
+class AiAppsActivity : Activity() {
+
+    private data class AiApp(
+        val label: String,
+        val packageName: String,
+        val icon: Drawable
+    )
+
+    private lateinit var root: FrameLayout
+    private lateinit var appColumn: LinearLayout
+    private lateinit var header: TextView
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var focusedPackage: String? = null
+
+    private val prefs by lazy {
+        getSharedPreferences("jarvis_ai_apps", MODE_PRIVATE)
+    }
+
+    private val knownAiNames = listOf(
+        "chatgpt", "openai",
+        "gemini", "bard",
+        "claude", "anthropic",
+        "perplexity",
+        "groq",
+        "copilot",
+        "deepseek",
+        "character.ai", "character ai",
+        "poe",
+        "you.com",
+        "phind",
+        "mistral",
+        "meta ai",
+        "pi ai"
+    )
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        window.statusBarColor = Color.BLACK
+        window.navigationBarColor = Color.BLACK
+        window.decorView.systemUiVisibility = 0
+
+        buildScreen()
+    }
+
+    override fun onResume() {
+        super.onResume()
+
+        focusedPackage = prefs.getString("focused_package", null)
+        refreshApps()
+    }
+
+    private fun buildScreen() {
+        root = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            clipChildren = false
+            clipToPadding = false
+        }
+
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(24), dp(18), dp(18))
+        }
+
+        header = TextView(this).apply {
+            text = "JARVIS  ·  AI APPS"
+            textSize = 13f
+            letterSpacing = 0.12f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Color.rgb(120, 210, 255))
+            setPadding(0, 0, 0, dp(18))
+        }
+
+        page.addView(header)
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipChildren = false
+            clipToPadding = false
+        }
+
+        appColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.TOP or Gravity.START
+            clipChildren = false
+            clipToPadding = false
+        }
+
+        scroll.addView(
+            appColumn,
+            ScrollView.LayoutParams(-1, -2)
+        )
+
+        page.addView(
+            scroll,
+            LinearLayout.LayoutParams(-1, 0, 1f)
+        )
+
+        root.addView(
+            page,
+            FrameLayout.LayoutParams(-1, -1)
+        )
+
+        root.setOnTouchListener { _, event ->
+            handlePageSwipe(event)
+        }
+
+        setContentView(root)
+    }
+
+    private fun refreshApps() {
+        val installed = findAiApps()
+        appColumn.removeAllViews()
+
+        val selected = focusedPackage
+        val visibleApps = if (selected != null) {
+            installed.filter { it.packageName == selected }
+        } else {
+            installed
+        }
+
+        if (selected != null && visibleApps.isEmpty()) {
+            prefs.edit().remove("focused_package").apply()
+            focusedPackage = null
+            refreshApps()
+            return
+        }
+
+        if (visibleApps.isEmpty()) {
+            appColumn.addView(TextView(this).apply {
+                text = "No supported AI apps found"
+                textSize = 14f
+                setTextColor(Color.GRAY)
+            })
+            return
+        }
+
+        visibleApps.forEach { app ->
+            appColumn.addView(makeAppIcon(app, selected != null))
+        }
+    }
+
+    private fun findAiApps(): List<AiApp> {
+        val pm = packageManager
+        val result = mutableListOf<AiApp>()
+
+        val installed = runCatching {
+            pm.getInstalledApplications(PackageManager.GET_META_DATA)
+        }.getOrDefault(emptyList())
+
+        for (info in installed) {
+            val launchIntent = pm.getLaunchIntentForPackage(info.packageName) ?: continue
+
+            val label = runCatching {
+                pm.getApplicationLabel(info).toString()
+            }.getOrDefault(info.packageName)
+
+            val searchable = "${label.lowercase()} ${info.packageName.lowercase()}"
+
+            val isAiApp = knownAiNames.any { searchable.contains(it) } ||
+                searchable.contains("ai assistant") ||
+                searchable.contains("ai chatbot") ||
+                searchable.contains("llm chat")
+
+            if (!isAiApp) continue
+
+            val icon = runCatching {
+                pm.getApplicationIcon(info.packageName)
+            }.getOrNull() ?: continue
+
+            result.add(
+                AiApp(
+                    label = label,
+                    packageName = info.packageName,
+                    icon = icon
+                )
+            )
+        }
+
+        return result
+            .distinctBy { it.packageName }
+            .sortedBy { it.label.lowercase() }
+    }
+
+    private fun makeAppIcon(app: AiApp, focused: Boolean): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(8), dp(8), dp(8))
+            alpha = if (focused) 0.35f else 1f
+        }
+
+        val icon = ImageView(this).apply {
+            setImageDrawable(app.icon)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = app.label
+        }
+
+        row.addView(
+            icon,
+            LinearLayout.LayoutParams(dp(48), dp(48))
+        )
+
+        if (!focused) {
+            row.addView(TextView(this).apply {
+                text = app.label
+                textSize = 14f
+                setTextColor(Color.WHITE)
+                setPadding(dp(14), 0, 0, 0)
+                gravity = Gravity.CENTER_VERTICAL
+            })
+        }
+
+        if (focused) {
+            startPulse(row)
+            row.setOnClickListener {
+                prefs.edit().remove("focused_package").apply()
+                focusedPackage = null
+                refreshApps()
+            }
+        } else {
+            addHoldSwipeLaunch(row, app)
+        }
+
+        return row
+    }
+
+    private fun addHoldSwipeLaunch(view: View, app: AiApp) {
+        var downX = 0f
+        var downY = 0f
+        var launched = false
+
+        view.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX
+                    downY = event.rawY
+                    launched = false
+                    true
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downX
+                    val dy = event.rawY - downY
+
+                    if (dx > dp(75) &&
+                        abs(dx) > abs(dy) * 1.25f &&
+                        !launched
+                    ) {
+                        launched = true
+                        openAiApp(app)
+                    }
+                    true
+                }
+
+                MotionEvent.ACTION_UP,
+                MotionEvent.ACTION_CANCEL -> true
+
+                else -> true
+            }
+        }
+    }
+    private fun openAiApp(app: AiApp) {
+        val launchIntent = packageManager.getLaunchIntentForPackage(app.packageName)
+
+        if (launchIntent == null) {
+            Toast.makeText(this, "App cannot be opened", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        prefs.edit()
+            .putString("focused_package", app.packageName)
+            .apply()
+
+        focusedPackage = app.packageName
+
+        runCatching {
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(launchIntent)
+        }.onFailure {
+            prefs.edit().remove("focused_package").apply()
+            focusedPackage = null
+            Toast.makeText(this, "Could not open ${app.label}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun startPulse(view: View) {
+        view.animate()
+            .alpha(0.85f)
+            .setDuration(900L)
+            .withEndAction {
+                view.animate()
+                    .alpha(0.35f)
+                    .setDuration(900L)
+                    .withEndAction {
+                        if (view.parent != null) startPulse(view)
+                    }
+                    .start()
+            }
+            .start()
+    }
+
+    private fun handlePageSwipe(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                swipeDownX = event.x
+                swipeDownY = event.y
+                return true
+            }
+
+            MotionEvent.ACTION_UP -> {
+                val dx = event.x - swipeDownX
+                val dy = event.y - swipeDownY
+                val threshold = dp(80)
+
+                if (dx < -threshold && abs(dx) > abs(dy) * 1.25f) {
+                    returnHome()
+                }
+                return true
+            }
+        }
+        return true
+    }
+
+    private var swipeDownX = 0f
+    private var swipeDownY = 0f
+
+    private fun returnHome() {
+        startActivity(
+            Intent(this, HomeActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+        )
+        finish()
+    }
+
+    override fun onBackPressed() {
+        returnHome()
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+}
+

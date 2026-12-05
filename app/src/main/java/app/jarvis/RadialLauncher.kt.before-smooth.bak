@@ -1,0 +1,388 @@
+﻿package app.jarvis
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.animation.DecelerateInterpolator
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.Toast
+import android.content.pm.PackageManager
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+internal class RadialLauncher(
+    private val activity: Activity,
+    private val host: FrameLayout,
+    private val reactor: View,
+    private val onActiveChanged: (Boolean) -> Unit
+) {
+    private data class AppEntry(
+        val label: String,
+        val intent: Intent?,
+        val icon: Drawable,
+        var view: ImageView? = null,
+        var targetX: Float = 0f,
+        var targetY: Float = 0f
+    )
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val density = activity.resources.displayMetrics.density
+    private val touchSlop = ViewConfiguration.get(activity).scaledTouchSlop
+
+    private var active = false
+    private var normalScaleX = 1f
+    private var normalScaleY = 1f
+    private var downX = 0f
+    private var downY = 0f
+    private var downOnCore = false
+    private var dragging = false
+    private var longPressRunnable: Runnable? = null
+
+    private val entries = mutableListOf<AppEntry>()
+
+    private fun dp(value: Int): Int = (value * density).toInt()
+
+    private fun packageIntent(packageName: String): Intent? =
+        runCatching {
+            activity.packageManager.getLaunchIntentForPackage(packageName)
+        }.getOrNull()
+
+    private fun packageIcon(packageName: String): Drawable? =
+        runCatching {
+            activity.packageManager.getApplicationIcon(packageName)
+        }.getOrNull()
+
+    private fun findPackageByLabel(label: String): String? =
+        runCatching {
+            activity.packageManager
+                .getInstalledApplications(PackageManager.GET_META_DATA)
+                .firstOrNull {
+                    activity.packageManager
+                        .getApplicationLabel(it)
+                        .toString()
+                        .contains(label, ignoreCase = true)
+                }?.packageName
+        }.getOrNull()
+
+    private fun actionEntry(label: String, intent: Intent): AppEntry {
+        val icon = runCatching {
+            val resolved = intent.resolveActivity(activity.packageManager)
+            if (resolved != null) {
+                activity.packageManager
+                    .getActivityIcon(resolved)
+            } else {
+                activity.packageManager.defaultActivityIcon
+            }
+        }.getOrElse {
+            activity.packageManager.defaultActivityIcon
+        }
+
+        return AppEntry(label, intent, icon)
+    }
+
+    private fun packageEntry(
+        label: String,
+        packageName: String,
+        fallback: Intent
+    ): AppEntry {
+        val launch = packageIntent(packageName) ?: fallback
+        val icon = packageIcon(packageName) ?: runCatching {
+            val resolved = launch.resolveActivity(activity.packageManager)
+            if (resolved != null) activity.packageManager.getActivityIcon(resolved)
+            else activity.packageManager.defaultActivityIcon
+        }.getOrElse {
+            activity.packageManager.defaultActivityIcon
+        }
+
+        return AppEntry(label, launch, icon)
+    }
+
+    private fun buildEntries(): List<AppEntry> {
+        val phoneIntent = Intent(Intent.ACTION_DIAL)
+
+        val cameraIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+
+        val googleIntent = Intent(Intent.ACTION_WEB_SEARCH)
+
+        val monopostoPackage = findPackageByLabel("Monoposto")
+
+        val monopostoIntent = monopostoPackage?.let {
+            packageIntent(it)
+        }
+
+        return listOf(
+            packageEntry(
+                "Phone",
+                "com.google.android.dialer",
+                phoneIntent
+            ),
+            packageEntry(
+                "WhatsApp",
+                "com.whatsapp",
+                Intent(Intent.ACTION_VIEW).apply {
+                    data = android.net.Uri.parse("https://wa.me/")
+                }
+            ),
+            actionEntry("Camera", cameraIntent),
+            packageEntry(
+                "Instagram",
+                "com.instagram.android",
+                Intent(Intent.ACTION_VIEW).apply {
+                    data = android.net.Uri.parse("https://www.instagram.com/")
+                }
+            ),
+            packageEntry(
+                "Google",
+                "com.google.android.googlequicksearchbox",
+                googleIntent
+            ),
+            AppEntry(
+                "Monoposto",
+                monopostoIntent,
+                monopostoPackage?.let { packageIcon(it) }
+                    ?: activity.packageManager.defaultActivityIcon
+            )
+        )
+    }
+
+    fun open() {
+        if (active) return
+
+        if (host.width <= 0 || host.height <= 0) {
+            host.post { open() }
+            return
+        }
+
+        active = true
+        onActiveChanged(true)
+
+        entries.clear()
+        entries.addAll(buildEntries())
+
+        val centerX = host.width / 2f
+        val centerY = host.height / 2f
+        val radius = dp(124).toFloat()
+        val bubbleSize = dp(58)
+
+        val baseScaleX = reactor.scaleX
+        val baseScaleY = reactor.scaleY
+
+        reactor.animate()
+            .scaleX(baseScaleX * 0.88f)
+            .scaleY(baseScaleY * 0.88f)
+            .setDuration(220)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+
+        entries.forEachIndexed { index, entry ->
+            val angle = Math.toRadians(-90.0 + index * 60.0)
+
+            entry.targetX = (radius * cos(angle)).toFloat()
+            entry.targetY = (radius * sin(angle)).toFloat()
+
+            val bubble = ImageView(activity).apply {
+                setImageDrawable(entry.icon)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setPadding(dp(9), dp(9), dp(9), dp(9))
+                alpha = 0f
+                contentDescription = entry.label
+
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.argb(178, 18, 31, 52))
+                    setStroke(dp(1), Color.argb(125, 180, 220, 255))
+                }
+
+                layoutParams = FrameLayout.LayoutParams(
+                    bubbleSize,
+                    bubbleSize,
+                    Gravity.CENTER
+                )
+
+                translationX = 0f
+                translationY = 0f
+            }
+
+            entry.view = bubble
+            host.addView(bubble)
+
+            bubble.animate()
+                .translationX(entry.targetX)
+                .translationY(entry.targetY)
+                .alpha(0.92f)
+                .setStartDelay(index * 24L)
+                .setDuration(280)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        }
+    }
+
+    fun close() {
+        if (!active) return
+
+        active = false
+        onActiveChanged(false)
+        cancelLongPress()
+
+        entries.forEach { entry ->
+            val bubble = entry.view ?: return@forEach
+
+            bubble.animate()
+                .translationX(0f)
+                .translationY(0f)
+                .alpha(0f)
+                .setDuration(170)
+                .withEndAction {
+                    host.removeView(bubble)
+                }
+                .start()
+        }
+
+        entries.clear()
+
+        reactor.animate()
+            .scaleX(normalScaleX)
+            .scaleY(normalScaleY)
+            .setDuration(200)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+    }
+
+    private fun cancelLongPress() {
+        longPressRunnable?.let(handler::removeCallbacks)
+        longPressRunnable = null
+    }
+
+    private fun scheduleLongPress() {
+        cancelLongPress()
+
+        val runnable = Runnable {
+            if (active) close()
+        }
+
+        longPressRunnable = runnable
+        handler.postDelayed(runnable, 550L)
+    }
+
+    private fun hitEntry(x: Float, y: Float): AppEntry? {
+        val centerX = host.width / 2f
+        val centerY = host.height / 2f
+        val hitRadius = dp(37).toFloat()
+
+        return entries.firstOrNull { entry ->
+            val dx = x - (centerX + entry.targetX)
+            val dy = y - (centerY + entry.targetY)
+            dx * dx + dy * dy <= hitRadius * hitRadius
+        }
+    }
+
+    private fun launch(entry: AppEntry) {
+        val intent = entry.intent
+
+        close()
+
+        if (intent == null) {
+            Toast.makeText(
+                activity,
+                "${entry.label} isn't installed",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        handler.postDelayed({
+            runCatching {
+                activity.startActivity(intent)
+            }.onFailure {
+                Toast.makeText(
+                    activity,
+                    "Couldn't open ${entry.label}",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }, 120L)
+    }
+
+    fun onRootTouch(
+        event: MotionEvent,
+        hostLocation: IntArray
+    ): Boolean {
+        if (!active) return false
+
+        val x = event.rawX - hostLocation[0]
+        val y = event.rawY - hostLocation[1]
+
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = x
+                downY = y
+                dragging = false
+
+                val centerX = host.width / 2f
+                val centerY = host.height / 2f
+                val coreRadius = dp(78).toFloat()
+
+                val dx = x - centerX
+                val dy = y - centerY
+
+                downOnCore = dx * dx + dy * dy <= coreRadius * coreRadius
+
+                scheduleLongPress()
+                return true
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                val moveX = x - downX
+                val moveY = y - downY
+                val moved = sqrt(moveX * moveX + moveY * moveY)
+
+                if (moved > touchSlop) {
+                    cancelLongPress()
+                }
+
+                if (downOnCore && moved > dp(20)) {
+                    dragging = true
+                }
+
+                if (dragging) {
+                    hitEntry(x, y)?.let { launch(it) }
+                }
+
+                return true
+            }
+
+            MotionEvent.ACTION_UP -> {
+                cancelLongPress()
+
+                if (!dragging) {
+                    hitEntry(x, y)?.let { launch(it) }
+                }
+
+                downOnCore = false
+                dragging = false
+                return true
+            }
+
+            MotionEvent.ACTION_CANCEL -> {
+                cancelLongPress()
+                downOnCore = false
+                dragging = false
+                return true
+            }
+        }
+
+        return true
+    }
+}
+

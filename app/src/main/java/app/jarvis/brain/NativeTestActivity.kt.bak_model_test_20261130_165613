@@ -1,0 +1,63 @@
+﻿package app.jarvis.brain
+
+import android.app.Activity
+import android.os.Bundle
+import android.graphics.Color
+import android.util.Log
+import android.view.Gravity
+import android.widget.TextView
+
+class NativeTestActivity : Activity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val output = TextView(this).apply {
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setPadding(40, 40, 40, 40)
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.rgb(15, 20, 30))
+            text = "Testing JARVIS native engine..."
+        }
+
+        setContentView(output)
+
+        Thread {
+            val result = runCatching {
+                NativeBrain().status()
+            }
+
+            runOnUiThread {
+                if (result.isSuccess) {
+                    val message = result.getOrThrow()
+
+                    output.text = """
+                        JARVIS NATIVE TEST
+
+                        SUCCESS
+
+                        $message
+
+                        Kotlin ↔ C++ JNI is working.
+                    """.trimIndent()
+
+                    Log.i("JARVIS_NATIVE_TEST", "SUCCESS: $message")
+                } else {
+                    val error = result.exceptionOrNull()
+
+                    output.text = """
+                        JARVIS NATIVE TEST
+
+                        FAILED
+
+                        ${error?.javaClass?.simpleName}
+                        ${error?.message}
+                    """.trimIndent()
+
+                    Log.e("JARVIS_NATIVE_TEST", "Native test failed", error)
+                }
+            }
+        }.start()
+    }
+}
