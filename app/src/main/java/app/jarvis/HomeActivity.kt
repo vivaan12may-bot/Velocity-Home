@@ -529,7 +529,9 @@ class HomeActivity : Activity() {
             }
             info.addView(mono(day("EEEE"), 12f, theme().alt).apply { gravity = Gravity.END })
             info.addView(mono(day("d MMMM"), 12f, theme().muted).apply { gravity = Gravity.END })
-            weatherView = mono("WEATHER", 11f, theme().muted).apply {
+            weatherView = mono("WEATHER", 10f, theme().muted).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 gravity = Gravity.END
                 setPadding(0, dp(4), 0, 0)
                 contentDescription = "Current weather, tap to open forecast"
