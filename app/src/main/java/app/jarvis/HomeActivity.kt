@@ -493,10 +493,15 @@ class HomeActivity : Activity() {
         render()
     }
 
+    private fun statusBarInset(): Int {
+        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id != 0) resources.getDimensionPixelSize(id) else dp(24)
+    }
+
     private fun awake() {
         val v = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(6), dp(16), 0)
+            setPadding(dp(16), dp(6) + statusBarInset(), dp(16), 0)
         }
         v.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
