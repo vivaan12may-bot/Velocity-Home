@@ -28,7 +28,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
-import android.view.WindowInsetsController
 import android.view.inputmethod.InputMethodManager
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -153,23 +152,14 @@ class HomeActivity : Activity() {
         store = Store(this)
         // Before the first frame is drawn, and during a return from another app, the window shows this rather than black.
         window.setBackgroundDrawable(backdrop())
-        applyImmersiveHome()
+        showSystemBars()
     }
 
-    private fun applyImmersiveHome() {
+    /** Keep Android's status and navigation bars visible on the launcher. */
+    private fun showSystemBars() {
         @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = (
-            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
-                View.SYSTEM_UI_FLAG_FULLSCREEN or
-                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-            )
-        window.insetsController?.run {
-            systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            hide(WindowInsets.Type.systemBars())
-        }
+        window.decorView.systemUiVisibility = 0
+        window.insetsController?.show(WindowInsets.Type.systemBars())
     }
 
     override fun onDestroy() {
@@ -310,7 +300,7 @@ class HomeActivity : Activity() {
             }
         }
         setContentView(root)
-        applyImmersiveHome()
+        showSystemBars()
     }
 
     /** Bottom bar: ECHO launcher, Screen Time, and JARVIS chat. */
@@ -493,15 +483,10 @@ class HomeActivity : Activity() {
         render()
     }
 
-    private fun statusBarInset(): Int {
-        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
-        return if (id != 0) resources.getDimensionPixelSize(id) else dp(24)
-    }
-
     private fun awake() {
         val v = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(6) + statusBarInset(), dp(16), 0)
+            setPadding(dp(16), dp(6), dp(16), 0)
         }
         v.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
