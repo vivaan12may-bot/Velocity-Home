@@ -156,11 +156,20 @@ class HomeActivity : Activity() {
         showSystemBars()
     }
 
-    /** Keep Android's status and navigation bars visible on the launcher. */
+    /** Hide the status bar while drawing the home backdrop behind its former area. */
     private fun showSystemBars() {
+        window.statusBarColor = Color.TRANSPARENT
         @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = 0
-        window.insetsController?.show(WindowInsets.Type.systemBars())
+        window.decorView.systemUiVisibility =
+            View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        window.insetsController?.hide(WindowInsets.Type.statusBars())
+    }
+
+    private fun statusBarHeight(): Int {
+        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id != 0) resources.getDimensionPixelSize(id) else dp(24)
     }
 
     override fun onDestroy() {
@@ -277,10 +286,12 @@ class HomeActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
             clipToPadding = false
-            // The morning stays pure black; the rest of the day is plain navy, with no wallpaper.
-            val color = if (black) Color.BLACK else NAVY
+            // Keep content below the former status-bar area, but let the backdrop draw behind it.
+            setPadding(0, statusBarHeight(), 0, 0)
+            // The morning stays pure black; the cyber/HUD home backdrop fills edge-to-edge.
+            val color = if ( black) Color.BLACK else NAVY
             if (!black && (cyber() || theme().style == Style.HUD)) background = backdrop() else setBackgroundColor(color)
-            window.statusBarColor = if (!black && cyber()) theme().bg2 else color
+            window.statusBarColor = Color.TRANSPARENT
             window.navigationBarColor = if (!black && cyber()) theme().bg else color
         }
         v.clipChildren = false
