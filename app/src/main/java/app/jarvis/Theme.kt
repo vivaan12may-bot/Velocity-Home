@@ -364,7 +364,7 @@ class Reactor(ctx: Context, tone: String, private val profileTint: Boolean = fal
         val heard = voice == VoiceState.LISTENING
         if (!heard) clock += dt
         grow = (grow + (if (heard) dt else -dt) / GROW_SECONDS).coerceIn(0f, 1f)
-        val r = min(width, height) / 2f * (0.96f + 0.04f * grow)
+        val r = min(width, height) / 2f * (if (profileTint) 0.96f else 0.96f + 0.04f * grow)
         val t = clock
         val reactorLayer = c.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
 
