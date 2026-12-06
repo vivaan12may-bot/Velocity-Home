@@ -379,7 +379,7 @@ class Reactor(ctx: Context, tone: String, private val profileTint: Boolean = fal
             rings(c, width / 2f, height / 2f, r, t)
         }
 
-        if (voice == VoiceState.LISTENING || voice == VoiceState.THINKING || grow > 0f) redCore(c, r, now, heard)
+        if (profileTint || voice == VoiceState.LISTENING || voice == VoiceState.THINKING || grow > 0f) redCore(c, r, now, heard)
 
         c.restoreToCount(reactorLayer)
 
