@@ -528,7 +528,7 @@ class HomeActivity : Activity() {
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
-                    runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                    runCatching { startActivity(Intent(this@HomeActivity, JarvisSettingsActivity::class.java)) }
                         .onFailure { Toast.makeText(this@HomeActivity, "Settings couldn't be opened", Toast.LENGTH_SHORT).show() }
                 }
             }, LinearLayout.LayoutParams(dp(28), dp(28)).apply { gravity = Gravity.END; topMargin = dp(2) })
