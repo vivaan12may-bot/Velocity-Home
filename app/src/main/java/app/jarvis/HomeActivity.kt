@@ -156,15 +156,19 @@ class HomeActivity : Activity() {
         showSystemBars()
     }
 
-    /** Hide the status bar while drawing the home backdrop behind its former area. */
+    /**
+     * Immersive-sticky: bars stay hidden, a top-edge swipe reveals them temporarily,
+     * then Android slides them upward automatically. Do not call insetsController.hide()
+     * here; that overrides the transient reveal behavior on some Android versions.
+     */
     private fun showSystemBars() {
         window.statusBarColor = Color.TRANSPARENT
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility =
             View.SYSTEM_UI_FLAG_FULLSCREEN or
                 View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-        window.insetsController?.hide(WindowInsets.Type.statusBars())
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
     }
 
     private fun statusBarHeight(): Int {
@@ -288,9 +292,10 @@ class HomeActivity : Activity() {
             clipToPadding = false
             // Keep content below the former status-bar area, but let the backdrop draw behind it.
             setPadding(0, statusBarHeight(), 0, 0)
-            // The morning stays pure black; the cyber/HUD home backdrop fills edge-to-edge.
-            val color = if ( black) Color.BLACK else NAVY
-            if (!black && (cyber() || theme().style == Style.HUD)) background = backdrop() else setBackgroundColor(color)
+            // Keep the JARVIS theme backdrop visible behind the transient status bar.
+            // The content retains its normal top position below the hidden bar.
+            background = backdrop()
+            val color = if (black) Color.BLACK else NAVY
             window.statusBarColor = Color.TRANSPARENT
             window.navigationBarColor = if (!black && cyber()) theme().bg else color
         }
