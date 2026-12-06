@@ -25,12 +25,14 @@ internal class RadialLauncher(
     private val activity: Activity,
     private val host: FrameLayout,
     private val reactor: View,
-    private val onActiveChanged: (Boolean) -> Unit
+    private val onActiveChanged: (Boolean) -> Unit,
+    private val onMuteApp: (String, String, Drawable) -> Unit
 ) {
     private data class AppEntry(
         val label: String,
         val intent: Intent?,
         val icon: Drawable,
+        val packageName: String? = null,
         var view: ImageView? = null,
         var pulseAnimator: ObjectAnimator? = null,
         var targetX: Float = 0f,
@@ -49,6 +51,8 @@ internal class RadialLauncher(
     private var downY = 0f
     private var downOnCore = false
     private var dragging = false
+    private var downEntry: AppEntry? = null
+    private var muteGestureHandled = false
     private var longPressRunnable: Runnable? = null
 
     private val entries = mutableListOf<AppEntry>()
@@ -79,7 +83,8 @@ internal class RadialLauncher(
             activity.packageManager.defaultActivityIcon
         }
 
-        return AppEntry(label, intent, icon)
+        val packageName = intent.resolveActivity(activity.packageManager)?.activityInfo?.packageName
+        return AppEntry(label, intent, icon, packageName)
     }
 
     private fun packageEntry(
@@ -96,7 +101,7 @@ internal class RadialLauncher(
             activity.packageManager.defaultActivityIcon
         }
 
-        return AppEntry(label, launch, icon)
+        return AppEntry(label, launch, icon, packageName)
     }
 
     private fun customIcon(resourceName: String): Drawable? =
@@ -117,7 +122,9 @@ internal class RadialLauncher(
     ): AppEntry {
         val fallback = fallbackPackage?.let { packageIcon(it) }
             ?: activity.packageManager.defaultActivityIcon
-        return AppEntry(label, intent, customIcon(iconName) ?: fallback)
+        val packageName = fallbackPackage
+            ?: intent.resolveActivity(activity.packageManager)?.activityInfo?.packageName
+        return AppEntry(label, intent, customIcon(iconName) ?: fallback, packageName)
     }
 
     private fun buildEntries(): List<AppEntry> {
@@ -352,6 +359,8 @@ internal class RadialLauncher(
                 downX = x
                 downY = y
                 dragging = false
+                downEntry = hitEntry(x, y)
+                muteGestureHandled = false
 
                 val centerX = host.width / 2f
                 val centerY = host.height / 2f
@@ -375,11 +384,22 @@ internal class RadialLauncher(
                     cancelLongPress()
                 }
 
+                val moveX = x - downX
+                val moveY = y - downY
+                val selectedAtDown = downEntry
+                if (!muteGestureHandled && selectedAtDown?.packageName != null &&
+                    moveX > dp(54) && moveX > kotlin.math.abs(moveY) * 1.2f
+                ) {
+                    onMuteApp(selectedAtDown.label, selectedAtDown.packageName!!, selectedAtDown.icon)
+                    muteGestureHandled = true
+                    dragging = true
+                }
+
                 if (downOnCore && moved > dp(20)) {
                     dragging = true
                 }
 
-                if (dragging) {
+                if (dragging && downEntry == null) {
                     hitEntry(x, y)?.let { launch(it) }
                 }
 
@@ -409,6 +429,8 @@ internal class RadialLauncher(
 
                 downOnCore = false
                 dragging = false
+                downEntry = null
+                muteGestureHandled = false
                 return true
             }
 
@@ -416,6 +438,8 @@ internal class RadialLauncher(
                 cancelLongPress()
                 downOnCore = false
                 dragging = false
+                downEntry = null
+                muteGestureHandled = false
                 return true
             }
         }
