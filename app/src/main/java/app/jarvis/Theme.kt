@@ -369,18 +369,23 @@ class Reactor(ctx: Context, tone: String, private val profileTint: Boolean = fal
         val reactorLayer = c.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
 
         if (cyber) {
-            // A red-and-cyan ghost that jumps for a moment every few seconds, like a bad signal.
-            val d = resources.displayMetrics.density
-            val glitch = t % 4f < 0.14f
-            val off = d * (if (glitch) 5f else 1.5f)
-            val ghost = if (profileTint) activeCoreColor else if (color == toneColor("normal")) accent else toneColor("normal")
-            hardRings(c, width / 2f - off, height / 2f, r, t, ghost, if (profileTint) 0.22f else 0.55f)
-            hardRings(c, width / 2f + (if (glitch) off else 0f), height / 2f, r, t, if (profileTint) activeCoreColor else color, 1f)
+            if (profileTint) {
+                // Profile mode: keep the whole reactor steady. Only its color transitions.
+                hardRings(c, width / 2f, height / 2f, r, 0f, activeCoreColor, 1f)
+            } else {
+                // Default reactor effects remain unchanged outside profile mode.
+                val d = resources.displayMetrics.density
+                val glitch = t % 4f < 0.14f
+                val off = d * (if (glitch) 5f else 1.5f)
+                val ghost = if (color == toneColor("normal")) accent else toneColor("normal")
+                hardRings(c, width / 2f - off, height / 2f, r, t, ghost, 0.55f)
+                hardRings(c, width / 2f + (if (glitch) off else 0f), height / 2f, r, t, color, 1f)
+            }
         } else {
             rings(c, width / 2f, height / 2f, r, t)
         }
 
-        if (profileTint || voice == VoiceState.LISTENING || voice == VoiceState.THINKING || grow > 0f) redCore(c, r, now, heard)
+        if (!profileTint && (voice == VoiceState.LISTENING || voice == VoiceState.THINKING || grow > 0f)) redCore(c, r, now, heard)
 
         c.restoreToCount(reactorLayer)
 
