@@ -369,21 +369,16 @@ class Reactor(ctx: Context, tone: String, private val profileTint: Boolean = fal
         val reactorLayer = c.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
 
         if (cyber) {
-            // Keep the original two-color ghost/glitch and rotating reactor rings.
+            // Original JARVIS reactor: a brief, hard red/cyan signal jump every four seconds.
             val d = resources.displayMetrics.density
-            // Slow OG-style red ghost: a separate circle briefly jumps beside the active profile ring.
-            val glitchPhase = t % 6f
-            val glitchStrength = if (glitchPhase < 0.5f) {
-                sin((glitchPhase / 0.5f) * Math.PI).toFloat()
-            } else 0f
-            val ghostOffset = d * (1.5f + 8f * glitchStrength)
-            val mainOffset = d * 8f * glitchStrength
+            // Let the home screen finish its first frame before the first glitch.
+            val glitch = t >= 0.2f && t % 4f < 0.14f
+            val off = d * (if (glitch) 5f else 1.5f)
             val ghost = if (profileTint) Color.rgb(255, 45, 63)
                 else if (color == toneColor("normal")) accent else toneColor("normal")
             val mainColor = if (profileTint) activeCoreColor else color
-            val ghostStrength = if (profileTint) 0.95f * glitchStrength else 0.55f
-            hardRings(c, width / 2f - ghostOffset, height / 2f, r, t, ghost, ghostStrength)
-            hardRings(c, width / 2f + mainOffset, height / 2f, r, t, mainColor, 1f)
+            hardRings(c, width / 2f - off, height / 2f, r, t, ghost, 0.55f)
+            hardRings(c, width / 2f + (if (glitch) off else 0f), height / 2f, r, t, mainColor, 1f)
         } else {
             rings(c, width / 2f, height / 2f, r, t)
         }
