@@ -1,5 +1,6 @@
 package app.jarvis
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -16,6 +17,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
@@ -246,7 +248,7 @@ class Backdrop(private val t: Theme, private val density: Float) : Drawable() {
 }
 
 /** Jarvis's only presence on screen: rings turning slowly, colored by the tone of the moment. */
-class Reactor(ctx: Context, tone: String) : View(ctx) {
+class Reactor(ctx: Context, tone: String, private val profileTint: Boolean = false) : View(ctx) {
     /** False when someone else paces the frames, as the live wallpaper does: a detached view must not queue its own. */
     var selfDriven = true
     private val cyber = ctx.theme().style == Style.CYBER
@@ -264,6 +266,27 @@ class Reactor(ctx: Context, tone: String) : View(ctx) {
     private var clock = 0f
     private var lastFrame = SystemClock.uptimeMillis()
     private var grow = 0f
+    private var activeCoreColor = if (profileTint) AIProfile.current(ctx).color else Color.RED
+    private var observedProfileColor = activeCoreColor
+    private var profileColorAnimator: ValueAnimator? = null
+
+    /** Polls the selected AI while the reactor is animating, then eases the core tint. */
+    private fun syncProfileColor() {
+        if (!profileTint) return
+        val target = AIProfile.current(context).color
+        if (target == observedProfileColor) return
+        observedProfileColor = target
+        profileColorAnimator?.cancel()
+        profileColorAnimator = ValueAnimator.ofArgb(activeCoreColor, target).apply {
+            duration = 560L
+            interpolator = DecelerateInterpolator()
+            addUpdateListener {
+                activeCoreColor = it.animatedValue as Int
+                invalidate()
+            }
+            start()
+        }
+    }
 
     private fun rings(c: Canvas, cx: Float, cy: Float, r: Float, t: Float) {
         fun ring(radius: Float, width: Float, alpha: Int, degrees: Float, gaps: Int) {
@@ -331,6 +354,7 @@ class Reactor(ctx: Context, tone: String) : View(ctx) {
      * Both critical = completely red.
      */
     override fun onDraw(c: Canvas) {
+        syncProfileColor()
         val now = SystemClock.uptimeMillis()
         val dt = (now - lastFrame) / 1000f
         lastFrame = now
@@ -367,10 +391,21 @@ class Reactor(ctx: Context, tone: String) : View(ctx) {
         val cx = width / 2f
         val cy = height / 2f
         val strength = if (steady) 1f else 0.55f + 0.45f * sin(now / 250.0).toFloat()
-        core.shader = RadialGradient(cx, cy, r * 0.34f, intArrayOf(Color.argb((230 * strength).toInt(), 255, 30, 30), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+        val coreColor = if (profileTint) activeCoreColor else Color.rgb(255, 30, 30)
+        core.shader = RadialGradient(
+            cx, cy, r * 0.34f,
+            intArrayOf(
+                Color.argb((230 * strength).toInt(), Color.red(coreColor), Color.green(coreColor), Color.blue(coreColor)),
+                Color.TRANSPARENT
+            ),
+            null, Shader.TileMode.CLAMP
+        )
         c.drawCircle(cx, cy, r * 0.34f, core)
         core.shader = null
-        core.color = Color.argb((255 * strength).toInt(), 255, 40, 35)
+        core.color = Color.argb(
+            (255 * strength).toInt(),
+            Color.red(coreColor), Color.green(coreColor), Color.blue(coreColor)
+        )
         c.drawCircle(cx, cy, r * 0.17f, core)
     }
 
