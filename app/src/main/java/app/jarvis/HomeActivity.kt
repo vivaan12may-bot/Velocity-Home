@@ -526,17 +526,7 @@ class HomeActivity : Activity() {
                 includeFontPadding = false
             })
 
-            val link = mono("LINK: ...", 11f, theme().muted).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setSingleLine(true)
-                setPadding(0, dp(4), 0, 0)
-            }
-            val statusRow = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            }
-            statusRow.addView(link)
-            statusRow.addView(ImageView(this@HomeActivity).apply {
+            info.addView(ImageView(this@HomeActivity).apply {
                 setImageResource(R.drawable.settings_gear)
                 imageTintList = android.content.res.ColorStateList.valueOf(theme().alt)
                 contentDescription = "Settings"
@@ -549,23 +539,13 @@ class HomeActivity : Activity() {
                         .onFailure { Toast.makeText(this@HomeActivity, "Settings couldn't be opened", Toast.LENGTH_SHORT).show() }
                 }
             }, LinearLayout.LayoutParams(dp(26), dp(28)).apply { gravity = Gravity.END; topMargin = dp(2) })
-            info.addView(statusRow)
 
             thread {
                 val up = Bridge(cfg.bridgeUrl).isUp()
-                runOnUiThread {
-                    linkUp = up
-                    link.text = if (up) "LINK: ON" else "LINK: OFF"
-                    link.setTextColor(if (up) theme().good else theme().muted)
-                }
+                linkUp = up
                 if (up) Jarvis(this@HomeActivity).syncPlans()
             }
 
-            val waiting = pendingReminders(store.reminders(), java.time.LocalDateTime.now())
-            addView(Bell(context, waiting.size, waiting.firstOrNull()?.at).apply {
-                contentDescription = if (waiting.isEmpty()) "Reminders" else "Reminders, ${waiting.size} waiting"
-                setOnClickListener { startActivity(Intent(this@HomeActivity, RemindersActivity::class.java)) }
-            }, LinearLayout.LayoutParams(dp(42), dp(54)).apply { rightMargin = dp(5) })
             addView(info, LinearLayout.LayoutParams(-2, -2))
         })
         v.addView(Barcode(this, faded(theme().accent, 130)), LinearLayout.LayoutParams(-1, dp(9)).apply { setMargins(0, 0, 0, dp(10)) })
