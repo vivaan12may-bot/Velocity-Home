@@ -507,8 +507,18 @@ class HomeActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.END
             }
-            info.addView(mono(day("EEEE"), 12f, theme().alt).apply { gravity = Gravity.END })
-            info.addView(mono(day("d MMMM"), 12f, theme().muted).apply { gravity = Gravity.END })
+            info.addView(mono(day("EEEE"), 12f, theme().alt).apply {
+                gravity = Gravity.END
+                setSingleLine(true)
+                includeFontPadding = false
+                minWidth = dp(92)
+            })
+            info.addView(mono(day("d MMMM"), 12f, theme().muted).apply {
+                gravity = Gravity.END
+                setSingleLine(true)
+                includeFontPadding = false
+                minWidth = dp(92)
+            })
             info.addView(ImageView(this@HomeActivity).apply {
                 setImageResource(R.drawable.settings_gear)
                 imageTintList = android.content.res.ColorStateList.valueOf(theme().alt)
