@@ -736,19 +736,18 @@ class HomeActivity : Activity() {
             isClickable = false
         }
         AppMuteManager.mutedPackages(this).sorted().forEach { packageName ->
-            val icon = runCatching { packageManager.getApplicationIcon(packageName) }.getOrNull()
-                ?: run {
-                    val resourceName = when (packageName) {
-                        "com.google.android.dialer" -> "radial_phone"
-                        "com.whatsapp" -> "radial_whatsapp"
-                        "com.instagram.android" -> "radial_instagram"
-                        "com.google.android.googlequicksearchbox" -> "radial_google"
-                        "com.zerodha.kite3" -> "radial_kite"
-                        else -> null
-                    }
-                    val id = resourceName?.let { resources.getIdentifier(it, "drawable", this@HomeActivity.packageName) } ?: 0
-                    if (id != 0) getDrawable(id) else return@forEach
-                }
+            // Use the exact custom drawable shown in the radial menu, not the installed app icon.
+            val resourceName = when (packageName) {
+                "com.google.android.dialer" -> "radial_phone"
+                "com.whatsapp" -> "radial_whatsapp"
+                "com.instagram.android" -> "radial_instagram"
+                "com.google.android.googlequicksearchbox" -> "radial_google"
+                "com.zerodha.kite3" -> "radial_kite"
+                else -> "radial_camera"
+            }
+            val iconId = resources.getIdentifier(resourceName, "drawable", packageName = this@HomeActivity.packageName)
+            if (iconId == 0) return@forEach
+            val icon = getDrawable(iconId)
             val label = if (packageName == "com.google.android.dialer") "Phone" else runCatching {
                 packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
             }.getOrDefault(packageName)
@@ -758,7 +757,7 @@ class HomeActivity : Activity() {
                 contentDescription = "Unmute $label"
                 alpha = 0.78f
                 setPadding(dp(1), dp(1), dp(1), dp(1))
-                layoutParams = LinearLayout.LayoutParams(dp(19), dp(19)).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(21), dp(21)).apply {
                     bottomMargin = dp(5)
                 }
                 setOnClickListener {
