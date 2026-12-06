@@ -380,6 +380,10 @@ class VoiceService : Service() {
             planByRecognizer = false
             return toldPlan(text)
         }
+        AIProfile.callCommand(text)?.let { profile ->
+            AIProfile.select(this, profile)
+            return speak("${profile.name} activated. I'm ready.")
+        }
         if (Live.answer?.invoke(text) == true) {
             if (afterSpeech == null && Live.voice == VoiceState.THINKING) rest()
             return
