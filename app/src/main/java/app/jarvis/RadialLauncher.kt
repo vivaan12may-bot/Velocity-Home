@@ -83,7 +83,7 @@ internal class RadialLauncher(
             activity.packageManager.defaultActivityIcon
         }
 
-        val packageName = intent.resolveActivity(activity.packageManager)?.activityInfo?.packageName
+        val packageName = intent.resolveActivity(activity.packageManager)?.packageName
         return AppEntry(label, intent, icon, packageName)
     }
 
@@ -123,7 +123,7 @@ internal class RadialLauncher(
         val fallback = fallbackPackage?.let { packageIcon(it) }
             ?: activity.packageManager.defaultActivityIcon
         val packageName = fallbackPackage ?: if (intent.action == MediaStore.ACTION_IMAGE_CAPTURE) {
-            intent.resolveActivity(activity.packageManager)?.activityInfo?.packageName
+            intent.resolveActivity(activity.packageManager)?.packageName
         } else null
         return AppEntry(label, intent, customIcon(iconName) ?: fallback, packageName)
     }
