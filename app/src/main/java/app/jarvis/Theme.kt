@@ -369,22 +369,19 @@ class Reactor(ctx: Context, tone: String, private val profileTint: Boolean = fal
         val reactorLayer = c.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
 
         if (cyber) {
-            if (profileTint) {
-                // Profile mode: keep the whole reactor steady. Only its color transitions.
-                hardRings(c, width / 2f, height / 2f, r, 0f, activeCoreColor, 1f)
-            } else {
-                // Default reactor effects remain unchanged outside profile mode.
-                val d = resources.displayMetrics.density
-                val glitch = t % 4f < 0.14f
-                val off = d * (if (glitch) 5f else 1.5f)
-                val ghost = if (color == toneColor("normal")) accent else toneColor("normal")
-                hardRings(c, width / 2f - off, height / 2f, r, t, ghost, 0.55f)
-                hardRings(c, width / 2f + (if (glitch) off else 0f), height / 2f, r, t, color, 1f)
-            }
+            // Keep the original two-color ghost/glitch and rotating reactor rings.
+            val d = resources.displayMetrics.density
+            val glitch = t % 4f < 0.14f
+            val off = d * (if (glitch) 5f else 1.5f)
+            val ringColor = if (profileTint) activeCoreColor else color
+            val ghost = if (profileTint) activeCoreColor else if (color == toneColor("normal")) accent else toneColor("normal")
+            hardRings(c, width / 2f - off, height / 2f, r, t, ghost, if (profileTint) 0.22f else 0.55f)
+            hardRings(c, width / 2f + (if (glitch) off else 0f), height / 2f, r, t, ringColor, 1f)
         } else {
             rings(c, width / 2f, height / 2f, r, t)
         }
 
+        // The central core no longer pulses in idle/profile mode; only voice activity may light it.
         if (!profileTint && (voice == VoiceState.LISTENING || voice == VoiceState.THINKING || grow > 0f)) redCore(c, r, now, heard)
 
         c.restoreToCount(reactorLayer)
