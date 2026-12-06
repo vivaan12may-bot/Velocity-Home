@@ -289,10 +289,11 @@ class Reactor(ctx: Context, tone: String, private val profileTint: Boolean = fal
     }
 
     private fun rings(c: Canvas, cx: Float, cy: Float, r: Float, t: Float) {
+        val ringColor = if (profileTint) activeCoreColor else color
         fun ring(radius: Float, width: Float, alpha: Int, degrees: Float, gaps: Int) {
             arc.set(cx - radius, cy - radius, cx + radius, cy + radius)
             p.strokeWidth = width
-            p.color = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
+            p.color = Color.argb(alpha, Color.red(ringColor), Color.green(ringColor), Color.blue(ringColor))
             val sweep = 360f / gaps
             repeat(gaps) { i -> c.drawArc(arc, degrees + i * sweep, sweep * 0.72f, false, p) }
         }
@@ -301,7 +302,7 @@ class Reactor(ctx: Context, tone: String, private val profileTint: Boolean = fal
         ring(r * 0.55f, r * 0.02f, 170, t * 22f, 8)
         ring(r * 0.36f, r * 0.07f, 255, -t * 30f, 3)
         p.style = Paint.Style.FILL
-        p.color = Color.argb((190 + 50 * sin(t * 1.5)).toInt(), Color.red(color), Color.green(color), Color.blue(color))
+        p.color = Color.argb((190 + 50 * sin(t * 1.5)).toInt(), Color.red(ringColor), Color.green(ringColor), Color.blue(ringColor))
         c.drawCircle(cx, cy, r * 0.14f, p)
         p.style = Paint.Style.STROKE
     }
@@ -372,9 +373,9 @@ class Reactor(ctx: Context, tone: String, private val profileTint: Boolean = fal
             val d = resources.displayMetrics.density
             val glitch = t % 4f < 0.14f
             val off = d * (if (glitch) 5f else 1.5f)
-            val ghost = if (color == toneColor("normal")) accent else toneColor("normal")
-            hardRings(c, width / 2f - off, height / 2f, r, t, ghost, 0.55f)
-            hardRings(c, width / 2f + (if (glitch) off else 0f), height / 2f, r, t, color, 1f)
+            val ghost = if (profileTint) activeCoreColor else if (color == toneColor("normal")) accent else toneColor("normal")
+            hardRings(c, width / 2f - off, height / 2f, r, t, ghost, if (profileTint) 0.22f else 0.55f)
+            hardRings(c, width / 2f + (if (glitch) off else 0f), height / 2f, r, t, if (profileTint) activeCoreColor else color, 1f)
         } else {
             rings(c, width / 2f, height / 2f, r, t)
         }
