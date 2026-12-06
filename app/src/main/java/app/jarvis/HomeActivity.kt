@@ -514,6 +514,7 @@ class HomeActivity : Activity() {
             val info = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.END
+                minimumWidth = dp(96)
             }
             info.addView(mono(day("EEEE"), 12f, theme().alt).apply {
                 gravity = Gravity.END
@@ -546,7 +547,8 @@ class HomeActivity : Activity() {
                 if (up) Jarvis(this@HomeActivity).syncPlans()
             }
 
-            addView(info, LinearLayout.LayoutParams(-2, -2))
+            // Reserve enough room for the full weekday and "d MMMM" on narrow phone screens.
+            addView(info, LinearLayout.LayoutParams(dp(96), -2))
         })
         v.addView(Barcode(this, faded(theme().accent, 130)), LinearLayout.LayoutParams(-1, dp(9)).apply { setMargins(0, 0, 0, dp(10)) })
 
