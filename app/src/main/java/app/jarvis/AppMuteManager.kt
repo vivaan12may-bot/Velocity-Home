@@ -8,13 +8,20 @@ internal object AppMuteManager {
     private const val KEY_PACKAGES = "muted_packages"
     private const val KEY_PHONE_VOLUME = "phone_ringer_before_mute"
     private const val PHONE_PACKAGE = "com.google.android.dialer"
+    private val PHONE_NOTIFICATION_PACKAGES = setOf(
+        "com.google.android.dialer", "com.android.phone", "com.android.dialer",
+        "com.oplus.dialer", "com.coloros.dialer"
+    )
 
     fun mutedPackages(context: Context): Set<String> =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getStringSet(KEY_PACKAGES, emptySet())?.toSet() ?: emptySet()
 
-    fun isMuted(context: Context, packageName: String): Boolean =
-        packageName in mutedPackages(context)
+    fun isMuted(context: Context, packageName: String): Boolean {
+        val muted = mutedPackages(context)
+        return packageName in muted ||
+            (PHONE_PACKAGE in muted && packageName in PHONE_NOTIFICATION_PACKAGES)
+    }
 
     fun mute(context: Context, packageName: String) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
