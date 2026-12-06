@@ -130,6 +130,8 @@ class HomeActivity : Activity() {
     private var planField: EditText? = null
     private var ring: View? = null
     private var radialLauncher: RadialLauncher? = null
+    private var muteTrayOverlay: android.widget.FrameLayout? = null
+    private var muteTrayAnchor: View? = null
     private var listScroll: ScrollView? = null
     private var askedForMic = false
     /** The bridge as last seen from home; null until checked. */
@@ -243,6 +245,7 @@ class HomeActivity : Activity() {
     }
 
     private fun show(v: LinearLayout, black: Boolean = true, fixed: Boolean = false) {
+        removeMuteTray()
         // Only the fixed home has the panel; the morning can take over while it is enlarged.
         val root = HomeSwipeLayout(
             this,
@@ -643,10 +646,16 @@ class HomeActivity : Activity() {
                 )
             )
 
-            radialLauncher = RadialLauncher(this@HomeActivity, this, reactor) { active ->
-                radialLauncherOpen = active
-                setRadialDim(active)
-            }
+            radialLauncher = RadialLauncher(
+                this@HomeActivity,
+                this,
+                reactor,
+                onActiveChanged = { active ->
+                    radialLauncherOpen = active
+                    setRadialDim(active)
+                },
+                onMuteApp = { label, packageName, _ -> muteFromRadial(label, packageName) }
+            )
 
 
         }
@@ -669,7 +678,108 @@ class HomeActivity : Activity() {
         radialDimViews.clear()
         for (i in 1 until (v.childCount - 1)) radialDimViews.add(v.getChildAt(i))
         show(v, black = false, fixed = true)
+        installMuteTray(calcLink)
         setRadialDim(radialDimmed)
+    }
+
+    private fun muteFromRadial(label: String, packageName: String) {
+        AppMuteManager.mute(this, packageName)
+        refreshMuteTray()
+        if (EchoMediaListener.hasAccess(this)) {
+            Toast.makeText(this, "$label muted", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(
+                this,
+                "Enable Jarvis Notification Access to block app notifications",
+                Toast.LENGTH_LONG
+            ).show()
+            runCatching {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            }
+        }
+    }
+
+    private fun removeMuteTray() {
+        muteTrayOverlay?.let { overlay ->
+            (overlay.parent as? android.view.ViewGroup)?.removeView(overlay)
+        }
+        muteTrayOverlay = null
+        muteTrayAnchor = null
+    }
+
+    private fun installMuteTray(anchor: View) {
+        removeMuteTray()
+        val content = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
+        val overlay = android.widget.FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+            isClickable = false
+            isFocusable = false
+        }
+        content.addView(overlay, android.view.ViewGroup.LayoutParams(-1, -1))
+        muteTrayOverlay = overlay
+        muteTrayAnchor = anchor
+        refreshMuteTray()
+    }
+
+    private fun refreshMuteTray() {
+        val overlay = muteTrayOverlay ?: return
+        val anchor = muteTrayAnchor ?: return
+        overlay.removeAllViews()
+
+        val tray = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            clipChildren = false
+            clipToPadding = false
+            isClickable = false
+        }
+        AppMuteManager.mutedPackages(this).sorted().forEach { packageName ->
+            val icon = runCatching { packageManager.getApplicationIcon(packageName) }.getOrNull()
+                ?: return@forEach
+            val label = runCatching {
+                packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
+            }.getOrDefault(packageName)
+            val item = ImageView(this).apply {
+                setImageDrawable(icon)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = "Unmute $label"
+                alpha = 0.78f
+                setPadding(dp(1), dp(1), dp(1), dp(1))
+                layoutParams = LinearLayout.LayoutParams(dp(19), dp(19)).apply {
+                    bottomMargin = dp(5)
+                }
+                setOnClickListener {
+                    animate().cancel()
+                    animate()
+                        .alpha(0f)
+                        .scaleX(0.55f)
+                        .scaleY(0.55f)
+                        .setDuration(170L)
+                        .withEndAction {
+                            AppMuteManager.unmute(this@HomeActivity, packageName)
+                            refreshMuteTray()
+                            Toast.makeText(this@HomeActivity, "$label unmuted", Toast.LENGTH_SHORT).show()
+                        }
+                        .start()
+                }
+            }
+            tray.addView(item)
+        }
+
+        val anchorLocation = IntArray(2)
+        val contentLocation = IntArray(2)
+        anchor.getLocationInWindow(anchorLocation)
+        overlay.getLocationInWindow(contentLocation)
+        val params = android.widget.FrameLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.END
+        ).apply {
+            topMargin = anchorLocation[1] - contentLocation[1] + anchor.height + dp(3)
+            marginEnd = dp(12)
+        }
+        overlay.addView(tray, params)
     }
 
     /** Today's screen time beside the ring; a tap opens Digital Wellbeing, or asks for usage access. */
