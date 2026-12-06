@@ -17,7 +17,7 @@ object AIProfile {
     val JARVIS = Profile(
         id = "jarvis",
         name = "JARVIS",
-        color = 0xFF8EA8FF.toInt(),
+        color = 0xFF35D0F5.toInt(),
         instruction = "You are the user's everyday general-purpose assistant. Be practical, clear, and balanced."
     )
     val ULTRON = Profile(
