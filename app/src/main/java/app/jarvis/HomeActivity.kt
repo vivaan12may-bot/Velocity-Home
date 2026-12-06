@@ -295,7 +295,7 @@ class HomeActivity : Activity() {
         setContentView(root)
         window.insetsController?.run {
             systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            show(WindowInsets.Type.systemBars())
+            hide(WindowInsets.Type.statusBars())
         }
     }
 
