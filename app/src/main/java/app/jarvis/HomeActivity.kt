@@ -745,7 +745,7 @@ class HomeActivity : Activity() {
                 "com.zerodha.kite3" -> "radial_kite"
                 else -> "radial_camera"
             }
-            val iconId = resources.getIdentifier(resourceName, "drawable", packageName = this@HomeActivity.packageName)
+            val iconId = resources.getIdentifier(resourceName, "drawable", this@HomeActivity.packageName)
             if (iconId == 0) return@forEach
             val icon = getDrawable(iconId)
             val label = if (packageName == "com.google.android.dialer") "Phone" else runCatching {
