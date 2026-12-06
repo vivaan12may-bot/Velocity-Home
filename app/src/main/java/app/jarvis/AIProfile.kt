@@ -57,7 +57,7 @@ object AIProfile {
     /** Matches the explicit spoken command, not ordinary sentences mentioning an assistant name. */
     fun callCommand(text: String): Profile? {
         val match = Regex(
-            """^\\s*(?:please\\s+)?call\\s+(jarvis|ultron|friday|edith)\\s*[.!?]*\\s*$""",
+            """^\s*(?:please\s+)?call\s+(jarvis|ultron|friday|edith)\s*[.!?]*\s*$""",
             RegexOption.IGNORE_CASE
         ).matchEntire(text) ?: return null
         return when (match.groupValues[1].lowercase()) {
