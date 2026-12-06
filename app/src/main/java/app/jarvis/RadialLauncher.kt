@@ -384,8 +384,6 @@ internal class RadialLauncher(
                     cancelLongPress()
                 }
 
-                val moveX = x - downX
-                val moveY = y - downY
                 val selectedAtDown = downEntry
                 if (!muteGestureHandled && selectedAtDown?.packageName != null &&
                     moveX > dp(54) && moveX > kotlin.math.abs(moveY) * 1.2f
