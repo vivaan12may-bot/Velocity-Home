@@ -120,6 +120,7 @@ class AiAppsActivity : Activity() {
 
     private var focusedPackage: String? = null
     private var scannedApps: List<InstalledApp> = emptyList()
+    private var scanComplete = false
 
     private val preferences by lazy {
         getSharedPreferences("jarvis_ai_apps", MODE_PRIVATE)
@@ -238,6 +239,7 @@ class AiAppsActivity : Activity() {
             runOnUiThread {
                 if (!isFinishing && ::appList.isInitialized) {
                     focusedPackage = preferences.getString("focused_package", null)
+                    scanComplete = true
                     displayApps()
                 }
             }
@@ -513,7 +515,14 @@ class AiAppsActivity : Activity() {
                             dx >= launchThreshold &&
                             abs(dx) > abs(dy) * 1.2f
                         ) {
-                            if (app.missing) {
+                            if (!scanComplete) {
+                                returnIconAndName()
+                                Toast.makeText(
+                                    this@AiAppsActivity,
+                                    "Still scanning installed apps…",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else if (app.missing) {
                                 openDownloadPage(app)
                             } else {
                                 openAiApp(app)
@@ -621,6 +630,9 @@ class AiAppsActivity : Activity() {
     }
 
     private fun openDownloadPage(app: InstalledApp) {
+        preferences.edit().remove("focused_package").apply()
+        focusedPackage = null
+
         val storePackage = app.storePackage
         if (!storePackage.isNullOrBlank()) {
             try {
