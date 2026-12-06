@@ -153,6 +153,23 @@ class HomeActivity : Activity() {
         store = Store(this)
         // Before the first frame is drawn, and during a return from another app, the window shows this rather than black.
         window.setBackgroundDrawable(backdrop())
+        applyImmersiveHome()
+    }
+
+    private fun applyImmersiveHome() {
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            )
+        window.insetsController?.run {
+            systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsets.Type.systemBars())
+        }
     }
 
     override fun onDestroy() {
@@ -293,10 +310,7 @@ class HomeActivity : Activity() {
             }
         }
         setContentView(root)
-        window.insetsController?.run {
-            systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            hide(WindowInsets.Type.systemBars())
-        }
+        applyImmersiveHome()
     }
 
     /** Bottom bar: ECHO launcher, Screen Time, and JARVIS chat. */
@@ -505,6 +519,19 @@ class HomeActivity : Activity() {
             }
             info.addView(mono(day("EEEE"), 12f, theme().alt).apply { gravity = Gravity.END })
             info.addView(mono(day("d MMMM"), 12f, theme().muted).apply { gravity = Gravity.END })
+            info.addView(ImageView(this@HomeActivity).apply {
+                setImageResource(R.drawable.settings_gear)
+                imageTintList = android.content.res.ColorStateList.valueOf(theme().alt)
+                contentDescription = "Settings"
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setPadding(dp(2), dp(5), dp(2), dp(2))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                        .onFailure { Toast.makeText(this@HomeActivity, "Settings couldn't be opened", Toast.LENGTH_SHORT).show() }
+                }
+            }, LinearLayout.LayoutParams(dp(28), dp(28)).apply { gravity = Gravity.END; topMargin = dp(2) })
             thread {
                 val up = Bridge(cfg.bridgeUrl).isUp()
                 runOnUiThread { linkUp = up }
