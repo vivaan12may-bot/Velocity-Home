@@ -132,6 +132,7 @@ class HomeActivity : Activity() {
     private var radialLauncher: RadialLauncher? = null
     private var muteTrayOverlay: android.widget.FrameLayout? = null
     private var muteTrayAnchor: View? = null
+    private var muteTrayAnchorLayoutListener: View.OnLayoutChangeListener? = null
     private var listScroll: ScrollView? = null
     private var askedForMic = false
     /** The bridge as last seen from home; null until checked. */
@@ -169,6 +170,7 @@ class HomeActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        showSystemBars()
         // Also catches what came due while the phone was off or the alarm was held back.
         Reminders.sync(this)
         askForVault()
@@ -488,6 +490,7 @@ class HomeActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(6), dp(16), 0)
         }
+        // Original phone header: full clock at left, reminders and complete date at right.
         v.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(TextClock(context).apply {
@@ -495,40 +498,75 @@ class HomeActivity : Activity() {
                 format12Hour = "HH:mm"
                 typeface = theme().title(context)
                 setTextColor(theme().accent)
-                textSize = 62f
+                textSize = if (resources.configuration.screenWidthDp <= 360) 54f else 62f
+                setSingleLine(true)
+                maxLines = 1
+                includeFontPadding = false
+                gravity = Gravity.CENTER_VERTICAL
                 // A cyan ghost beside the digits, like a misaligned print.
                 if (cyber()) setShadowLayer(1f, dp(3).toFloat(), 0f, theme().alt)
                 contentDescription = "Open the clock app"
                 setOnClickListener { Launch.clock(this@HomeActivity) }
             }, LinearLayout.LayoutParams(0, -2, 1f))
+
             val now = LocalDate.now()
             val day = { p: String -> now.format(DateTimeFormatter.ofPattern(p, Locale.ENGLISH)).caps() }
             val info = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.END
             }
-            // Match the original upstream date layout: natural width, right-aligned.
-            info.addView(mono(day("EEEE"), 12f, theme().alt).apply { gravity = Gravity.END })
-            info.addView(mono(day("d MMMM"), 12f, theme().muted).apply { gravity = Gravity.END })
-            info.addView(ImageView(this@HomeActivity).apply {
+            info.addView(mono(day("EEEE"), 12f, theme().alt).apply {
+                gravity = Gravity.END
+                setSingleLine(true)
+                includeFontPadding = false
+            })
+            info.addView(mono(day("d MMMM"), 12f, theme().muted).apply {
+                gravity = Gravity.END
+                setSingleLine(true)
+                includeFontPadding = false
+            })
+
+            val link = mono("LINK: ...", 11f, theme().muted).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setSingleLine(true)
+                setPadding(0, dp(4), 0, 0)
+            }
+            val statusRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            }
+            statusRow.addView(link)
+            statusRow.addView(ImageView(this@HomeActivity).apply {
                 setImageResource(R.drawable.settings_gear)
                 imageTintList = android.content.res.ColorStateList.valueOf(theme().alt)
                 contentDescription = "Settings"
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                setPadding(dp(2), dp(5), dp(2), dp(2))
+                setPadding(dp(4), dp(5), dp(1), dp(2))
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
                     runCatching { startActivity(Intent(this@HomeActivity, JarvisSettingsActivity::class.java)) }
                         .onFailure { Toast.makeText(this@HomeActivity, "Settings couldn't be opened", Toast.LENGTH_SHORT).show() }
                 }
-            }, LinearLayout.LayoutParams(dp(28), dp(28)).apply { gravity = Gravity.END; topMargin = dp(2) })
+            }, LinearLayout.LayoutParams(dp(26), dp(28)).apply { gravity = Gravity.END; topMargin = dp(2) })
+            info.addView(statusRow)
+
             thread {
                 val up = Bridge(cfg.bridgeUrl).isUp()
-                runOnUiThread { linkUp = up }
+                runOnUiThread {
+                    linkUp = up
+                    link.text = if (up) "LINK: ON" else "LINK: OFF"
+                    link.setTextColor(if (up) theme().good else theme().muted)
+                }
                 if (up) Jarvis(this@HomeActivity).syncPlans()
             }
-            addView(info)
+
+            val waiting = pendingReminders(store.reminders(), java.time.LocalDateTime.now())
+            addView(Bell(context, waiting.size, waiting.firstOrNull()?.at).apply {
+                contentDescription = if (waiting.isEmpty()) "Reminders" else "Reminders, ${waiting.size} waiting"
+                setOnClickListener { startActivity(Intent(this@HomeActivity, RemindersActivity::class.java)) }
+            }, LinearLayout.LayoutParams(dp(42), dp(54)).apply { rightMargin = dp(5) })
+            addView(info, LinearLayout.LayoutParams(-2, -2))
         })
         v.addView(Barcode(this, faded(theme().accent, 130)), LinearLayout.LayoutParams(-1, dp(9)).apply { setMargins(0, 0, 0, dp(10)) })
 
@@ -719,6 +757,10 @@ class HomeActivity : Activity() {
     }
 
     private fun removeMuteTray() {
+        muteTrayAnchor?.let { anchor ->
+            muteTrayAnchorLayoutListener?.let { anchor.removeOnLayoutChangeListener(it) }
+        }
+        muteTrayAnchorLayoutListener = null
         muteTrayOverlay?.let { overlay ->
             (overlay.parent as? android.view.ViewGroup)?.removeView(overlay)
         }
@@ -738,6 +780,11 @@ class HomeActivity : Activity() {
         content.addView(overlay, android.view.ViewGroup.LayoutParams(-1, -1))
         muteTrayOverlay = overlay
         muteTrayAnchor = anchor
+        val listener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            positionMuteTray()
+        }
+        muteTrayAnchorLayoutListener = listener
+        anchor.addOnLayoutChangeListener(listener)
         refreshMuteTray()
     }
 
@@ -782,9 +829,7 @@ class HomeActivity : Activity() {
                     animate().cancel()
                     animate()
                         .alpha(0f)
-                        .scaleX(0.55f)
-                        .scaleY(0.55f)
-                        .setDuration(170L)
+                        .setDuration(130L)
                         .withEndAction {
                             AppMuteManager.unmute(this@HomeActivity, packageName)
                             refreshMuteTray()
@@ -796,19 +841,37 @@ class HomeActivity : Activity() {
             tray.addView(item)
         }
 
-        val anchorLocation = IntArray(2)
-        val contentLocation = IntArray(2)
-        anchor.getLocationInWindow(anchorLocation)
-        overlay.getLocationInWindow(contentLocation)
         val params = android.widget.FrameLayout.LayoutParams(
             android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
             android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.TOP or Gravity.END
-        ).apply {
-            topMargin = anchorLocation[1] - contentLocation[1] + anchor.height + dp(3)
-            marginEnd = dp(2)
-        }
+        )
         overlay.addView(tray, params)
+        anchor.post { positionMuteTray() }
+    }
+
+    /** Keep the muted-app tray attached to the calculator anchor after phone layout measurement. */
+    private fun positionMuteTray() {
+        val overlay = muteTrayOverlay ?: return
+        val anchor = muteTrayAnchor ?: return
+        val tray = overlay.getChildAt(0) ?: return
+        if (!anchor.isLaidOut || !overlay.isLaidOut) {
+            anchor.post { positionMuteTray() }
+            return
+        }
+        val anchorLocation = IntArray(2)
+        val overlayLocation = IntArray(2)
+        anchor.getLocationInWindow(anchorLocation)
+        overlay.getLocationInWindow(overlayLocation)
+        val params = (tray.layoutParams as? android.widget.FrameLayout.LayoutParams)
+            ?: android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.END
+            )
+        params.topMargin = anchorLocation[1] - overlayLocation[1] + anchor.height + dp(3)
+        params.marginEnd = dp(2)
+        tray.layoutParams = params
     }
 
     /** Today's screen time beside the ring; a tap opens Digital Wellbeing, or asks for usage access. */
