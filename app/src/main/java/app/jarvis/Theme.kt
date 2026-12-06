@@ -371,16 +371,18 @@ class Reactor(ctx: Context, tone: String, private val profileTint: Boolean = fal
         if (cyber) {
             // Keep the original two-color ghost/glitch and rotating reactor rings.
             val d = resources.displayMetrics.density
-            // A slower, eased two-colour glitch: it swells in and out every 6 seconds.
+            // Slow OG-style red ghost: a separate circle briefly jumps beside the active profile ring.
             val glitchPhase = t % 6f
             val glitchStrength = if (glitchPhase < 0.5f) {
                 sin((glitchPhase / 0.5f) * Math.PI).toFloat()
             } else 0f
-            val ghostOffset = d * (1.5f + 3.5f * glitchStrength)
-            val mainOffset = d * 5f * glitchStrength
-            val ghost = if (profileTint) accent else if (color == toneColor("normal")) accent else toneColor("normal")
+            val ghostOffset = d * (1.5f + 8f * glitchStrength)
+            val mainOffset = d * 8f * glitchStrength
+            val ghost = if (profileTint) Color.rgb(255, 45, 63)
+                else if (color == toneColor("normal")) accent else toneColor("normal")
             val mainColor = if (profileTint) activeCoreColor else color
-            hardRings(c, width / 2f - ghostOffset, height / 2f, r, t, ghost, if (profileTint) 0.22f else 0.55f)
+            val ghostStrength = if (profileTint) 0.95f * glitchStrength else 0.55f
+            hardRings(c, width / 2f - ghostOffset, height / 2f, r, t, ghost, ghostStrength)
             hardRings(c, width / 2f + mainOffset, height / 2f, r, t, mainColor, 1f)
         } else {
             rings(c, width / 2f, height / 2f, r, t)
