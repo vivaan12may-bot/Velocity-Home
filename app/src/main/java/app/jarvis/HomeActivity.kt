@@ -784,7 +784,7 @@ class HomeActivity : Activity() {
                 contentDescription = "Unmute $label"
                 alpha = 0.78f
                 setPadding(dp(1), dp(1), dp(1), dp(1))
-                layoutParams = LinearLayout.LayoutParams(dp(21), dp(21)).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply {
                     bottomMargin = dp(5)
                 }
                 setOnClickListener {
