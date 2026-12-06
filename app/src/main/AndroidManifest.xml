@@ -28,6 +28,7 @@
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
+    <activity android:name=".JarvisSettingsActivity" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
     <activity android:name=".ChatActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
     <activity android:name=".IdeasActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
     <activity android:name=".MoneyActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
