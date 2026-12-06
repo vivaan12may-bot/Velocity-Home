@@ -371,12 +371,17 @@ class Reactor(ctx: Context, tone: String, private val profileTint: Boolean = fal
         if (cyber) {
             // Keep the original two-color ghost/glitch and rotating reactor rings.
             val d = resources.displayMetrics.density
-            val glitch = t % 4f < 0.14f
-            val off = d * (if (glitch) 5f else 1.5f)
+            // A slower, eased two-colour glitch: it swells in and out every 6 seconds.
+            val glitchPhase = t % 6f
+            val glitchStrength = if (glitchPhase < 0.5f) {
+                sin((glitchPhase / 0.5f) * Math.PI).toFloat()
+            } else 0f
+            val ghostOffset = d * (1.5f + 3.5f * glitchStrength)
+            val mainOffset = d * 5f * glitchStrength
             val ghost = if (profileTint) accent else if (color == toneColor("normal")) accent else toneColor("normal")
             val mainColor = if (profileTint) activeCoreColor else color
-            hardRings(c, width / 2f - off, height / 2f, r, t, ghost, if (profileTint) 0.22f else 0.55f)
-            hardRings(c, width / 2f + (if (glitch) off else 0f), height / 2f, r, t, mainColor, 1f)
+            hardRings(c, width / 2f - ghostOffset, height / 2f, r, t, ghost, if (profileTint) 0.22f else 0.55f)
+            hardRings(c, width / 2f + mainOffset, height / 2f, r, t, mainColor, 1f)
         } else {
             rings(c, width / 2f, height / 2f, r, t)
         }
