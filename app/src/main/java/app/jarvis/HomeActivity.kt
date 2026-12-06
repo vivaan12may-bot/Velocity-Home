@@ -664,7 +664,7 @@ class HomeActivity : Activity() {
             }
 
             // Reactor and controls share this exact center.
-            val reactor = Reactor(context, homeTone()).apply {
+            val reactor = Reactor(context, homeTone(), profileTint = true).apply {
                 val coreScale = (RING_DP + 1.5f) / RING_DP
                 scaleX = coreScale
                 scaleY = coreScale
