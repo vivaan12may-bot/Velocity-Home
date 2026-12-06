@@ -52,9 +52,6 @@ class ScreenMeter(ctx: Context) : View(ctx) {
     private val small = t.mono(ctx)
     private var apps: List<Pair<String, Long>>? = null
     private var denied = false
-    private var shownAt = SystemClock.uptimeMillis()
-    private var nextGlitch = 0L
-
     var expanded: Boolean = false
     var onExpandedChanged: ((Boolean) -> Unit)? = null
 
@@ -67,8 +64,6 @@ class ScreenMeter(ctx: Context) : View(ctx) {
         if (event.action == MotionEvent.ACTION_UP && event.y >= height - d * 27) {
             expanded = !expanded
             if (expanded) {
-                shownAt = SystemClock.uptimeMillis()
-                nextGlitch = shownAt + 2_500
             }
             onExpandedChanged?.invoke(expanded)
             invalidate()
@@ -81,8 +76,6 @@ class ScreenMeter(ctx: Context) : View(ctx) {
     fun show(byApp: List<Pair<String, Long>>?) {
         apps = byApp?.sortedByDescending { it.second }
         denied = byApp == null
-        shownAt = SystemClock.uptimeMillis()
-        nextGlitch = shownAt + 2_500
         invalidate()
     }
 
@@ -96,38 +89,23 @@ class ScreenMeter(ctx: Context) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         val now = SystemClock.uptimeMillis()
-        val age = now - shownAt
         val level = screenLevel(total / 60_000)
-        val glitching = level == 2 && !denied && apps != null && now in nextGlitch..(nextGlitch + GLITCH_MS)
-        if (now > nextGlitch + GLITCH_MS) nextGlitch = now + 3_000 + Random.nextLong(3_000)
-        if (glitching) c.glitched(width, height, 0.9f, d, listOf(t.hot, t.alt)) { paint(c, age, level, now) }
-        else paint(c, age, level, now)
-        if (isAttachedToWindow) postInvalidateDelayed(if (age < INTRO_MS || level == 2) FRAME_MS else BLINK_MS / 2)
+        paint(c, level, now)
     }
 
-    private fun paint(c: Canvas, age: Long, level: Int, now: Long) {
+    private fun paint(c: Canvas, level: Int, now: Long) {
         val color = levelColor(level)
-        readout(c, age, color, now)
-        if (expanded) bars(c, age)
+        readout(c, color)
+        if (expanded) bars(c)
     }
 
     /** The total, right-aligned, decoding character by character from the left. */
-    private fun readout(c: Canvas, age: Long, color: Int, now: Long) {
+    private fun readout(c: Canvas, color: Int) {
         val baseline = height - d * 15
-        val pieces = when {
+        val shown = when {
             denied -> listOf("GRANT" to false)
             apps == null -> listOf("--" to true, "M" to false)
             else -> screenPieces(total)
-        }
-        // While decoding, each digit that hasn't settled yet shows a random one, changing every frame.
-        val noise = Random(now / FRAME_MS)
-        var settled = (age / SETTLE_MS).toInt()
-        val shown = pieces.map { (s, large) ->
-            val out = s.map { ch ->
-                if (!large || !ch.isDigit()) ch
-                else if (settled-- > 0 && apps != null) ch else ('0' + noise.nextInt(10))
-            }.joinToString("")
-            out to large
         }
         fun font(large: Boolean) {
             p.typeface = if (large) big else small
@@ -182,7 +160,7 @@ class ScreenMeter(ctx: Context) : View(ctx) {
      * One row per app, as many as fit: the bar's foot is the right edge and it reaches left, as long
      * as the app's share of the busiest one. The name and time sit in a lane on the left.
      */
-    private fun bars(c: Canvas, age: Long) {
+    private fun bars(c: Canvas) {
         val top = height - d * 43
         val row = d * 16
         val thick = d * 9
@@ -205,8 +183,7 @@ class ScreenMeter(ctx: Context) : View(ctx) {
         val peak = rows.first().second.coerceAtLeast(1L).toFloat()
         rows.forEachIndexed { i, (_, ms) ->
             val y = top - (count - 1 - i) * row
-            // Each bar slides out in steps, a little after the one above it.
-            val rise = ((age - i * 60L) / RISE_MS.toFloat()).coerceIn(0f, 1f).let { floor(it * 6f) / 6f }
+            val rise = 1f
             val minutes = ms / 60_000
             // The color says how long that app alone took: cyan, yellow past half an hour, red past an hour.
             val col = levelColor(if (minutes < 30) 0 else if (minutes < 60) 1 else 2)
@@ -224,12 +201,6 @@ class ScreenMeter(ctx: Context) : View(ctx) {
     }
 
     private companion object {
-        const val FRAME_MS = 45L
-        const val BLINK_MS = 600L
-        const val SETTLE_MS = 110L
-        const val INTRO_MS = 900L
-        const val RISE_MS = 380L
-        const val GLITCH_MS = 220L
         const val NAME_CHARS = 8
     }
 }
