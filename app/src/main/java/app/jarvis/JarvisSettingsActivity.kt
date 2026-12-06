@@ -1,0 +1,143 @@
+package app.jarvis
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Bundle
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+
+/** JARVIS's own settings hub. System access pages are opened only from their matching controls. */
+class JarvisSettingsActivity : Activity() {
+    private val bg = Color.rgb(7, 15, 29)
+    private val panel = Color.rgb(13, 27, 48)
+    private val cyan = Color.rgb(110, 220, 255)
+    private val textColor = Color.rgb(225, 237, 255)
+    private val muted = Color.rgb(135, 158, 190)
+    private val profiles = listOf(AIProfile.JARVIS, AIProfile.ULTRON, AIProfile.FRIDAY, AIProfile.EDITH)
+    private lateinit var body: LinearLayout
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+        body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(18), dp(20), dp(24))
+            setBackgroundColor(bg)
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(body)
+        }
+        setContentView(scroll)
+        render()
+    }
+
+    private fun render() {
+        body.removeAllViews()
+        body.addView(TextView(this).apply {
+            text = "JARVIS"
+            setTextColor(cyan)
+            textSize = 26f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        })
+        body.addView(TextView(this).apply {
+            text = "SETTINGS"
+            setTextColor(muted)
+            textSize = 12f
+            letterSpacing = 0.18f
+            setPadding(0, dp(2), 0, dp(22))
+        })
+        body.addView(section("ACTIVE ASSISTANT"))
+        body.addView(TextView(this).apply {
+            text = "Choose which assistant profile JARVIS uses for voice and chat."
+            setTextColor(muted)
+            textSize = 13f
+            setPadding(0, 0, 0, dp(10))
+        })
+        val active = AIProfile.current(this)
+        profiles.forEach { profile ->
+            body.addView(row(profile.name, if (profile.id == active.id) "ACTIVE" else profile.id.uppercase(), profile.color) {
+                AIProfile.select(this, profile)
+                Toast.makeText(this, "${profile.name} selected", Toast.LENGTH_SHORT).show()
+                render()
+            })
+        }
+        body.addView(section("ACCESS & PERMISSIONS").apply { setPadding(0, dp(24), 0, dp(10)) })
+        body.addView(row("Notification access", "Manage muted app notifications", cyan) {
+            openSystem(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+        })
+        body.addView(row("Usage access", "Enable Screen Time statistics", cyan) {
+            openSystem(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+        })
+        body.addView(row("App permissions", "Microphone and other permissions", cyan) {
+            openSystem(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName")
+        })
+        body.addView(section("JARVIS").apply { setPadding(0, dp(24), 0, dp(10)) })
+        body.addView(row("About this app", "Version and Android app details", cyan) {
+            openSystem(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName")
+        })
+        body.addView(TextView(this).apply {
+            text = "Tap a profile to make it active. Access controls open the relevant Android permission page."
+            setTextColor(muted)
+            textSize = 11f
+            setPadding(0, dp(18), 0, dp(12))
+        })
+        body.addView(row("BACK TO HOME", "Return to JARVIS launcher", textColor) { finish() })
+    }
+
+    private fun section(label: String) = TextView(this).apply {
+        text = label
+        setTextColor(cyan)
+        textSize = 11f
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        setPadding(0, dp(2), 0, dp(10))
+    }
+
+    private fun row(title: String, detail: String, accent: Int, action: () -> Unit) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(14), dp(13), dp(14), dp(13))
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(panel)
+            cornerRadius = dp(9).toFloat()
+            setStroke(dp(1), Color.argb(75, Color.red(accent), Color.green(accent), Color.blue(accent)))
+        }
+        val heading = TextView(this@JarvisSettingsActivity).apply {
+            text = title
+            setTextColor(accent)
+            textSize = 15f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+        val sub = TextView(this@JarvisSettingsActivity).apply {
+            text = detail
+            setTextColor(muted)
+            textSize = 11f
+            setPadding(0, dp(4), 0, 0)
+        }
+        addView(heading)
+        addView(sub)
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { action() }
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+    }
+
+    private fun openSystem(action: String, data: String? = null) {
+        runCatching {
+            startActivity(Intent(action).apply {
+                if (data != null) this.data = android.net.Uri.parse(data)
+            })
+        }.onFailure {
+            Toast.makeText(this, "That settings page isn't available on this device", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+}
