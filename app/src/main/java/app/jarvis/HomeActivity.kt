@@ -736,8 +736,19 @@ class HomeActivity : Activity() {
         }
         AppMuteManager.mutedPackages(this).sorted().forEach { packageName ->
             val icon = runCatching { packageManager.getApplicationIcon(packageName) }.getOrNull()
-                ?: return@forEach
-            val label = runCatching {
+                ?: run {
+                    val resourceName = when (packageName) {
+                        "com.google.android.dialer" -> "radial_phone"
+                        "com.whatsapp" -> "radial_whatsapp"
+                        "com.instagram.android" -> "radial_instagram"
+                        "com.google.android.googlequicksearchbox" -> "radial_google"
+                        "com.zerodha.kite3" -> "radial_kite"
+                        else -> null
+                    }
+                    val id = resourceName?.let { resources.getIdentifier(it, "drawable", this@HomeActivity.packageName) } ?: 0
+                    if (id != 0) getDrawable(id) else return@forEach
+                }
+            val label = if (packageName == "com.google.android.dialer") "Phone" else runCatching {
                 packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
             }.getOrDefault(packageName)
             val item = ImageView(this).apply {
@@ -777,7 +788,7 @@ class HomeActivity : Activity() {
             Gravity.TOP or Gravity.END
         ).apply {
             topMargin = anchorLocation[1] - contentLocation[1] + anchor.height + dp(3)
-            marginEnd = dp(12)
+            marginEnd = dp(2)
         }
         overlay.addView(tray, params)
     }
