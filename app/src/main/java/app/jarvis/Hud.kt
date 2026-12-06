@@ -63,8 +63,6 @@ class ScreenMeter(ctx: Context) : View(ctx) {
         if (event.action == MotionEvent.ACTION_DOWN && event.y >= height - d * 27) return true
         if (event.action == MotionEvent.ACTION_UP && event.y >= height - d * 27) {
             expanded = !expanded
-            if (expanded) {
-            }
             onExpandedChanged?.invoke(expanded)
             invalidate()
             return true
@@ -88,18 +86,17 @@ class ScreenMeter(ctx: Context) : View(ctx) {
     }
 
     override fun onDraw(c: Canvas) {
-        val now = SystemClock.uptimeMillis()
         val level = screenLevel(total / 60_000)
-        paint(c, level, now)
+        paint(c, level)
     }
 
-    private fun paint(c: Canvas, level: Int, now: Long) {
+    private fun paint(c: Canvas, level: Int) {
         val color = levelColor(level)
         readout(c, color)
         if (expanded) bars(c)
     }
 
-    /** The total, right-aligned, decoding character by character from the left. */
+    /** A steady total, right-aligned; no digit scrambling or periodic redraw. */
     private fun readout(c: Canvas, color: Int) {
         val baseline = height - d * 15
         val shown = when {
