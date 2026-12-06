@@ -26,8 +26,8 @@ internal object AppMuteManager {
     fun mute(context: Context, packageName: String) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val packages = mutedPackages(context).toMutableSet()
-        if (!packages.add(packageName)) return
-        prefs.edit().putStringSet(KEY_PACKAGES, packages).apply()
+        val added = packages.add(packageName)
+        if (added) prefs.edit().putStringSet(KEY_PACKAGES, packages).apply()
 
         if (packageName == PHONE_PACKAGE) {
             val audio = context.getSystemService(AudioManager::class.java)
