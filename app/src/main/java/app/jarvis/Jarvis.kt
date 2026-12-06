@@ -116,9 +116,10 @@ class Jarvis(context: Context) {
                         "$role: ${line.text}"
                     }
 
+                    val profile = AIProfile.current(ctx)
                     val prompt = buildString {
                         append("<|im_start|>system\n")
-                        append("You are JARVIS, a local AI assistant running privately on the user's phone. ")
+                        append("You are ${profile.name}, the user's currently selected assistant. ${profile.instruction} ")
                         append("Personality: calm, confident, intelligent, concise, slightly witty, respectful, natural and conversational. ")
                         append("Never sound robotic, overly formal, repetitive or excessively verbose. ")
                         append("Give direct answers. Keep spoken replies short unless the user asks for detail. ")
