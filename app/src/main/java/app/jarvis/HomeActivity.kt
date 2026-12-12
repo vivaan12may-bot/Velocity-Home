@@ -213,8 +213,11 @@ class HomeActivity : Activity() {
 
     /** Android lets a service take the microphone only from a visible screen, so home is where it starts. */
     private fun wakeVoice() {
-        val missing = listOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
-            .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        val missing = listOf(
+            Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.POST_NOTIFICATIONS,
+            Manifest.permission.READ_PHONE_STATE,
+        ).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isNotEmpty() && !askedForMic) {
             askedForMic = true
             requestPermissions(missing.toTypedArray(), ASK_MIC)
