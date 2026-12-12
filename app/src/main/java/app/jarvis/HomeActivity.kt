@@ -213,8 +213,11 @@ class HomeActivity : Activity() {
 
     /** Android lets a service take the microphone only from a visible screen, so home is where it starts. */
     private fun wakeVoice() {
-        val missing = listOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
-            .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        val missing = listOf(
+            Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.POST_NOTIFICATIONS,
+            Manifest.permission.READ_PHONE_STATE,
+        ).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isNotEmpty() && !askedForMic) {
             askedForMic = true
             requestPermissions(missing.toTypedArray(), ASK_MIC)
@@ -497,8 +500,7 @@ class HomeActivity : Activity() {
 
     private fun grant(minutes: Int) {
         store.graceUntil = System.currentTimeMillis() + minutes * 60_000L
-        store.logActivity("jarvis.grant", "$minutes min")
-        render()
+        store.logActivity("jarvis.grant", "$minutes min")        render()
     }
 
     private fun awake() {
@@ -997,8 +999,7 @@ class HomeActivity : Activity() {
 
     private fun blockMenu(b: Block, day: LocalDate) {
         menuDialog(b.text, Choice("Edit") { editBlock(b, day) }, Choice("Delete", danger = true) {
-            store.saveSchedule(day, store.schedule(day) - b)
-            keepingScroll { render() }
+            store.saveSchedule(day, store.schedule(day) - b)            keepingScroll { render() }
         })
     }
 
@@ -1502,4 +1503,74 @@ class HomeActivity : Activity() {
 
 
 
-
+﻿<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+  <!-- Today's screen time on the home screen; granted by hand under Usage access. -->
+  <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+  <!-- The vault: the shared Jarvis folder a sync app (Syncthing) can keep equal to a folder on the PC. -->
+  <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+  <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+  <!-- Reminders go off on the minute. Android 13+ grants USE_EXACT_ALARM; before that it's SCHEDULE_EXACT_ALARM. -->
+  <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <!-- Jarvis as the system wallpaper: what shows behind recents and during app transitions. -->
+  <uses-permission android:name="android.permission.SET_WALLPAPER" />
+  <application android:label="Jarvis" android:allowBackup="false" android:networkSecurityConfig="@xml/network" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+    <activity android:name=".HomeActivity" android:exported="true" android:launchMode="singleTask" android:clearTaskOnLaunch="true" android:excludeFromRecents="true" android:windowSoftInputMode="adjustResize" android:screenOrientation="portrait">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.HOME" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+    <activity android:name=".JarvisSettingsActivity" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+    <activity android:name=".ChatActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+    <activity android:name=".IdeasActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+    <activity android:name=".MoneyActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+    <activity android:name=".StatsActivity" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+    <activity android:name=".RemindersActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+    <receiver android:name=".ReminderReceiver" android:exported="true">
+      <!-- Only the system sends these two; the alarm itself names this class directly. -->
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+      </intent-filter>
+    </receiver>
+    <activity android:name=".AssistActivity" android:exported="true" android:excludeFromRecents="true" android:noHistory="true" android:theme="@android:style/Theme.NoDisplay">
+      <intent-filter>
+        <action android:name="android.intent.action.ASSIST" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+    </activity>
+    <service android:name=".JarvisLiveWallpaper" android:exported="true" android:label="Jarvis" android:permission="android.permission.BIND_WALLPAPER">
+      <intent-filter>
+        <action android:name="android.service.wallpaper.WallpaperService" />
+      </intent-filter>
+      <meta-data android:name="android.service.wallpaper" android:resource="@xml/wallpaper" />
+    </service>
+    <service android:name=".EchoMediaListener" android:label="Jarvis EchoMusic controls" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
+      <intent-filter>
+        <action android:name="android.service.notification.NotificationListenerService" />
+      </intent-filter>
+    </service>
+    <service android:name=".VoiceService" android:exported="false" android:foregroundServiceType="microphone" />
+    <service android:name=".WatcherService" android:exported="false" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+      <intent-filter>
+        <action android:name="android.accessibilityservice.AccessibilityService" />
+      </intent-filter>
+      <meta-data android:name="android.accessibilityservice" android:resource="@xml/watcher" />
+    </service>
+    <activity android:name="app.jarvis.brain.NativeTestActivity" android:exported="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+    <activity android:name=".AiAppsActivity" android:exported="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+  </application>
+</manifest>
