@@ -33,7 +33,9 @@ fun Context.theme() = Themes.current(this)
 fun Context.frame(fill: Int? = null, seal: Boolean = false, edge: Int? = null) =
     theme().let { Frame(it, resources.displayMetrics.density, fill ?: it.surface, seal, edge ?: it.alt) }
 
-fun Context.backdrop() = Backdrop(theme(), resources.displayMetrics.density)
+fun Context.backdrop() = if (AIProfile.current(this).id == "doom") DoomBackdrop(resources.displayMetrics.density) else Backdrop(theme(), resources.displayMetrics.density)
+
+fun Context.assistantName() = AIProfile.current(this).name
 
 fun Context.label(s: String, size: Float = 18f, color: Int? = null, center: Boolean = false) =
     TextView(this).apply {
@@ -106,7 +108,7 @@ fun Context.speech(tone: String?, text: String, size: Float = 20f) = LinearLayou
     } else if (tone != null) {
         addView(Reactor(context, tone), LinearLayout.LayoutParams(dp(120), dp(120)).apply { gravity = Gravity.CENTER })
     }
-    addView(heading("JARVIS", 13f, center = true).apply {
+    addView(heading(assistantName(), 13f, center = true).apply {
         if (edge != null) setTextColor(edge)
         setPadding(0, dp(10), 0, dp(6))
     })
