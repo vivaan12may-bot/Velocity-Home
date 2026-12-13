@@ -15,11 +15,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.drawable.TransitionDrawable
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.net.Uri
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -33,7 +35,22 @@ fun Context.theme() = Themes.current(this)
 fun Context.frame(fill: Int? = null, seal: Boolean = false, edge: Int? = null) =
     theme().let { Frame(it, resources.displayMetrics.density, fill ?: it.surface, seal, edge ?: it.alt) }
 
-fun Context.backdrop() = Backdrop(theme(), resources.displayMetrics.density)
+fun Context.backdrop() = if (AIProfile.current(this).id == "doom") DoomBackdrop(resources.displayMetrics.density) else Backdrop(theme(), resources.displayMetrics.density)
+
+fun Context.assistantName() = AIProfile.current(this).name
+
+/** Cross-fades the old screen background into the newly selected assistant backdrop. */
+fun View.crossfadeBackground(next: android.graphics.drawable.Drawable, durationMs: Long = 580L) {
+    val previous = background?.constantState?.newDrawable()?.mutate() ?: background
+    if (previous == null) {
+        background = next
+        return
+    }
+    background = TransitionDrawable(arrayOf(previous, next)).apply {
+        isCrossFadeEnabled = true
+        startTransition(durationMs.toInt())
+    }
+}
 
 fun Context.label(s: String, size: Float = 18f, color: Int? = null, center: Boolean = false) =
     TextView(this).apply {
@@ -104,9 +121,9 @@ fun Context.speech(tone: String?, text: String, size: Float = 20f) = LinearLayou
     if (cyber() && tone == "warning") {
         addView(Warning(context, toneColor(tone)), LinearLayout.LayoutParams(dp(150), dp(120)).apply { gravity = Gravity.CENTER })
     } else if (tone != null) {
-        addView(Reactor(context, tone), LinearLayout.LayoutParams(dp(120), dp(120)).apply { gravity = Gravity.CENTER })
+        addView(Reactor(context, tone, profileTint = AIProfile.current(context).id == "doom"), LinearLayout.LayoutParams(dp(120), dp(120)).apply { gravity = Gravity.CENTER })
     }
-    addView(heading("JARVIS", 13f, center = true).apply {
+    addView(heading(assistantName(), 13f, center = true).apply {
         if (edge != null) setTextColor(edge)
         setPadding(0, dp(10), 0, dp(6))
     })

@@ -23,6 +23,8 @@ class ChatActivity : Activity() {
     private lateinit var log: LinearLayout
     private lateinit var scroll: ScrollView
     private lateinit var composer: LinearLayout
+    private lateinit var rootView: LinearLayout
+    private lateinit var identityTag: TextView
     private lateinit var bridge: Bridge
     private lateinit var store: Store
     private lateinit var cfg: Config
@@ -79,11 +81,13 @@ class ChatActivity : Activity() {
         super.onCreate(s)
         cfg = Config(this); store = Store(this); bridge = Bridge(cfg.bridgeUrl); jarvis = Jarvis(this)
         Live.lines.add(onLine)
+        Live.appearance.add(appearanceChanged)
         paintBars()
-        val root = column().apply {
+        rootView = column().apply {
             background = backdrop()
             setPadding(dp(10), dp(14), dp(10), dp(8))
         }
+        val root = rootView
         face = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -106,7 +110,8 @@ class ChatActivity : Activity() {
             addView(face, LinearLayout.LayoutParams(dp(96), dp(96)))
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(tag(">> JARVIS.exe"), LinearLayout.LayoutParams(-2, -2))
+                identityTag = tag(">> ${assistantName()}.exe")
+                addView(identityTag, LinearLayout.LayoutParams(-2, -2))
                 addView(status.apply { setPadding(0, dp(6), dp(6), 0) })
             }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(10) })
         })
@@ -119,7 +124,7 @@ class ChatActivity : Activity() {
         root.addView(tabScroll, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(composer)
-        setContentView(root)
+        setContentView(rootView)
         // Jarvis starting the talk, or planning tomorrow, are today's business.
         if (intent.hasExtra(EXTRA_OPENING) || intent.getBooleanExtra(EXTRA_PLAN_TOMORROW, false)) {
             store.chooseChat(daySessionId(store.today))
@@ -237,6 +242,7 @@ class ChatActivity : Activity() {
 
     override fun onDestroy() {
         Live.lines.remove(onLine)
+        Live.appearance.remove(appearanceChanged)
         super.onDestroy()
     }
 
@@ -338,7 +344,18 @@ class ChatActivity : Activity() {
 
     private fun showTone(tone: String) {
         face.removeAllViews()
-        face.addView(Reactor(this, tone), LinearLayout.LayoutParams(dp(96), dp(96)))
+        face.addView(Reactor(this, tone, profileTint = AIProfile.current(this).id == "doom"), LinearLayout.LayoutParams(dp(96), dp(96)))
+    }
+
+    private val appearanceChanged: () -> Unit = { refreshAppearance() }
+
+    private fun refreshAppearance() {
+        if (!::rootView.isInitialized) return
+        ModeTransitionOverlay.run(this, if (::face.isInitialized) face else null) {
+            rootView.crossfadeBackground(backdrop())
+            if (::identityTag.isInitialized) identityTag.text = ">> ${assistantName()}.exe"
+            if (::face.isInitialized) showTone("normal")
+        }
     }
 
     /**
@@ -356,6 +373,15 @@ class ChatActivity : Activity() {
 
     private fun ask(message: String, shown: Boolean) {
         hold()
+        val requestedProfile = AIProfile.callCommand(message)
+        if (requestedProfile != null) {
+            if (shown) say(ChatLine("me", null, message))
+            AIProfile.select(this, requestedProfile)
+            val reply = "${requestedProfile.name} activated. I'm ready."
+            say(ChatLine("jarvis", "normal", reply))
+            VoiceService.current?.takeIf { shown }?.speak(reply)
+            return
+        }
         // Typed questions get written answers. The exception starts a long recording, which waits for him to finish saying so.
         jarvis.ask(message, shown, onReply = { reply, actions ->
             if (Action.Listen in actions || Action.ListenPlan in actions) VoiceService.current?.speak(reply)

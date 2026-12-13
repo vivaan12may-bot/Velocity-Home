@@ -374,7 +374,8 @@ class Reactor(ctx: Context, tone: String, private val profileTint: Boolean = fal
             // Let the home screen finish its first frame before the first glitch.
             val glitch = t >= 0.2f && t % 4f < 0.14f
             val off = d * (if (glitch) 5f else 1.5f)
-            val ghost = if (profileTint) Color.rgb(255, 45, 63)
+            val ghost = if (profileTint && AIProfile.current(context).id == "doom") Color.WHITE
+                else if (profileTint) Color.rgb(255, 45, 63)
                 else if (color == toneColor("normal")) accent else toneColor("normal")
             val mainColor = if (profileTint) activeCoreColor else color
             hardRings(c, width / 2f - off, height / 2f, r, t, ghost, 0.55f)
@@ -384,7 +385,11 @@ class Reactor(ctx: Context, tone: String, private val profileTint: Boolean = fal
         }
 
         // The central core no longer pulses in idle/profile mode; only voice activity may light it.
-        if (!profileTint && (voice == VoiceState.LISTENING || voice == VoiceState.THINKING || grow > 0f)) redCore(c, r, now, heard)
+        val doomActive = profileTint && AIProfile.current(context).id == "doom"
+        if ((!profileTint && (voice == VoiceState.LISTENING || voice == VoiceState.THINKING || grow > 0f)) ||
+            (doomActive && (voice == VoiceState.LISTENING || voice == VoiceState.THINKING))) {
+            redCore(c, r, now, heard)
+        }
 
         c.restoreToCount(reactorLayer)
 
@@ -396,7 +401,7 @@ class Reactor(ctx: Context, tone: String, private val profileTint: Boolean = fal
         val cx = width / 2f
         val cy = height / 2f
         val strength = if (steady) 1f else 0.55f + 0.45f * sin(now / 250.0).toFloat()
-        val coreColor = if (profileTint) activeCoreColor else Color.rgb(255, 30, 30)
+        val coreColor = if (profileTint && AIProfile.current(context).id != "doom") activeCoreColor else Color.rgb(255, 30, 30)
         core.shader = RadialGradient(
             cx, cy, r * 0.34f,
             intArrayOf(

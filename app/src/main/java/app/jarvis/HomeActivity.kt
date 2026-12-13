@@ -129,6 +129,7 @@ class HomeActivity : Activity() {
     private var bigDials = false
     private var planField: EditText? = null
     private var ring: View? = null
+    private var screenRoot: ViewGroup? = null
     private var radialLauncher: RadialLauncher? = null
     private var muteTrayOverlay: android.widget.FrameLayout? = null
     private var muteTrayAnchor: View? = null
@@ -247,6 +248,7 @@ class HomeActivity : Activity() {
             addAction(Intent.ACTION_DATE_CHANGED)
         }, RECEIVER_NOT_EXPORTED)
         Live.tasks.add(tasksChanged)
+        Live.appearance.add(appearanceChanged)
     }
 
     override fun onUserLeaveHint() {
@@ -256,6 +258,7 @@ class HomeActivity : Activity() {
         unregisterReceiver(clock)
         sensexHandler.removeCallbacks(sensexRefresh)
         Live.tasks.remove(tasksChanged)
+        Live.appearance.remove(appearanceChanged)
         // Screen off or another app: either way it comes back to the normal home, without a flash of the old one.
         morph?.finish()
         super.onStop()
@@ -320,6 +323,7 @@ class HomeActivity : Activity() {
                 ring?.visibility = shown
             }
         }
+        screenRoot = root
         setContentView(root)
         showSystemBars()
     }
@@ -353,7 +357,7 @@ class HomeActivity : Activity() {
         }
 
         if (!ideas) {
-            addView(chip("JARVIS") {
+            addView(chip(assistantName()) {
                 startActivity(Intent(this@HomeActivity, ChatActivity::class.java))
             }, cell())
         }
@@ -738,6 +742,16 @@ class HomeActivity : Activity() {
         show(v, black = false, fixed = true)
         installMuteTray(calcLink)
         setRadialDim(radialDimmed)
+    }
+
+    private val appearanceChanged: () -> Unit = {
+        if (!isFinishing && screenRoot != null) {
+            ModeTransitionOverlay.run(this, ring) {
+                val next = backdrop()
+                window.setBackgroundDrawable(next.constantState?.newDrawable()?.mutate() ?: next)
+                screenRoot?.crossfadeBackground(backdrop())
+            }
+        }
     }
 
     private fun muteFromRadial(label: String, packageName: String) {
