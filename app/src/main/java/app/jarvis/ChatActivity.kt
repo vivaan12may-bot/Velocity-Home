@@ -87,6 +87,7 @@ class ChatActivity : Activity() {
             background = backdrop()
             setPadding(dp(10), dp(14), dp(10), dp(8))
         }
+        val root = rootView
         face = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
