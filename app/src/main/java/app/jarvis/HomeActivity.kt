@@ -353,7 +353,7 @@ class HomeActivity : Activity() {
         }
 
         if (!ideas) {
-            addView(chip("JARVIS") {
+            addView(chip(assistantName()) {
                 startActivity(Intent(this@HomeActivity, ChatActivity::class.java))
             }, cell())
         }
