@@ -15,6 +15,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.drawable.TransitionDrawable
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.net.Uri
@@ -36,6 +37,19 @@ fun Context.frame(fill: Int? = null, seal: Boolean = false, edge: Int? = null) =
 fun Context.backdrop() = if (AIProfile.current(this).id == "doom") DoomBackdrop(resources.displayMetrics.density) else Backdrop(theme(), resources.displayMetrics.density)
 
 fun Context.assistantName() = AIProfile.current(this).name
+
+/** Cross-fades the old screen background into the newly selected assistant backdrop. */
+fun View.crossfadeBackground(next: android.graphics.drawable.Drawable, durationMs: Long = 580L) {
+    val previous = background?.constantState?.newDrawable()?.mutate() ?: background
+    if (previous == null) {
+        background = next
+        return
+    }
+    background = TransitionDrawable(arrayOf(previous, next)).apply {
+        isCrossFadeEnabled = true
+        startTransition(durationMs.toInt())
+    }
+}
 
 fun Context.label(s: String, size: Float = 18f, color: Int? = null, center: Boolean = false) =
     TextView(this).apply {
