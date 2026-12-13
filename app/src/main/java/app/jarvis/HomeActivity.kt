@@ -747,8 +747,9 @@ class HomeActivity : Activity() {
     private val appearanceChanged: () -> Unit = {
         if (!isFinishing && screenRoot != null) {
             ModeTransitionOverlay.run(this, ring) {
-                window.setBackgroundDrawable(backdrop())
-                screenRoot?.background = backdrop()
+                val next = backdrop()
+                window.setBackgroundDrawable(next.constantState?.newDrawable()?.mutate() ?: next)
+                screenRoot?.crossfadeBackground(backdrop())
             }
         }
     }
