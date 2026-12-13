@@ -374,7 +374,8 @@ class Reactor(ctx: Context, tone: String, private val profileTint: Boolean = fal
             // Let the home screen finish its first frame before the first glitch.
             val glitch = t >= 0.2f && t % 4f < 0.14f
             val off = d * (if (glitch) 5f else 1.5f)
-            val ghost = if (profileTint) Color.rgb(255, 45, 63)
+            val ghost = if (profileTint && AIProfile.current(context).id == "doom") Color.WHITE
+                else if (profileTint) Color.rgb(255, 45, 63)
                 else if (color == toneColor("normal")) accent else toneColor("normal")
             val mainColor = if (profileTint) activeCoreColor else color
             hardRings(c, width / 2f - off, height / 2f, r, t, ghost, 0.55f)
