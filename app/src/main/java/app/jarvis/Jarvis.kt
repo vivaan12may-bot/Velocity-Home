@@ -21,6 +21,7 @@ object Live {
     private val main = Handler(Looper.getMainLooper())
     val lines = CopyOnWriteArraySet<(ChatLine, String) -> Unit>()
     val tasks = CopyOnWriteArraySet<() -> Unit>()
+    val appearance = CopyOnWriteArraySet<() -> Unit>()
 
     @Volatile var voice = VoiceState.IDLE
     @Volatile var answer: ((String) -> Boolean)? = null
@@ -31,6 +32,10 @@ object Live {
 
     fun line(l: ChatLine, session: String) = onMain { lines.forEach { it(l, session) } }
     fun tasksChanged() = onMain { tasks.forEach { it() } }
+    fun appearanceChanged() = onMain {
+        appearance.forEach { it() }
+        tasks.forEach { it() }
+    }
 }
 
 class Jarvis(context: Context) {
