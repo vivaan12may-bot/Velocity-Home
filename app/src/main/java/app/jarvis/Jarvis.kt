@@ -34,7 +34,6 @@ object Live {
     fun tasksChanged() = onMain { tasks.forEach { it() } }
     fun appearanceChanged() = onMain {
         appearance.forEach { it() }
-        tasks.forEach { it() }
     }
 }
 
