@@ -106,7 +106,7 @@ fun Context.speech(tone: String?, text: String, size: Float = 20f) = LinearLayou
     if (cyber() && tone == "warning") {
         addView(Warning(context, toneColor(tone)), LinearLayout.LayoutParams(dp(150), dp(120)).apply { gravity = Gravity.CENTER })
     } else if (tone != null) {
-        addView(Reactor(context, tone), LinearLayout.LayoutParams(dp(120), dp(120)).apply { gravity = Gravity.CENTER })
+        addView(Reactor(context, tone, profileTint = AIProfile.current(context).id == "doom"), LinearLayout.LayoutParams(dp(120), dp(120)).apply { gravity = Gravity.CENTER })
     }
     addView(heading(assistantName(), 13f, center = true).apply {
         if (edge != null) setTextColor(edge)
