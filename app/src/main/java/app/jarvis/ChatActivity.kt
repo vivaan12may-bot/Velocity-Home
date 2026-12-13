@@ -380,7 +380,6 @@ class ChatActivity : Activity() {
             val reply = "${requestedProfile.name} activated. I'm ready."
             say(ChatLine("jarvis", "normal", reply))
             VoiceService.current?.takeIf { shown }?.speak(reply)
-            refreshAppearance()
             return
         }
         // Typed questions get written answers. The exception starts a long recording, which waits for him to finish saying so.
