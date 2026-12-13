@@ -352,7 +352,7 @@ class ChatActivity : Activity() {
     private fun refreshAppearance() {
         if (!::rootView.isInitialized) return
         ModeTransitionOverlay.run(this, if (::face.isInitialized) face else null) {
-            rootView.background = backdrop()
+            rootView.crossfadeBackground(backdrop())
             if (::identityTag.isInitialized) identityTag.text = ">> ${assistantName()}.exe"
             if (::face.isInitialized) showTone("normal")
         }
