@@ -65,11 +65,13 @@ class VoiceService : Service() {
     @Volatile private var mode = Mode.WAKE
     @Volatile private var running = false
     @Volatile private var bridgeUp = false
+    @Volatile private var callState: CallState = CallState.IDLE
 
     override fun onBind(i: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
+        callState = CallState.read(this)
         try {
             startForeground(NOTIFICATION, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         } catch (e: RuntimeException) {
@@ -121,11 +123,28 @@ class VoiceService : Service() {
         val home = PendingIntent.getActivity(this, 0, Intent(this, HomeActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("Jarvis is waiting for his name")
-            .setContentText("Audio does not leave the phone until you call him.")
+            .setContentTitle(when (callState) {
+                CallState.RINGING -> "Jarvis detected an incoming call"
+                CallState.ACTIVE -> "Jarvis is listening during your call"
+                CallState.IDLE -> "Jarvis is waiting for his name"
+            })
+            .setContentText(if (callState == CallState.IDLE) {
+                "Wake-word audio stays on this phone until you call him."
+            } else {
+                "Listening for your voice commands. Caller audio is not captured."
+            })
             .setContentIntent(home)
             .setOngoing(true)
             .build()
+    }
+
+    private fun refreshCallState(next: CallState) {
+        if (next == callState) return
+        callState = next
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())
+        if (next == CallState.IDLE && !store.voiceOn && mode == Mode.WAKE && request.get() == null) {
+            stopSelf()
+        }
     }
 
     /** Called by the ring, the assistant gesture or the side key: starts listening, or ends what's being recorded. */
@@ -209,7 +228,7 @@ class VoiceService : Service() {
         Live.voice = VoiceState.IDLE
         mode = Mode.WAKE
         // Called by hand with "MIC OFF": once done he stops holding the microphone.
-        if (!store.voiceOn && afterSpeech == null && request.get() == null) stopSelf()
+        if (!store.voiceOn && CallState.read(this) == CallState.IDLE && afterSpeech == null && request.get() == null) stopSelf()
     }
 
     /** Spotify would otherwise be louder in the recording than the speaker. */
@@ -247,6 +266,7 @@ class VoiceService : Service() {
         var dictated = 0L
         var staleStream = false
         var sinceFlagCheck = 0
+        var callStateCheck = 0
         var collecting = false
 
         // A short read is rare and only costs one moment of listening.
@@ -298,6 +318,11 @@ class VoiceService : Service() {
         rec.startRecording()
         var recording = true
         while (running) {
+            if (++callStateCheck >= 10) {
+                callStateCheck = 0
+                val latestCallState = CallState.read(this)
+                if (latestCallState != callState) main.post { refreshCallState(latestCallState) }
+            }
             if (mode == Mode.RECOGNIZER) {
                 // Only one of us can hold the microphone reliably.
                 if (recording) { rec.stop(); recording = false }
@@ -376,6 +401,15 @@ class VoiceService : Service() {
 
     private fun heard(text: String) {
         Live.voice = VoiceState.THINKING
+        val callCommand = normalize(text).trim()
+        if (CallState.read(this) == CallState.ACTIVE && callCommand in CALL_TAKEOVER_COMMANDS) {
+            getSharedPreferences(CALL_STATE_PREFERENCES, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_TAKEOVER_REQUESTED, true)
+                .putString(KEY_TAKEOVER_COMMAND, callCommand)
+                .putLong(KEY_TAKEOVER_REQUESTED_AT, System.currentTimeMillis())
+                .apply()
+            return speak("I heard your takeover command. The call connection is not enabled yet.")
+        }
         if (planByRecognizer) {
             planByRecognizer = false
             return toldPlan(text)
@@ -502,6 +536,11 @@ class VoiceService : Service() {
         private const val COMMAND_MAX_MS = 60_000
         private const val DICTATION_MAX_BYTES = 60L * 1024 * 1024
         private const val LINK_POLL_MS = 60_000L
+        private const val CALL_STATE_PREFERENCES = "jarvis_call_state"
+        private const val KEY_TAKEOVER_REQUESTED = "takeover_requested"
+        private const val KEY_TAKEOVER_COMMAND = "takeover_command"
+        private const val KEY_TAKEOVER_REQUESTED_AT = "takeover_requested_at"
+        private val CALL_TAKEOVER_COMMANDS = setOf("take over", "continue")
         const val EXTRA_LISTEN = "listen"
         const val EXTRA_PLAN = "plan"
 
