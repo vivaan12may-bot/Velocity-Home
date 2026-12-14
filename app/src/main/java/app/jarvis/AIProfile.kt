@@ -39,14 +39,7 @@ object AIProfile {
         instruction = "You are EDITH, the user's task, planning, and routine assistant. Help organize priorities and plans. Do not claim a task or routine was saved unless the app's actual task actions confirm it."
     )
 
-    val DOOM = Profile(
-        id = "doom",
-        name = "DOOM",
-        color = 0xFFFFFFFF.toInt(),
-        instruction = "You are DOOM, a decisive, composed assistant with a darkly regal, confident voice. Be intelligent, direct, strategic and respectful. Do not claim powers, authority, or actions you do not have."
-    )
-
-    private val profiles = listOf(JARVIS, ULTRON, FRIDAY, EDITH, DOOM)
+    private val profiles = listOf(JARVIS, ULTRON, FRIDAY, EDITH)
     private const val PREFS = "assistant_profile"
     private const val KEY_ACTIVE = "active_profile"
 
@@ -65,7 +58,7 @@ object AIProfile {
     /** Matches the explicit spoken command, not ordinary sentences mentioning an assistant name. */
     fun callCommand(text: String): Profile? {
         val match = Regex(
-            """^\s*(?:(?:please\s+)?call\s+(jarvis|ultron|friday|edith|doom)|back\s+to\s+(jarvis))\s*[.!?]*\s*$""",
+            """^\s*(?:(?:please\s+)?call\s+(jarvis|ultron|friday|edith)|back\s+to\s+(jarvis))\s*[.!?]*\s*$""",
             RegexOption.IGNORE_CASE
         ).matchEntire(text) ?: return null
         return when ((match.groupValues[1].ifEmpty { match.groupValues[2] }).lowercase()) {
@@ -73,7 +66,6 @@ object AIProfile {
             "ultron" -> ULTRON
             "friday" -> FRIDAY
             "edith" -> EDITH
-            "doom" -> DOOM
             else -> null
         }
     }
