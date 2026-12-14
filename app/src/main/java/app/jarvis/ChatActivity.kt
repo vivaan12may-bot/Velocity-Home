@@ -344,7 +344,7 @@ class ChatActivity : Activity() {
 
     private fun showTone(tone: String) {
         face.removeAllViews()
-        face.addView(Reactor(this, tone, profileTint = AIProfile.current(this).id == "doom"), LinearLayout.LayoutParams(dp(96), dp(96)))
+        face.addView(Reactor(this, tone), LinearLayout.LayoutParams(dp(96), dp(96)))
     }
 
     private val appearanceChanged: () -> Unit = { refreshAppearance() }
