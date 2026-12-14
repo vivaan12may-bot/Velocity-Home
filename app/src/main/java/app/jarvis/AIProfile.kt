@@ -3,8 +3,8 @@ package app.jarvis
 import android.content.Context
 
 /**
- * Selectable assistant identity for voice and chat.
- * All profiles currently use the existing JARVIS model/backend; specialized backends are separate future work.
+ * The app now stays in its normal JARVIS identity.
+ * The other identity definitions remain available for source compatibility, but are not selectable.
  */
 object AIProfile {
     data class Profile(
@@ -39,34 +39,25 @@ object AIProfile {
         instruction = "You are EDITH, the user's task, planning, and routine assistant. Help organize priorities and plans. Do not claim a task or routine was saved unless the app's actual task actions confirm it."
     )
 
-    private val profiles = listOf(JARVIS, ULTRON, FRIDAY, EDITH)
+    private val profiles = listOf(JARVIS)
     private const val PREFS = "assistant_profile"
     private const val KEY_ACTIVE = "active_profile"
 
     fun current(context: Context): Profile {
-        val id = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_ACTIVE, JARVIS.id)
-        return profiles.firstOrNull { it.id == id } ?: JARVIS
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val id = prefs.getString(KEY_ACTIVE, JARVIS.id)
+        if (id != JARVIS.id) {
+            prefs.edit().putString(KEY_ACTIVE, JARVIS.id).apply()
+        }
+        return profiles.first()
     }
 
     fun select(context: Context, profile: Profile) {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY_ACTIVE, profile.id).apply()
+            .edit().putString(KEY_ACTIVE, JARVIS.id).apply()
         Live.appearanceChanged()
     }
 
-    /** Matches the explicit spoken command, not ordinary sentences mentioning an assistant name. */
-    fun callCommand(text: String): Profile? {
-        val match = Regex(
-            """^\s*(?:(?:please\s+)?call\s+(jarvis|ultron|friday|edith)|back\s+to\s+(jarvis))\s*[.!?]*\s*$""",
-            RegexOption.IGNORE_CASE
-        ).matchEntire(text) ?: return null
-        return when ((match.groupValues[1].ifEmpty { match.groupValues[2] }).lowercase()) {
-            "jarvis" -> JARVIS
-            "ultron" -> ULTRON
-            "friday" -> FRIDAY
-            "edith" -> EDITH
-            else -> null
-        }
-    }
+    /** Spoken profile-switching commands are intentionally disabled; JARVIS stays in normal mode. */
+    fun callCommand(text: String): Profile? = null
 }
