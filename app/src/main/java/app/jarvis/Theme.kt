@@ -1,6 +1,5 @@
 package app.jarvis
 
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -17,7 +16,6 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import android.view.View
-import android.view.animation.DecelerateInterpolator
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
@@ -248,7 +246,7 @@ class Backdrop(private val t: Theme, private val density: Float) : Drawable() {
 }
 
 /** Jarvis's only presence on screen: rings turning slowly, colored by the tone of the moment. */
-class Reactor(ctx: Context, tone: String, private val profileTint: Boolean = false) : View(ctx) {
+class Reactor(ctx: Context, tone: String) : View(ctx) {
     /** False when someone else paces the frames, as the live wallpaper does: a detached view must not queue its own. */
     var selfDriven = true
     private val cyber = ctx.theme().style == Style.CYBER
@@ -266,30 +264,8 @@ class Reactor(ctx: Context, tone: String, private val profileTint: Boolean = fal
     private var clock = 0f
     private var lastFrame = SystemClock.uptimeMillis()
     private var grow = 0f
-    private var activeCoreColor = if (profileTint) AIProfile.current(ctx).color else Color.RED
-    private var observedProfileColor = activeCoreColor
-    private var profileColorAnimator: ValueAnimator? = null
-
-    /** Polls the selected AI while the reactor is animating, then eases the core tint. */
-    private fun syncProfileColor() {
-        if (!profileTint) return
-        val target = AIProfile.current(context).color
-        if (target == observedProfileColor) return
-        observedProfileColor = target
-        profileColorAnimator?.cancel()
-        profileColorAnimator = ValueAnimator.ofArgb(activeCoreColor, target).apply {
-            duration = 560L
-            interpolator = DecelerateInterpolator()
-            addUpdateListener {
-                activeCoreColor = it.animatedValue as Int
-                invalidate()
-            }
-            start()
-        }
-    }
-
     private fun rings(c: Canvas, cx: Float, cy: Float, r: Float, t: Float) {
-        val ringColor = if (profileTint) activeCoreColor else color
+        val ringColor = color
         fun ring(radius: Float, width: Float, alpha: Int, degrees: Float, gaps: Int) {
             arc.set(cx - radius, cy - radius, cx + radius, cy + radius)
             p.strokeWidth = width
@@ -355,7 +331,6 @@ class Reactor(ctx: Context, tone: String, private val profileTint: Boolean = fal
      * Both critical = completely red.
      */
     override fun onDraw(c: Canvas) {
-        syncProfileColor()
         val now = SystemClock.uptimeMillis()
         val dt = (now - lastFrame) / 1000f
         lastFrame = now
@@ -364,7 +339,7 @@ class Reactor(ctx: Context, tone: String, private val profileTint: Boolean = fal
         val heard = voice == VoiceState.LISTENING
         if (!heard) clock += dt
         grow = (grow + (if (heard) dt else -dt) / GROW_SECONDS).coerceIn(0f, 1f)
-        val r = min(width, height) / 2f * (if (profileTint) 0.96f else 0.96f + 0.04f * grow)
+        val r = min(width, height) / 2f * (0.96f + 0.04f * grow)
         val t = clock
         val reactorLayer = c.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
 
@@ -374,10 +349,8 @@ class Reactor(ctx: Context, tone: String, private val profileTint: Boolean = fal
             // Let the home screen finish its first frame before the first glitch.
             val glitch = t >= 0.2f && t % 4f < 0.14f
             val off = d * (if (glitch) 5f else 1.5f)
-            val ghost = if (profileTint && AIProfile.current(context).id == "doom") Color.WHITE
-                else if (profileTint) Color.rgb(255, 45, 63)
-                else if (color == toneColor("normal")) accent else toneColor("normal")
-            val mainColor = if (profileTint) activeCoreColor else color
+            val ghost = if (color == toneColor("normal")) accent else toneColor("normal")
+            val mainColor = color
             hardRings(c, width / 2f - off, height / 2f, r, t, ghost, 0.55f)
             hardRings(c, width / 2f + (if (glitch) off else 0f), height / 2f, r, t, mainColor, 1f)
         } else {
@@ -385,9 +358,7 @@ class Reactor(ctx: Context, tone: String, private val profileTint: Boolean = fal
         }
 
         // The central core no longer pulses in idle/profile mode; only voice activity may light it.
-        val doomActive = profileTint && AIProfile.current(context).id == "doom"
-        if ((!profileTint && (voice == VoiceState.LISTENING || voice == VoiceState.THINKING || grow > 0f)) ||
-            (doomActive && (voice == VoiceState.LISTENING || voice == VoiceState.THINKING))) {
+        if (voice == VoiceState.LISTENING || voice == VoiceState.THINKING || grow > 0f) {
             redCore(c, r, now, heard)
         }
 
@@ -401,7 +372,7 @@ class Reactor(ctx: Context, tone: String, private val profileTint: Boolean = fal
         val cx = width / 2f
         val cy = height / 2f
         val strength = if (steady) 1f else 0.55f + 0.45f * sin(now / 250.0).toFloat()
-        val coreColor = if (profileTint && AIProfile.current(context).id != "doom") activeCoreColor else Color.rgb(255, 30, 30)
+        val coreColor = Color.rgb(255, 30, 30)
         core.shader = RadialGradient(
             cx, cy, r * 0.34f,
             intArrayOf(
