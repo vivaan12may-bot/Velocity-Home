@@ -1,7 +1,6 @@
 package app.jarvis
 
 import java.time.LocalDate
-import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertNotNull
@@ -43,7 +42,7 @@ class EdithPlannerTest {
     }
 
     @Test
-    fun un-timedTodayPlanStartsNowInOrder() {
+    fun untimedTodayPlanStartsNowInOrder() {
         val today = LocalDate.of(2026, 12, 19)
         val draft = EdithPlanner.parse(
             "Plan my day with gym then study",
