@@ -1,117 +1,68 @@
-﻿package app.jarvis.brain
+package app.jarvis.brain
 
 import android.app.Activity
-import android.os.Bundle
 import android.graphics.Color
+import android.os.Bundle
 import android.view.Gravity
+import android.widget.ScrollView
 import android.widget.TextView
-import java.io.File
 
+/**
+ * Development-only on-device model benchmark screen.
+ * Launched explicitly; it does not change the VELOCITY home or chat UI.
+ */
 class NativeTestActivity : Activity() {
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         val output = TextView(this).apply {
-            textSize = 17f
-            gravity = Gravity.CENTER
-            setPadding(32, 32, 32, 32)
+            textSize = 15f
+            gravity = Gravity.START
+            setPadding(28, 28, 28, 28)
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.rgb(12, 16, 24))
-            text = "JARVIS\n\nPreparing offline AI test..."
+            text = "VELOCITY SPECIALIST BRAIN BENCHMARK\n\nPreparing tests..."
         }
 
-        setContentView(output)
+        setContentView(ScrollView(this).apply { addView(output) })
 
         Thread {
             val result = runCatching {
-                val brain = NativeBrain()
-
-                val modelFile = File(
-                    getExternalFilesDir("models"),
-                    "qwen2.5-1.5b-instruct-q4_k_m.gguf"
+                val results = BrainBenchmark.run(
+                    context = applicationContext,
+                    cases = BrainBenchmark.standardSuite()
                 )
+                buildString {
+                    appendLine("VELOCITY SPECIALIST BRAIN BENCHMARK")
+                    appendLine("Text-only suite · one model loaded at a time")
+                    appendLine("")
 
-                if (!modelFile.exists() || modelFile.length() == 0L) {
-                    error("Model file missing:\n${modelFile.absolutePath}")
+                    results.forEach { item ->
+                        appendLine("CASE: ${item.caseId}")
+                        appendLine("PROFILE: ${item.profileId}")
+                        appendLine("STATUS: ${item.modelStatus}")
+                        appendLine("LOAD: ${item.loadTimeMs} ms")
+                        appendLine("GENERATION: ${item.generationTimeMs} ms")
+                        appendLine("PSS before load: ${item.pssBeforeLoadKb} KB")
+                        appendLine("PSS after load: ${item.pssAfterLoadKb} KB")
+                        appendLine("PSS after generation: ${item.pssAfterGenerationKb} KB")
+                        appendLine("OUTPUT CHARS: ${item.outputLength}")
+                        appendLine("RESULT: ${if (item.succeeded) "COMPLETED" else "FAILED"}")
+                        appendLine("OUTPUT PREVIEW:")
+                        appendLine(item.outputPreview.ifBlank { "(no output)" })
+                        appendLine("\n----------------------------------------\n")
+                    }
+
+                    appendLine("Benchmark run finished.")
+                    appendLine("PSS values are snapshots, not peak RAM.")
+                    appendLine("A completed run does not prove answer quality; review each output.")
                 }
-
-                val startLoad = System.currentTimeMillis()
-
-                val loadResult = brain.loadModel(
-                    modelPath = modelFile.absolutePath,
-                    contextSize = 1024,
-                    threads = 2
-                )
-
-                val loadTime = System.currentTimeMillis() - startLoad
-
-                if (loadResult.startsWith("ERROR")) {
-                    error(loadResult)
-                }
-
-                val prompt = """
-                    <|im_start|>system
-                    You are JARVIS, a helpful offline AI assistant.
-                    Answer briefly and clearly.
-                    <|im_end|>
-                    <|im_start|>user
-                    Say hello and confirm that you are running locally without internet.
-                    <|im_end|>
-                    <|im_start|>assistant
-                """.trimIndent()
-
-                val startGenerate = System.currentTimeMillis()
-
-                val response = brain.generate(
-                    prompt = prompt,
-                    maxTokens = 64,
-                    temperature = 0.7f,
-                    topP = 0.9f
-                )
-
-                val generateTime = System.currentTimeMillis() - startGenerate
-
-                if (response.startsWith("ERROR")) {
-                    error(response)
-                }
-
-                """
-                    JARVIS OFFLINE AI TEST
-
-                    MODEL LOAD: SUCCESS
-
-                    Model:
-                    ${modelFile.name}
-
-                    Load time:
-                    ${loadTime / 1000.0}s
-
-                    GENERATION: SUCCESS
-
-                    Response:
-                    $response
-
-                    Generation time:
-                    ${generateTime / 1000.0}s
-
-                    LOCAL INFERENCE TEST PASSED
-                """.trimIndent()
             }
 
             runOnUiThread {
-                if (result.isSuccess) {
-                    output.text = result.getOrThrow()
-                } else {
-                    output.text = """
-                        JARVIS OFFLINE AI TEST
-
-                        FAILED
-
-                        ${result.exceptionOrNull()?.javaClass?.simpleName}
-
-                        ${result.exceptionOrNull()?.message}
-                    """.trimIndent()
+                output.text = result.getOrElse { error ->
+                    "VELOCITY SPECIALIST BRAIN BENCHMARK\n\nFAILED\n\n" +
+                        "${error.javaClass.simpleName}: ${error.message}"
                 }
             }
         }.start()
