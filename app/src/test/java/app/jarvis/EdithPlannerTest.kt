@@ -43,15 +43,18 @@ class EdithPlannerTest {
     }
 
     @Test
-    fun doesNotInventAPlanFromAmbiguousText() {
+    fun un-timedTodayPlanStartsNowInOrder() {
         val today = LocalDate.of(2026, 12, 19)
-        assertNull(
-            EdithPlanner.parse(
-                "Plan my day with gym and study",
-                today,
-                today.atTime(8, 0),
-                5
-            )
+        val draft = EdithPlanner.parse(
+            "Plan my day with gym then study",
+            today,
+            today.atTime(8, 0),
+            5
+        )
+        assertNotNull(draft)
+        assertEquals(
+            "08:00-09:00 Gym, 09:00-10:00 Study",
+            scheduleText(draft!!.blocks)
         )
     }
 
