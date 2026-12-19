@@ -42,14 +42,16 @@ Current limitation: this first online gateway is the existing PC bridge over the
 3. If the bridge is reachable, request that profile's exact allowlisted OpenRouter model.
 4. If the bridge/provider is unavailable or the request fails, use that profile's offline model.
 5. If the offline model is missing or cannot load, return a clear unavailable message. Do not use another AI's weights.
-6. The bridge response includes the model ID and online mode; Android currently consumes the text response.
+6. The bridge response includes the model ID and online mode; Android currently consumes the text response. Android checks the bridge for every new chat request, so a restored connection returns the next request to the online brain.
 7. A later request checks the bridge again and returns to the online brain when healthy.
 
 Do not automatically retry a failed or timed-out generation on a second model if the first request may still be processing; avoid duplicate responses and duplicate billing. Do not switch mid-response.
 
 ## Image input
 
-VISION online model supports image input. VISION offline requires both the SmolVLM GGUF and its matching mmproj file, plus llama.cpp's `libmtmd` integration and a JNI API that accepts image data. The current JNI API accepts text only and CMake has `LLAMA_BUILD_MTMD=OFF`. Until the multimodal path is built and tested, offline VISION must report unavailable rather than pretending to analyse an image.
+VISION now has a chat image picker. Android decodes and scales a selected image, compresses it to JPEG (maximum 5 MB), and forwards it only through the authenticated bridge to the dedicated Qwen vision model. The bridge validates the profile, MIME type and payload size before adding an image data URL to the OpenRouter request. This online path still needs a live API-key/device test.
+
+VISION offline requires both the SmolVLM GGUF and its matching mmproj file, plus llama.cpp's `libmtmd` integration and a JNI API that accepts image data. The current JNI API accepts text only and CMake has `LLAMA_BUILD_MTMD=OFF`. Until the multimodal path is built and tested, offline VISION must report unavailable rather than pretending to analyse an image.
 
 The other five offline models are text-only. They cannot analyse image attachments just because the profile prompt asks them to.
 
@@ -64,7 +66,7 @@ The EDITH Gemma GGUF candidate comes from a community GGUF conversion rather tha
 Indicative OpenRouter list prices seen during model research (USD per million tokens, before any provider-specific changes):
 - Gemini 3.6 Flash: $0.75 input / $3.75 output.
 - DeepSeek V4.1 Flash 1214: $0.034 input / $0.75 output.
-- Claude Sonnet 4.5: $3 input / $15 output.
+- Claude Sonnet 5.5: $5 input / $25 output.
 - Gemini 3.5 Flash Lite: $0.30 input / $2.50 output.
 - DeepSeek V4.1 Flash 1017: $0.036 input / $0.50 output.
 - Qwen3.7 Flash: $0.03 input / $0.13 output.
@@ -79,11 +81,12 @@ These are metered API services, not a promise of free use. Add per-profile spend
 4. [x] Implement online-first automatic selection with offline fallback at request boundaries.
 5. [ ] Configure the OpenRouter key on the user's PC and verify live calls for all six model IDs.
 6. [ ] Deploy a hosted HTTPS gateway so online inference does not require the PC to remain on.
-7. [ ] Integrate actual online ULTRON retrieval/search tools; a research LLM alone does not browse.
+7. [x] Add ULTRON's OpenRouter web-search server tool and append returned source links.
 8. [ ] Integrate deterministic EDITH task/planning actions; a planning LLM alone does not execute tasks.
-9. [ ] Integrate VISION image input online and `libmtmd` + projector + JNI offline.
-10. [ ] Run Python gateway tests, Android unit tests, debug APK build, and device tests.
-11. [ ] Benchmark all local candidates on the OPPO; promote none until quality, memory, latency, stability, and storage gates pass.
+9. [x] Add online VISION image picker, compression, validation and model forwarding (live provider/device test pending).
+10. [ ] Integrate offline VISION `libmtmd` + projector loading + JNI image input.
+11. [ ] Run Python gateway tests, Android unit tests, debug APK build, and device tests.
+12. [ ] Benchmark all local candidates on the OPPO; promote none until quality, memory, latency, stability, and storage gates pass.
 
 ## Research references
 
