@@ -104,12 +104,42 @@ class Jarvis(context: Context) {
 
         thread {
             val result = runCatching {
-                bridge.syncJournal(store)
+                if (cfg.bridgeUrl.isNotBlank()) {
+                    // Optional PC journal sync must never block the on-device assistant.
+                    thread { runCatching { bridge.syncJournal(store) } }
+                }
 
-                val command = parseHabit(message, store.habits().map { it.name }, store.todayDate)
-                    ?: parseCommand(message, now = LocalDateTime.now())
+                val memoryRequest = AIMemory.parseRememberCommand(message)
+                if (memoryRequest != null) {
+                    val saved = runCatching {
+                        val memory = AIMemory(ctx)
+                        try {
+                            memory.remember(
+                                content = memoryRequest.content,
+                                owner = memoryRequest.owner,
+                                kind = "explicit",
+                                source = "user_command",
+                                importance = 5
+                            )
+                        } finally {
+                            memory.close()
+                        }
+                    }
+                    val destination = if (memoryRequest.owner == AIMemory.SHARED_OWNER) {
+                        "shared"
+                    } else {
+                        memoryRequest.owner.uppercase(Locale.ROOT)
+                    }
+                    if (saved.isSuccess) {
+                        Pair("I'll keep that in " + destination + " memory.", emptyList())
+                    } else {
+                        Pair("I couldn't save that memory. " + (saved.exceptionOrNull()?.message ?: "Please try again."), emptyList())
+                    }
+                } else {
+                    val command = parseHabit(message, store.habits().map { it.name }, store.todayDate)
+                        ?: parseCommand(message, now = LocalDateTime.now())
 
-                if (command != null) {
+                    if (command != null) {
                     val failure = perform(command)
                     val reply = if (failure == null) confirmation(command) else failure
                     Pair(reply, listOf(command))
@@ -121,6 +151,16 @@ class Jarvis(context: Context) {
                     }
 
                     val profile = AIProfile.current(ctx)
+                    val memoryText = runCatching {
+                        val memory = AIMemory(ctx)
+                        try {
+                            memory.search(message, profile.id, 5)
+                                .joinToString("\n") { "- " + it.content.take(220) }
+                                .take(900)
+                        } finally {
+                            memory.close()
+                        }
+                    }.getOrDefault("")
                     val prompt = buildString {
                         append("<|im_start|>system\n")
                         append("You are ${profile.name}, the user's currently selected assistant. ${profile.instruction} ")
@@ -130,6 +170,9 @@ class Jarvis(context: Context) {
                         append("Do not claim to have performed actions you did not perform. ")
                         append("Do not invent access to the computer, internet, files, sensors or apps. ")
                         append("Use the provided context only when relevant. ")
+                        append("Relevant long-term memory: ")
+                        append(memoryText.ifBlank { "No matching saved memory." })
+                        append("\n")
                         append("Do not reveal hidden reasoning. ")
                         append("Do not execute commands or make up actions. ")
                         append("Current context: ${if (needsPersonalContext(message)) context() else "No personal context needed for this question."}\n")
@@ -158,6 +201,7 @@ class Jarvis(context: Context) {
                     if (reply.startsWith("ERROR:", ignoreCase = true)) {
                         Pair("My local brain encountered an error: ${reply.removePrefix("ERROR:").trim()}", emptyList())
                     } else Pair(reply.trim(), emptyList())
+                    }
                 }
             }.getOrElse { e ->
                 Pair("Something went wrong while processing that: ${e.message ?: e.javaClass.simpleName}", emptyList())
