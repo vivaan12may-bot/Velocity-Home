@@ -223,14 +223,26 @@ class Jarvis(context: Context) {
                         Live.brainStatusChanged("ONLINE · ${onlineReply.modelId}")
                         onlineReply.text
                     } else {
-                        val localReply = app.jarvis.brain.LocalBrain.generate(
-                            context = ctx,
-                            prompt = prompt,
-                            profileId = profile.id,
-                            maxTokens = 128,
-                            temperature = 0.7f,
-                            topP = 0.9f
-                        )
+                        val localReply = if (imageBase64 != null && profile.id == "vision") {
+                            app.jarvis.brain.LocalBrain.generateImage(
+                                context = ctx,
+                                prompt = prompt,
+                                profileId = profile.id,
+                                imageData = android.util.Base64.decode(imageBase64, android.util.Base64.DEFAULT),
+                                maxTokens = 128,
+                                temperature = 0.7f,
+                                topP = 0.9f
+                            )
+                        } else {
+                            app.jarvis.brain.LocalBrain.generate(
+                                context = ctx,
+                                prompt = prompt,
+                                profileId = profile.id,
+                                maxTokens = 128,
+                                temperature = 0.7f,
+                                topP = 0.9f
+                            )
+                        }
                         val localModel = app.jarvis.brain.SpecialistModelRegistry.forProfile(profile.id).relativePath
                         Live.brainStatusChanged(
                             if (localReply.startsWith("ERROR:", ignoreCase = true)) {
