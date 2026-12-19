@@ -88,7 +88,7 @@ A candidate is not promoted because it merely loads.
 
 ## Next engineering tasks
 
-1. Add an on-device benchmark runner that records load/generation timing and process memory.
+1. Use `BrainBenchmark.standardSuite()` and `BrainBenchmark.run(...)` from a worker thread to record load/generation timing and process PSS snapshots.
 2. Run the current baseline on the phone to establish measurements.
 3. Evaluate Qwen3-1.7B and Qwen2.5-Coder-1.5B candidates.
 4. Select the smallest model that clears quality, stability, memory and latency gates.
