@@ -11,7 +11,6 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.view.animation.AlphaAnimation
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -118,13 +117,8 @@ class AiAppsActivity : Activity() {
     private lateinit var appList: LinearLayout
     private lateinit var page: AiAppsPageLayout
 
-    private var focusedPackage: String? = null
     private var scannedApps: List<InstalledApp> = emptyList()
     private var scanComplete = false
-
-    private val preferences by lazy {
-        getSharedPreferences("jarvis_ai_apps", MODE_PRIVATE)
-    }
 
     private val density by lazy {
         resources.displayMetrics.density
@@ -138,8 +132,6 @@ class AiAppsActivity : Activity() {
         window.statusBarColor = Color.rgb(8, 16, 35)
         window.navigationBarColor = Color.rgb(8, 16, 35)
         window.setBackgroundDrawable(backdrop())
-
-        focusedPackage = preferences.getString("focused_package", null)
 
         buildPage()
         // Render the known AI app icons immediately; replace with real installed apps after scan.
@@ -233,12 +225,10 @@ class AiAppsActivity : Activity() {
     }
 
     private fun refreshAppsAsync() {
-        focusedPackage = preferences.getString("focused_package", null)
         Thread {
             scanPhone()
             runOnUiThread {
                 if (!isFinishing && ::appList.isInitialized) {
-                    focusedPackage = preferences.getString("focused_package", null)
                     scanComplete = true
                     displayApps()
                 }
@@ -343,15 +333,6 @@ class AiAppsActivity : Activity() {
 
     private fun displayApps() {
         appList.removeAllViews()
-
-        val focused = focusedPackage?.let { pkg ->
-            scannedApps.firstOrNull { it.packageName == pkg }
-        }
-
-        if (focused != null) {
-            showFocusedApp(focused)
-            return
-        }
 
         val aiApps = scannedApps.filter { app ->
             isAiApp(app) || aiAppTargets.any { target ->
@@ -579,60 +560,7 @@ class AiAppsActivity : Activity() {
         }
     }
 
-    private fun showFocusedApp(app: InstalledApp) {
-        val holder = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.TOP or Gravity.START
-            clipChildren = false
-            clipToPadding = false
-            setPadding(dp(4), dp(4), 0, 0)
-        }
-
-        val icon = ImageView(this).apply {
-            setImageDrawable(appDrawable(app))
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            background = null
-            setBackgroundColor(Color.TRANSPARENT)
-            setPadding(0, 0, 0, 0)
-            contentDescription = "Tap to return to AI apps"
-            isClickable = true
-        }
-
-        icon.startAnimation(
-            AlphaAnimation(0.35f, 0.85f).apply {
-                duration = 900
-                repeatMode = AlphaAnimation.REVERSE
-                repeatCount = AlphaAnimation.INFINITE
-            }
-        )
-
-        icon.setOnClickListener {
-            icon.clearAnimation()
-            focusedPackage = null
-            preferences.edit().remove("focused_package").apply()
-            displayApps()
-        }
-
-        holder.addView(
-            icon,
-            LinearLayout.LayoutParams(dp(58), dp(58))
-        )
-
-        holder.addView(TextView(this).apply {
-            text = app.name.uppercase()
-            setTextColor(theme().muted)
-            textSize = 9f
-            letterSpacing = 0.08f
-            setPadding(0, dp(8), 0, 0)
-        })
-
-        appList.addView(holder)
-    }
-
     private fun openDownloadPage(app: InstalledApp) {
-        preferences.edit().remove("focused_package").apply()
-        focusedPackage = null
-
         val storePackage = app.storePackage
         if (!storePackage.isNullOrBlank()) {
             try {
@@ -666,20 +594,11 @@ class AiAppsActivity : Activity() {
             return
         }
 
-        preferences.edit()
-            .putString("focused_package", app.packageName)
-            .apply()
-
-        focusedPackage = app.packageName
-
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         try {
             startActivity(launchIntent)
         } catch (_: Exception) {
-            preferences.edit().remove("focused_package").apply()
-            focusedPackage = null
-
             Toast.makeText(
                 this,
                 "Could not launch ${app.name}",
