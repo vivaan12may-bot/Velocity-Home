@@ -3,7 +3,12 @@ package app.jarvis.brain
 import android.content.Context
 import java.io.File
 
-/** Serialised lazy model manager. JNI currently owns one global model/context. */
+/**
+ * Serialised lazy model manager. JNI currently owns one global model/context.
+ * Each specialist must load its own configured weights; there is no cross-AI
+ * model fallback. VISION remains unavailable offline until the JNI multimodal
+ * image/projector path is implemented.
+ */
 object LocalBrain {
     private val lock = Any()
     @Volatile private var brain: NativeBrain? = null
@@ -37,48 +42,49 @@ object LocalBrain {
     }
 
     private data class ResolvedModel(
-        val file: File,
+        val file: File?,
         val profileId: String,
-        val fallback: String?,
-        val fallbackFile: File? = null
+        val unavailableReason: String? = null
     )
 
     private fun resolve(context: Context, profileId: String): ResolvedModel {
         val app = context.applicationContext
         val root = app.getExternalFilesDir("models") ?: File(app.filesDir, "models")
         val spec = SpecialistModelRegistry.forProfile(profileId)
-        val baseline = File(root, SpecialistModelRegistry.BASELINE_MODEL)
 
         if (spec.modality == SpecialistModelRegistry.Modality.VISION) {
             return ResolvedModel(
-                baseline,
-                spec.profileId,
-                "VISION requires a multimodal runtime; the current JNI backend is text-only."
+                file = null,
+                profileId = spec.profileId,
+                unavailableReason = "VISION's dedicated offline model requires the multimodal JNI image/projector runtime, which is not integrated yet."
             )
         }
 
         val specialist = File(root, spec.relativePath)
-        if (specialist.isFile && specialist.length() > 0L) {
-            val fallbackFile = if (specialist.absolutePath == baseline.absolutePath) null else baseline
-            return ResolvedModel(specialist, spec.profileId, null, fallbackFile)
+        if (!specialist.isFile || specialist.length() <= 0L) {
+            return ResolvedModel(
+                file = null,
+                profileId = spec.profileId,
+                unavailableReason = "The dedicated offline model for ${spec.displayName} is not installed: ${specialist.absolutePath}"
+            )
         }
 
-        val fallback = if (spec.relativePath == SpecialistModelRegistry.BASELINE_MODEL) null
-        else "The ${spec.displayName} model is not installed; using the Qwen baseline with its specialist instructions."
-        return ResolvedModel(baseline, spec.profileId, fallback)
+        return ResolvedModel(specialist, spec.profileId)
     }
 
-    private fun ensureLoaded(context: Context, profileId: String): Pair<String?, String?> {
+    private fun ensureLoaded(context: Context, profileId: String): String? {
         val resolved = resolve(context, profileId)
-        if (!resolved.file.isFile || resolved.file.length() <= 0L) {
-            val error = "ERROR: Model file missing: ${resolved.file.absolutePath}"
-            lastStatus = error
-            return error to resolved.fallback
+        if (resolved.unavailableReason != null) {
+            lastStatus = "UNAVAILABLE: ${resolved.unavailableReason}"
+            return "ERROR: ${resolved.unavailableReason}"
         }
-        if (brain != null && loadedModelPath == resolved.file.absolutePath) {
+        val modelFile = resolved.file
+            ?: return "ERROR: No offline model is configured for ${resolved.profileId}."
+
+        if (brain != null && loadedModelPath == modelFile.absolutePath) {
             loadedProfileId = resolved.profileId
             lastStatus = "READY"
-            return null to resolved.fallback
+            return null
         }
 
         loading = true
@@ -87,54 +93,38 @@ object LocalBrain {
             brain = null
             loadedModelPath = null
             loadedProfileId = null
+
             val next = NativeBrain()
             val spec = SpecialistModelRegistry.forProfile(profileId)
-            var selectedFile = resolved.file
-            var fallbackNotice = resolved.fallback
-            var result = next.loadModel(
-                modelPath = selectedFile.absolutePath,
+            val result = next.loadModel(
+                modelPath = modelFile.absolutePath,
                 contextSize = spec.contextSize,
                 threads = spec.threads
             )
 
-            if (result.startsWith("ERROR", ignoreCase = true) &&
-                resolved.fallbackFile?.isFile == true &&
-                resolved.fallbackFile.length() > 0L
-            ) {
-                val failedCandidate = selectedFile.name
-                selectedFile = resolved.fallbackFile
-                result = next.loadModel(
-                    modelPath = selectedFile.absolutePath,
-                    contextSize = spec.contextSize,
-                    threads = spec.threads
-                )
-                if (!result.startsWith("ERROR", ignoreCase = true)) {
-                    fallbackNotice = "$failedCandidate failed to load; using the Qwen baseline with specialist instructions."
-                }
-            }
-
             if (result.startsWith("ERROR", ignoreCase = true)) {
                 lastStatus = result
-                return result to fallbackNotice
+                next.unload()
+                return result
             }
+
             brain = next
-            loadedModelPath = selectedFile.absolutePath
+            loadedModelPath = modelFile.absolutePath
             loadedProfileId = resolved.profileId
             lastStatus = "READY"
-            return null to fallbackNotice
+            return null
         } catch (e: Exception) {
             val error = "ERROR: ${e.javaClass.simpleName}: ${e.message}"
             lastStatus = error
-            return error to resolved.fallback
+            return error
         } finally {
             loading = false
         }
     }
 
     fun initialize(context: Context, profileId: String = "jarvis"): String = synchronized(lock) {
-        val (error, fallback) = ensureLoaded(context, profileId)
-        error ?: ("READY: $loadedProfileId using $loadedModelPath" +
-            if (fallback == null) "" else ". FALLBACK: $fallback")
+        val error = ensureLoaded(context, profileId)
+        error ?: "READY: $loadedProfileId using $loadedModelPath"
     }
 
     fun generate(
@@ -145,7 +135,7 @@ object LocalBrain {
         temperature: Float = 0.7f,
         topP: Float = 0.9f
     ): String = synchronized(lock) {
-        val (error, fallback) = ensureLoaded(context, profileId)
+        val error = ensureLoaded(context, profileId)
         if (error != null) return@synchronized error
         try {
             val response = brain?.generate(prompt, maxTokens, temperature, topP)
@@ -153,7 +143,6 @@ object LocalBrain {
             else {
                 val cleaned = cleanResponse(response)
                 if (cleaned.isBlank()) "I couldn't generate a final answer. Please try again."
-                else if (fallback != null) "$cleaned\n\n[Specialist fallback: $fallback]"
                 else cleaned
             }
         } catch (e: Exception) {
