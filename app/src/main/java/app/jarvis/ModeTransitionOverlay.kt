@@ -31,9 +31,9 @@ class ModeTransitionOverlay(
     private val glowColors: IntArray
         get() = when (profile.id) {
             "friday" -> intArrayOf(
-                Color.argb(105, 165, 240, 68),
-                Color.argb(145, 85, 181, 43),
-                Color.argb(45, 40, 122, 24),
+                Color.argb(105, 190, 255, 120),
+                Color.argb(145, 57, 255, 20),
+                Color.argb(45, 20, 150, 10),
                 Color.TRANSPARENT
             )
             "jarvis" -> intArrayOf(
