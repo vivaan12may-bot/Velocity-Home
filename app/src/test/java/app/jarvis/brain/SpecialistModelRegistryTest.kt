@@ -2,6 +2,7 @@ package app.jarvis.brain
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Test
 
 class SpecialistModelRegistryTest {
@@ -12,32 +13,46 @@ class SpecialistModelRegistryTest {
     }
 
     @Test
-    fun generalSpecialistsShareOneModelFile() {
-        val generalIds = listOf("jarvis", "ultron", "edith", "ava")
-        val paths = generalIds.map { SpecialistModelRegistry.forProfile(it).relativePath }.toSet()
-        assertEquals(setOf(SpecialistModelRegistry.GENERAL_CANDIDATE), paths)
+    fun everyIdentityHasDifferentOfflineModelWeights() {
+        val paths = SpecialistModelRegistry.all().map { it.relativePath }
+        assertEquals(6, paths.toSet().size)
     }
 
     @Test
-    fun fridayUsesSeparateCodingCandidate() {
+    fun everyIdentityHasDifferentOnlineModelId() {
+        val modelIds = SpecialistModelRegistry.all().map { it.onlineModelId }
+        assertEquals(6, modelIds.toSet().size)
+    }
+
+    @Test
+    fun jarvisKeepsTheExistingOfflineBaseline() {
+        assertEquals(
+            SpecialistModelRegistry.BASELINE_MODEL,
+            SpecialistModelRegistry.forProfile("jarvis").relativePath
+        )
+    }
+
+    @Test
+    fun fridayUsesDedicatedCodingModel() {
         val friday = SpecialistModelRegistry.forProfile("friday")
         assertEquals(SpecialistModelRegistry.CODING_CANDIDATE, friday.relativePath)
-        assertNotEquals(SpecialistModelRegistry.GENERAL_CANDIDATE, friday.relativePath)
+        assertNotEquals(SpecialistModelRegistry.BASELINE_MODEL, friday.relativePath)
     }
 
     @Test
-    fun visionRemainsMarkedAsMultimodal() {
-        assertEquals(
-            SpecialistModelRegistry.Modality.VISION,
-            SpecialistModelRegistry.forProfile("vision").modality
-        )
+    fun visionHasItsOwnModelAndProjector() {
+        val vision = SpecialistModelRegistry.forProfile("vision")
+        assertEquals(SpecialistModelRegistry.Modality.VISION, vision.modality)
+        assertEquals(SpecialistModelRegistry.VISION_MODEL, vision.relativePath)
+        assertEquals(SpecialistModelRegistry.VISION_PROJECTOR, vision.projectorRelativePath)
+        assertNotNull(vision.onlineModelId)
     }
 
     @Test
     fun unknownIdentityUsesJarvisConfiguration() {
         assertEquals(
-            SpecialistModelRegistry.forProfile("jarvis").relativePath,
-            SpecialistModelRegistry.forProfile("unknown").relativePath
+            SpecialistModelRegistry.forProfile("jarvis"),
+            SpecialistModelRegistry.forProfile("unknown")
         )
     }
 }
