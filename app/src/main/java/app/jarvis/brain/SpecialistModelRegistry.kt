@@ -23,7 +23,7 @@ object SpecialistModelRegistry {
 
     const val JARVIS_ONLINE = "google/gemini-3.6-flash"
     const val ULTRON_ONLINE = "deepseek/deepseek-v4.1-flash-1214"
-    const val FRIDAY_ONLINE = "anthropic/claude-sonnet-4.5"
+    const val FRIDAY_ONLINE = "anthropic/claude-sonnet-5.5"
     const val AVA_ONLINE = "google/gemini-3.5-flash-lite"
     const val EDITH_ONLINE = "deepseek/deepseek-v4.1-flash-1017"
     const val VISION_ONLINE = "qwen/qwen3.7-flash"
