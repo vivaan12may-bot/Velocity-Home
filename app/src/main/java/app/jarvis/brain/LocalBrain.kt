@@ -6,8 +6,8 @@ import java.io.File
 /**
  * Serialised lazy model manager. JNI currently owns one global model/context.
  * Each specialist must load its own configured weights; there is no cross-AI
- * model fallback. VISION remains unavailable offline until the JNI multimodal
- * image/projector path is implemented.
+ * model fallback. VISION requires its own GGUF and matching projector; image
+ * inference is delegated to the pinned llama.cpp libmtmd JNI path.
  */
 object LocalBrain {
     private val lock = Any()
