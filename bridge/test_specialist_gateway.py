@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import unittest
@@ -115,6 +116,46 @@ class SpecialistGatewayTests(unittest.TestCase):
                 result = server.openrouter_specialist("ultron", "Research this.")
 
         self.assertIn("[Example source](https://example.org/source)", result["text"])
+
+    def test_vision_image_is_attached_only_to_vision_request(self):
+        captured = {}
+        encoded = base64.b64encode(b"small test image").decode("ascii")
+
+        def fake_urlopen(request, timeout):
+            captured["payload"] = json.loads(request.data.decode("utf-8"))
+            return _FakeResponse({
+                "choices": [{"message": {"content": "I can see the supplied image."}}]
+            })
+
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}):
+            with patch.object(server.urllib.request, "urlopen", side_effect=fake_urlopen):
+                result = server.openrouter_specialist(
+                    "vision", "Describe this.", encoded, "image/jpeg"
+                )
+
+        user_message = next(m for m in captured["payload"]["messages"] if m["role"] == "user")
+        self.assertEqual("text", user_message["content"][0]["type"])
+        self.assertEqual("image_url", user_message["content"][1]["type"])
+        self.assertTrue(
+            user_message["content"][1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
+        )
+        self.assertIn("supplied image", result["text"])
+
+    def test_image_input_is_rejected_for_non_vision_specialists(self):
+        encoded = base64.b64encode(b"small test image").decode("ascii")
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}):
+            with patch.object(server.urllib.request, "urlopen") as urlopen:
+                with self.assertRaisesRegex(ValueError, "reserved for VISION"):
+                    server.openrouter_specialist("friday", "Describe this.", encoded)
+                urlopen.assert_not_called()
+
+    def test_oversized_vision_image_is_rejected(self):
+        encoded = base64.b64encode(b"x" * (server.MAX_IMAGE_BYTES + 1)).decode("ascii")
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}):
+            with patch.object(server.urllib.request, "urlopen") as urlopen:
+                with self.assertRaisesRegex(ValueError, "size limit"):
+                    server.openrouter_specialist("vision", "Describe this.", encoded)
+                urlopen.assert_not_called()
 
 
 if __name__ == "__main__":
