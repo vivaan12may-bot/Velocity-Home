@@ -13,6 +13,7 @@ object LocalBrain {
     private val lock = Any()
     @Volatile private var brain: NativeBrain? = null
     @Volatile private var loadedModelPath: String? = null
+    @Volatile private var loadedProjectorPath: String? = null
     @Volatile private var loadedProfileId: String? = null
     @Volatile private var loading = false
     @Volatile private var lastStatus = "NOT_INITIALIZED"
@@ -44,6 +45,7 @@ object LocalBrain {
     private data class ResolvedModel(
         val file: File?,
         val profileId: String,
+        val projectorFile: File? = null,
         val unavailableReason: String? = null
     )
 
@@ -51,14 +53,6 @@ object LocalBrain {
         val app = context.applicationContext
         val root = app.getExternalFilesDir("models") ?: File(app.filesDir, "models")
         val spec = SpecialistModelRegistry.forProfile(profileId)
-
-        if (spec.modality == SpecialistModelRegistry.Modality.VISION) {
-            return ResolvedModel(
-                file = null,
-                profileId = spec.profileId,
-                unavailableReason = "VISION's dedicated offline model requires the multimodal JNI image/projector runtime, which is not integrated yet."
-            )
-        }
 
         val specialist = File(root, spec.relativePath)
         if (!specialist.isFile || specialist.length() <= 0L) {
@@ -69,7 +63,18 @@ object LocalBrain {
             )
         }
 
-        return ResolvedModel(specialist, spec.profileId)
+        val projector = spec.projectorRelativePath?.let { File(root, it) }
+        if (spec.modality == SpecialistModelRegistry.Modality.VISION &&
+            (projector == null || !projector.isFile || projector.length() <= 0L)
+        ) {
+            return ResolvedModel(
+                file = null,
+                profileId = spec.profileId,
+                unavailableReason = "VISION's matching multimodal projector is not installed."
+            )
+        }
+
+        return ResolvedModel(specialist, spec.profileId, projectorFile = projector)
     }
 
     private fun ensureLoaded(context: Context, profileId: String): String? {
@@ -81,7 +86,8 @@ object LocalBrain {
         val modelFile = resolved.file
             ?: return "ERROR: No offline model is configured for ${resolved.profileId}."
 
-        if (brain != null && loadedModelPath == modelFile.absolutePath) {
+        val projectorPath = resolved.projectorFile?.absolutePath
+        if (brain != null && loadedModelPath == modelFile.absolutePath && loadedProjectorPath == projectorPath) {
             loadedProfileId = resolved.profileId
             lastStatus = "READY"
             return null
@@ -92,6 +98,7 @@ object LocalBrain {
             brain?.unload()
             brain = null
             loadedModelPath = null
+            loadedProjectorPath = null
             loadedProfileId = null
 
             val next = NativeBrain()
@@ -99,7 +106,8 @@ object LocalBrain {
             val result = next.loadModel(
                 modelPath = modelFile.absolutePath,
                 contextSize = spec.contextSize,
-                threads = spec.threads
+                threads = spec.threads,
+                projectorPath = projectorPath
             )
 
             if (result.startsWith("ERROR", ignoreCase = true)) {
@@ -110,6 +118,7 @@ object LocalBrain {
 
             brain = next
             loadedModelPath = modelFile.absolutePath
+            loadedProjectorPath = projectorPath
             loadedProfileId = resolved.profileId
             lastStatus = "READY"
             return null
@@ -150,11 +159,43 @@ object LocalBrain {
         }
     }
 
+    fun generateImage(
+        context: Context,
+        prompt: String,
+        profileId: String,
+        imageData: ByteArray,
+        maxTokens: Int = 128,
+        temperature: Float = 0.7f,
+        topP: Float = 0.9f
+    ): String = synchronized(lock) {
+        val spec = SpecialistModelRegistry.forProfile(profileId)
+        if (spec.modality != SpecialistModelRegistry.Modality.VISION) {
+            return@synchronized "ERROR: Image input is only supported by VISION."
+        }
+        if (imageData.isEmpty() || imageData.size > 5 * 1024 * 1024) {
+            return@synchronized "ERROR: Image data is empty or exceeds the 5 MB limit."
+        }
+        val error = ensureLoaded(context, profileId)
+        if (error != null) return@synchronized error
+        try {
+            val response = brain?.generateImage(prompt, imageData, maxTokens, temperature, topP)
+            if (response.isNullOrBlank()) "ERROR: VISION returned an empty response"
+            else {
+                val cleaned = cleanResponse(response)
+                if (cleaned.isBlank()) "I couldn't generate a visual answer. Please try again."
+                else cleaned
+            }
+        } catch (e: Exception) {
+            "ERROR: ${e.javaClass.simpleName}: ${e.message}"
+        }
+    }
+
     fun unload(): String = synchronized(lock) {
         try {
             brain?.unload()
             brain = null
             loadedModelPath = null
+            loadedProjectorPath = null
             loadedProfileId = null
             lastStatus = "UNLOADED"
             "UNLOADED: Model resources released"
