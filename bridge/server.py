@@ -6,6 +6,8 @@ done on the phone comes back as data, limited to the actions listed here; the ph
 Speech is transcribed here with Whisper, so audio goes no further than this machine.
 Binds to the Tailscale address only and requires the shared token.
 """
+import base64
+import binascii
 import json
 import os
 import re
@@ -28,6 +30,8 @@ TOKEN = os.environ.get("JARVIS_TOKEN") or ((HERE / ".token").read_text().strip()
 BIND = os.environ.get("JARVIS_BIND", "127.0.0.1")
 PORT = int(os.environ.get("JARVIS_PORT", "8787"))
 MAX_BODY = 256 * 1024
+MAX_SPECIALIST_BODY = 8 * 1024 * 1024
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
 # Raw 16 kHz 16-bit mono: 32 KB a second, so this is a little over half an hour of talking.
 MAX_AUDIO = 64 * 1024 * 1024
 WHISPER_MODEL = os.environ.get("JARVIS_WHISPER", "large-v3-turbo")
@@ -90,7 +94,8 @@ def prompt_to_messages(prompt: str) -> list[dict]:
     return [{"role": "user", "content": prompt}]
 
 
-def openrouter_specialist(profile_id: str, prompt: str) -> dict:
+def openrouter_specialist(profile_id: str, prompt: str, image_base64: str | None = None,
+                          image_mime_type: str = "image/jpeg") -> dict:
     """Call the exact online brain for one profile; API credentials stay on this server."""
     if not isinstance(profile_id, str) or profile_id not in ONLINE_SPECIALIST_MODELS:
         raise ValueError("unknown specialist")
@@ -101,9 +106,38 @@ def openrouter_specialist(profile_id: str, prompt: str) -> dict:
         raise RuntimeError("online gateway is not configured")
 
     model_id = ONLINE_SPECIALIST_MODELS[profile_id]
+    messages = prompt_to_messages(prompt)
+    if image_base64 is not None:
+        if profile_id != "vision":
+            raise ValueError("image input is reserved for VISION")
+        if image_mime_type not in {"image/jpeg", "image/png", "image/webp"}:
+            raise ValueError("unsupported image type")
+        try:
+            image_bytes = base64.b64decode(image_base64, validate=True)
+        except (binascii.Error, ValueError):
+            raise ValueError("invalid image encoding") from None
+        if not image_bytes or len(image_bytes) > MAX_IMAGE_BYTES:
+            raise ValueError("image exceeds size limit")
+        last_user = next((item for item in reversed(messages) if item["role"] == "user"), None)
+        if last_user is None:
+            messages.append({"role": "user", "content": [
+                {"type": "text", "text": "Please analyse the supplied image."},
+                {"type": "image_url", "image_url": {
+                    "url": f"data:{image_mime_type};base64,{image_base64}"
+                }},
+            ]})
+        else:
+            text_content = last_user["content"]
+            last_user["content"] = [
+                {"type": "text", "text": text_content},
+                {"type": "image_url", "image_url": {
+                    "url": f"data:{image_mime_type};base64,{image_base64}"
+                }},
+            ]
+
     request_body = {
         "model": model_id,
-        "messages": prompt_to_messages(prompt),
+        "messages": messages,
         "max_tokens": 1200,
         "temperature": 0.7,
     }
@@ -430,7 +464,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Authorization") != f"Bearer {TOKEN}":
             return self.respond(401, {"error": "unauthorized"})
         length = int(self.headers.get("Content-Length") or 0)
-        if length > (MAX_AUDIO if self.path == "/transcribe" else MAX_BODY):
+        body_limit = MAX_AUDIO if self.path == "/transcribe" else (MAX_SPECIALIST_BODY if self.path == "/specialist" else MAX_BODY)
+        if length > body_limit:
             return self.respond(413, {"error": "too large"})
         raw = self.rfile.read(length)
         try:
@@ -450,7 +485,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(200, ask(str(req["message"]), str(req.get("context", "")), req.get("session")))
             elif self.path == "/specialist":
                 req = json.loads(body)
-                result = openrouter_specialist(req.get("profile_id"), req.get("prompt"))
+                result = openrouter_specialist(
+                    req.get("profile_id"), req.get("prompt"),
+                    req.get("image_base64"), req.get("image_mime_type", "image/jpeg"),
+                )
                 self.respond(200, result)
             elif self.path == "/journal":
                 MEMORY.mkdir(exist_ok=True)
