@@ -352,7 +352,7 @@ class ChatActivity : Activity() {
         input.setOnEditorActionListener { _, _, _ -> send(); true }
         val row = LinearLayout(this)
         if (AIProfile.current(this).id == "vision") {
-            imageChip = TextView(this).apply {
+            val attachImage = TextView(this).apply {
                 text = if (pendingImageBase64 == null) "IMAGE" else "IMAGE ✓"
                 setTextColor(theme().accent)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
@@ -360,7 +360,8 @@ class ChatActivity : Activity() {
                 background = frame(edge = theme().accent)
                 setOnClickListener { pickVisionImage() }
             }
-            row.addView(imageChip, LinearLayout.LayoutParams(dp(76), -2).apply { rightMargin = dp(6) })
+            imageChip = attachImage
+            row.addView(attachImage, LinearLayout.LayoutParams(dp(76), -2).apply { rightMargin = dp(6) })
         } else {
             imageChip = null
         }
@@ -460,6 +461,11 @@ class ChatActivity : Activity() {
         if (requestedProfile != null) {
             if (shown) say(ChatLine("me", null, message))
             AIProfile.select(this, requestedProfile)
+            if (requestedProfile.id != "vision") {
+                pendingImageBase64 = null
+                imageChip = null
+            }
+            refreshComposer()
             val reply = "${requestedProfile.name} activated. I'm ready."
             say(ChatLine("jarvis", "normal", reply))
             VoiceService.current?.takeIf { shown }?.speak(reply)
