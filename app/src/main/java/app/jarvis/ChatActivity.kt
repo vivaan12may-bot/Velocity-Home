@@ -42,6 +42,9 @@ class ChatActivity : Activity() {
     private lateinit var tabScroll: HorizontalScrollView
     /** The session on screen; lines going into any other are written there but not shown here. */
     private lateinit var shown: ChatSession
+    private val onBrainStatus: (String) -> Unit = { value ->
+        if (::status.isInitialized) status.text = "$bridgeStatus | $value"
+    }
     private val onLine: (ChatLine, String) -> Unit = { line, session ->
         if (session == shown.id) {
             if (line.tone != null) showTone(line.tone)
@@ -50,6 +53,7 @@ class ChatActivity : Activity() {
         }
     }
     private var online: Boolean? = null
+    private var bridgeStatus = "BRIDGE: CHECKING"
     private var planning = false
     private var planDraft = ""
     private var pendingImageBase64: String? = null
@@ -89,6 +93,7 @@ class ChatActivity : Activity() {
         super.onCreate(s)
         cfg = Config(this); store = Store(this); bridge = Bridge(cfg.bridgeUrl); jarvis = Jarvis(this)
         Live.lines.add(onLine)
+        Live.brainStatusLines.add(onBrainStatus)
         Live.appearance.add(appearanceChanged)
         paintBars()
         rootView = column().apply {
@@ -250,6 +255,7 @@ class ChatActivity : Activity() {
 
     override fun onDestroy() {
         Live.lines.remove(onLine)
+        Live.brainStatusLines.remove(onBrainStatus)
         Live.appearance.remove(appearanceChanged)
         super.onDestroy()
     }
@@ -257,7 +263,8 @@ class ChatActivity : Activity() {
     private fun setOnline(up: Boolean) {
         if (online == up) return
         online = up
-        status.text = if (up) "BRIDGE: ON // PC reachable" else "BRIDGE: OFF // local mode"
+        bridgeStatus = if (up) "BRIDGE: ON // PC reachable" else "BRIDGE: OFF // local mode"
+        status.text = "$bridgeStatus | ${Live.brainStatus}"
         refreshComposer()
     }
 
