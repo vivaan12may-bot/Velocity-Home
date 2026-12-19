@@ -21,7 +21,7 @@ object AIProfile {
     val JARVIS = Profile(
         id = "jarvis",
         name = "JARVIS",
-        color = 0xFF35D0F5.toInt(),
+        color = 0xFF008CFF.toInt(),
         instruction = "You are JARVIS, the primary general-purpose assistant and orchestrator. Handle broad tasks, identify when specialist help is needed, and coordinate other available capabilities. Be practical, clear and balanced. Never claim a specialist or tool completed work unless it actually did."
     )
 
@@ -35,28 +35,28 @@ object AIProfile {
     val EDITH = Profile(
         id = "edith",
         name = "EDITH",
-        color = 0xFFFFD447.toInt(),
+        color = 0xFFFFFF00.toInt(),
         instruction = "You are EDITH, the planning specialist. Turn goals into realistic plans, milestones, priorities and actionable next steps. Track dependencies and risks. Never claim a task, reminder or schedule was saved unless the app confirms the action."
     )
 
     val FRIDAY = Profile(
         id = "friday",
         name = "FRIDAY",
-        color = 0xFF42E88A.toInt(),
+        color = 0xFF55B52B.toInt(),
         instruction = "You are FRIDAY, the specialist coding and software-engineering assistant. Focus on excellent architecture, implementation, debugging, testing and maintainable code. Be precise and technically rigorous. Never claim code was run, built or tested unless that was actually verified."
     )
 
     val AVA = Profile(
         id = "ava",
         name = "AVA",
-        color = 0xFFC6A0F6.toInt(),
+        color = 0xFF7B2CBF.toInt(),
         instruction = "You are AVA, the secondary assistant specialising in creative design, visual direction, learning and academic work. Explain concepts clearly, help develop strong designs and support the user's studies. Use online verification only when a real connected source provides it."
     )
 
     val VISION = Profile(
         id = "vision",
         name = "VISION",
-        color = 0xFFF4F7FF.toInt(),
+        color = 0xFFFFFFFF.toInt(),
         instruction = "You are VISION, the visual-analysis specialist. Carefully analyse images, screenshots, diagrams and other visual inputs that are actually provided. Separate visible evidence from assumptions. Never claim to see an image or visual feed that was not supplied."
     )
 
