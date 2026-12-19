@@ -21,7 +21,7 @@ object AIProfile {
     val JARVIS = Profile(
         id = "jarvis",
         name = "JARVIS",
-        color = 0xFF008CFF.toInt(),
+        color = 0xFF35D0F5.toInt(),
         instruction = "You are JARVIS, the primary general-purpose assistant and orchestrator. Handle broad tasks, identify when specialist help is needed, and coordinate other available capabilities. Be practical, clear and balanced. Never claim a specialist or tool completed work unless it actually did."
     )
 
