@@ -196,7 +196,14 @@ class Jarvis(context: Context) {
                         append("<|im_start|>assistant\n")
                     }
 
-                    val reply = app.jarvis.brain.LocalBrain.generate(
+                    // Automatic dual-brain routing: prefer this profile's exact online model.
+                    // If the authenticated bridge/provider is unavailable, use only this profile's
+                    // dedicated offline model. A running response is never interrupted by a link change.
+                    val onlineReply = if (cfg.bridgeUrl.isNotBlank() && bridge.isUp()) {
+                        runCatching { bridge.specialistChat(profile.id, prompt) }.getOrNull()
+                    } else null
+
+                    val reply = onlineReply?.text ?: app.jarvis.brain.LocalBrain.generate(
                         context = ctx,
                         prompt = prompt,
                         profileId = profile.id,
@@ -206,7 +213,7 @@ class Jarvis(context: Context) {
                     )
 
                     if (reply.startsWith("ERROR:", ignoreCase = true)) {
-                        Pair("My local brain encountered an error: ${reply.removePrefix("ERROR:").trim()}", emptyList())
+                        Pair("My ${if (onlineReply == null) "offline" else "online"} brain encountered an error: ${reply.removePrefix("ERROR:").trim()}", emptyList())
                     } else Pair(reply.trim(), emptyList())
                     }
                 }
