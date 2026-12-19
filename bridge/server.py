@@ -6,12 +6,16 @@ done on the phone comes back as data, limited to the actions listed here; the ph
 Speech is transcribed here with Whisper, so audio goes no further than this machine.
 Binds to the Tailscale address only and requires the shared token.
 """
+import base64
+import binascii
 import json
 import os
 import re
 import subprocess
 import time
 import uuid
+import urllib.error
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
@@ -26,6 +30,8 @@ TOKEN = os.environ.get("JARVIS_TOKEN") or ((HERE / ".token").read_text().strip()
 BIND = os.environ.get("JARVIS_BIND", "127.0.0.1")
 PORT = int(os.environ.get("JARVIS_PORT", "8787"))
 MAX_BODY = 256 * 1024
+MAX_SPECIALIST_BODY = 8 * 1024 * 1024
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
 # Raw 16 kHz 16-bit mono: 32 KB a second, so this is a little over half an hour of talking.
 MAX_AUDIO = 64 * 1024 * 1024
 WHISPER_MODEL = os.environ.get("JARVIS_WHISPER", "large-v3-turbo")
@@ -64,6 +70,133 @@ def claude_args(session: str, resume: bool) -> list[str]:
     args = ["claude", "-p", "--output-format", "json", "--tools", "",
             "--system-prompt-file", str(HERE / "persona.md")]
     return args + (["--resume", session] if resume else ["--session-id", session])
+
+
+
+# Exact model allowlist: the Android client can choose only a known VELOCITY identity.
+ONLINE_SPECIALIST_MODELS = {
+    "jarvis": "google/gemini-3.6-flash",
+    "ultron": "deepseek/deepseek-v4.1-flash-1214",
+    "friday": "anthropic/claude-sonnet-5.5",
+    "ava": "google/gemini-3.5-flash-lite",
+    "edith": "deepseek/deepseek-v4.1-flash-1017",
+    "vision": "qwen/qwen3.7-flash",
+}
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+
+
+def prompt_to_messages(prompt: str) -> list[dict]:
+    """Preserve the app's system/user/assistant roles when forwarding its prompt."""
+    pattern = re.compile(r"<\|im_start\|>(system|user|assistant)\n(.*?)<\|im_end\|>", re.S)
+    messages = [{"role": role, "content": content.strip()} for role, content in pattern.findall(prompt)]
+    if messages:
+        return messages
+    return [{"role": "user", "content": prompt}]
+
+
+def openrouter_specialist(profile_id: str, prompt: str, image_base64: str | None = None,
+                          image_mime_type: str = "image/jpeg") -> dict:
+    """Call the exact online brain for one profile; API credentials stay on this server."""
+    if not isinstance(profile_id, str) or profile_id not in ONLINE_SPECIALIST_MODELS:
+        raise ValueError("unknown specialist")
+    if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 200_000:
+        raise ValueError("invalid prompt")
+    api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("online gateway is not configured")
+
+    model_id = ONLINE_SPECIALIST_MODELS[profile_id]
+    messages = prompt_to_messages(prompt)
+    if image_base64 is not None:
+        if profile_id != "vision":
+            raise ValueError("image input is reserved for VISION")
+        if not isinstance(image_base64, str) or len(image_base64) > 7_000_000:
+            raise ValueError("invalid or oversized image input")
+        if image_mime_type not in {"image/jpeg", "image/png", "image/webp"}:
+            raise ValueError("unsupported image type")
+        try:
+            image_bytes = base64.b64decode(image_base64, validate=True)
+        except (binascii.Error, ValueError):
+            raise ValueError("invalid image encoding") from None
+        if not image_bytes or len(image_bytes) > MAX_IMAGE_BYTES:
+            raise ValueError("image exceeds size limit")
+        last_user = next((item for item in reversed(messages) if item["role"] == "user"), None)
+        if last_user is None:
+            messages.append({"role": "user", "content": [
+                {"type": "text", "text": "Please analyse the supplied image."},
+                {"type": "image_url", "image_url": {
+                    "url": f"data:{image_mime_type};base64,{image_base64}"
+                }},
+            ]})
+        else:
+            text_content = last_user["content"]
+            last_user["content"] = [
+                {"type": "text", "text": text_content},
+                {"type": "image_url", "image_url": {
+                    "url": f"data:{image_mime_type};base64,{image_base64}"
+                }},
+            ]
+
+    request_body = {
+        "model": model_id,
+        "messages": messages,
+        "max_tokens": 1200,
+        "temperature": 0.7,
+    }
+    # ULTRON receives real retrieval through OpenRouter's server-side web-search tool.
+    # Other specialist calls do not incur web-search usage.
+    if profile_id == "ultron":
+        request_body["tools"] = [{
+            "type": "openrouter:web_search",
+            "parameters": {"max_total_results": 5},
+        }]
+    payload = json.dumps(request_body).encode("utf-8")
+    request = urllib.request.Request(
+        OPENROUTER_URL,
+        data=payload,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "HTTP-Referer": "https://github.com/vivaan12may-bot/Velocity-Home",
+            "X-Title": "VELOCITY",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=90) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        # Do not leak provider response bodies or credentials into the Android client.
+        raise RuntimeError(f"online provider returned HTTP {error.code}") from None
+    except (urllib.error.URLError, TimeoutError) as error:
+        raise RuntimeError("online provider is unreachable") from None
+
+    choices = result.get("choices") if isinstance(result, dict) else None
+    message = choices[0].get("message") if isinstance(choices, list) and choices else None
+    content = message.get("content") if isinstance(message, dict) else None
+    if isinstance(content, list):
+        content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
+    if not isinstance(content, str) or not content.strip():
+        raise RuntimeError("online provider returned no text")
+    citations = []
+    annotations = message.get("annotations", []) if isinstance(message, dict) else []
+    if isinstance(annotations, list):
+        for annotation in annotations:
+            if not isinstance(annotation, dict):
+                continue
+            citation = annotation.get("url_citation", annotation)
+            if not isinstance(citation, dict):
+                continue
+            url = citation.get("url")
+            title = citation.get("title") or url
+            if isinstance(url, str) and url.startswith("https://") and isinstance(title, str):
+                citations.append((title[:180], url))
+    if citations:
+        unique = list(dict.fromkeys(citations))[:8]
+        content = content.strip() + "\\n\\nSources:\\n" + "\\n".join(
+            f"- [{title}]({url})" for title, url in unique
+        )
+    return {"text": content.strip(), "model": model_id, "mode": "online"}
 
 
 def clean_action(a: object) -> dict | None:
@@ -333,7 +466,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Authorization") != f"Bearer {TOKEN}":
             return self.respond(401, {"error": "unauthorized"})
         length = int(self.headers.get("Content-Length") or 0)
-        if length > (MAX_AUDIO if self.path == "/transcribe" else MAX_BODY):
+        body_limit = MAX_AUDIO if self.path == "/transcribe" else (MAX_SPECIALIST_BODY if self.path == "/specialist" else MAX_BODY)
+        if length > body_limit:
             return self.respond(413, {"error": "too large"})
         raw = self.rfile.read(length)
         try:
@@ -351,6 +485,13 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/chat":
                 req = json.loads(body)
                 self.respond(200, ask(str(req["message"]), str(req.get("context", "")), req.get("session")))
+            elif self.path == "/specialist":
+                req = json.loads(body)
+                result = openrouter_specialist(
+                    req.get("profile_id"), req.get("prompt"),
+                    req.get("image_base64"), req.get("image_mime_type", "image/jpeg"),
+                )
+                self.respond(200, result)
             elif self.path == "/journal":
                 MEMORY.mkdir(exist_ok=True)
                 with lock, open(MEMORY / "journal.jsonl", "a") as f:

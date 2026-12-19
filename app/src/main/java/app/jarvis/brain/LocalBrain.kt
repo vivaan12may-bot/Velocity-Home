@@ -1,203 +1,202 @@
-﻿package app.jarvis.brain
+package app.jarvis.brain
 
 import android.content.Context
 import java.io.File
 
 /**
- * Central manager for JARVIS's offline LLM.
- *
- * Responsibilities:
- * - Load the model only once.
- * - Prevent duplicate model initialization.
- * - Serialize inference requests.
- * - Remove Qwen3 thinking sections from model output.
- * - Provide clean final answers to chat and voice.
+ * Serialised lazy model manager. JNI currently owns one global model/context.
+ * Each specialist must load its own configured weights; there is no cross-AI
+ * model fallback. VISION requires its own GGUF and matching projector; image
+ * inference is delegated to the pinned llama.cpp libmtmd JNI path.
  */
 object LocalBrain {
-
-    private const val MODEL_NAME = "Qwen3-0.6B-Q4_K_M.gguf"
-    private const val CONTEXT_SIZE = 1024
-    private const val THREADS = 2
-
     private val lock = Any()
-
-    @Volatile
-    private var brain: NativeBrain? = null
-
-    @Volatile
-    private var loadedModelPath: String? = null
-
-    @Volatile
-    private var loading = false
-
-    @Volatile
-    private var lastStatus = "NOT_INITIALIZED"
+    @Volatile private var brain: NativeBrain? = null
+    @Volatile private var loadedModelPath: String? = null
+    @Volatile private var loadedProjectorPath: String? = null
+    @Volatile private var loadedProfileId: String? = null
+    @Volatile private var loading = false
+    @Volatile private var lastStatus = "NOT_INITIALIZED"
 
     fun status(): String = synchronized(lock) {
         when {
             loading -> "LOADING"
-            brain != null -> "READY"
+            brain != null -> "READY: $loadedProfileId using $loadedModelPath"
             else -> lastStatus
         }
     }
 
-    /**
-     * Removes Qwen3 thinking content and chat control tokens.
-     */
     private fun cleanResponse(raw: String): String {
         var text = raw.trim()
-
         while (true) {
-            val thinkStart = text.indexOf("<think>", ignoreCase = true)
-
-            if (thinkStart < 0) {
-                break
-            }
-
-            val thinkEnd = text.indexOf(
-                "</think>",
-                startIndex = thinkStart + "<think>".length,
-                ignoreCase = true
-            )
-
-            if (thinkEnd < 0) {
-                // Never display or speak an unfinished thinking section.
-                text = text.substring(0, thinkStart)
-                break
-            }
-
-            text = text.removeRange(
-                thinkStart,
-                thinkEnd + "</think>".length
-            )
+            val start = text.indexOf("<think>", ignoreCase = true)
+            if (start < 0) break
+            val end = text.indexOf("</think>", start + 7, ignoreCase = true)
+            text = if (end < 0) text.substring(0, start)
+            else text.removeRange(start, end + "</think>".length)
         }
-
-        text = text
-            .replace(
-                Regex("<\\|im_start\\|>\\s*assistant\\s*", RegexOption.IGNORE_CASE),
-                ""
-            )
-            .replace(
-                Regex("<\\|im_end\\|>|<\\|endoftext\\|>", RegexOption.IGNORE_CASE),
-                ""
-            )
-            .replace(
-                Regex("</?think>", RegexOption.IGNORE_CASE),
-                ""
-            )
-            .trim()
-
         return text
+            .replace(Regex("<\\|im_start\\|>\\s*assistant\\s*", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("<\\|im_end\\|>|<\\|endoftext\\|>", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("</?think>", RegexOption.IGNORE_CASE), "")
+            .trim()
     }
 
-    /**
-     * Loads the offline model if it isn't already loaded.
-     */
-    fun initialize(context: Context): String = synchronized(lock) {
-        val appContext = context.applicationContext
+    private data class ResolvedModel(
+        val file: File?,
+        val profileId: String,
+        val projectorFile: File? = null,
+        val unavailableReason: String? = null
+    )
 
-        val modelFile = File(
-            appContext.getExternalFilesDir("models"),
-            MODEL_NAME
-        )
+    private fun resolve(context: Context, profileId: String): ResolvedModel {
+        val app = context.applicationContext
+        val root = app.getExternalFilesDir("models") ?: File(app.filesDir, "models")
+        val spec = SpecialistModelRegistry.forProfile(profileId)
 
-        if (!modelFile.exists() || modelFile.length() == 0L) {
-            lastStatus = "ERROR: Model file missing: ${modelFile.absolutePath}"
-            return@synchronized lastStatus
+        val specialist = File(root, spec.relativePath)
+        if (!specialist.isFile || specialist.length() <= 0L) {
+            return ResolvedModel(
+                file = null,
+                profileId = spec.profileId,
+                unavailableReason = "The dedicated offline model for ${spec.displayName} is not installed: ${specialist.absolutePath}"
+            )
         }
 
-        if (brain != null && loadedModelPath == modelFile.absolutePath) {
+        val projector = spec.projectorRelativePath?.let { File(root, it) }
+        if (spec.modality == SpecialistModelRegistry.Modality.VISION &&
+            (projector == null || !projector.isFile || projector.length() <= 0L)
+        ) {
+            return ResolvedModel(
+                file = null,
+                profileId = spec.profileId,
+                unavailableReason = "VISION's matching multimodal projector is not installed."
+            )
+        }
+
+        return ResolvedModel(specialist, spec.profileId, projectorFile = projector)
+    }
+
+    private fun ensureLoaded(context: Context, profileId: String): String? {
+        val resolved = resolve(context, profileId)
+        if (resolved.unavailableReason != null) {
+            lastStatus = "UNAVAILABLE: ${resolved.unavailableReason}"
+            return "ERROR: ${resolved.unavailableReason}"
+        }
+        val modelFile = resolved.file
+            ?: return "ERROR: No offline model is configured for ${resolved.profileId}."
+
+        val projectorPath = resolved.projectorFile?.absolutePath
+        if (brain != null && loadedModelPath == modelFile.absolutePath && loadedProjectorPath == projectorPath) {
+            loadedProfileId = resolved.profileId
             lastStatus = "READY"
-            return@synchronized "READY: Model already loaded"
+            return null
         }
 
         loading = true
-
         try {
             brain?.unload()
             brain = null
             loadedModelPath = null
+            loadedProjectorPath = null
+            loadedProfileId = null
 
-            val nativeBrain = NativeBrain()
-
-            val result = nativeBrain.loadModel(
+            val next = NativeBrain()
+            val spec = SpecialistModelRegistry.forProfile(profileId)
+            val result = next.loadModel(
                 modelPath = modelFile.absolutePath,
-                contextSize = CONTEXT_SIZE,
-                threads = THREADS
+                contextSize = spec.contextSize,
+                threads = spec.threads,
+                projectorPath = projectorPath
             )
 
             if (result.startsWith("ERROR", ignoreCase = true)) {
                 lastStatus = result
-                return@synchronized result
+                next.unload()
+                return result
             }
 
-            brain = nativeBrain
+            brain = next
             loadedModelPath = modelFile.absolutePath
+            loadedProjectorPath = projectorPath
+            loadedProfileId = resolved.profileId
             lastStatus = "READY"
-
-            "READY: $MODEL_NAME loaded successfully"
+            return null
         } catch (e: Exception) {
-            brain = null
-            loadedModelPath = null
-            lastStatus = "ERROR: ${e.javaClass.simpleName}: ${e.message}"
-            lastStatus
+            val error = "ERROR: ${e.javaClass.simpleName}: ${e.message}"
+            lastStatus = error
+            return error
         } finally {
             loading = false
         }
     }
 
-    /**
-     * Generates a response entirely using local inference.
-     * Returns only cleaned final-answer text.
-     */
+    fun initialize(context: Context, profileId: String = "jarvis"): String = synchronized(lock) {
+        val error = ensureLoaded(context, profileId)
+        error ?: "READY: $loadedProfileId using $loadedModelPath"
+    }
+
     fun generate(
         context: Context,
         prompt: String,
+        profileId: String = "jarvis",
         maxTokens: Int = 128,
         temperature: Float = 0.7f,
         topP: Float = 0.9f
     ): String = synchronized(lock) {
-
-        if (brain == null) {
-            val initialization = initialize(context)
-
-            if (!initialization.startsWith("READY")) {
-                return@synchronized initialization
-            }
-        }
-
+        val error = ensureLoaded(context, profileId)
+        if (error != null) return@synchronized error
         try {
-            val response = brain?.generate(
-                prompt = prompt,
-                maxTokens = maxTokens,
-                temperature = temperature,
-                topP = topP
-            )
-
-            if (response.isNullOrBlank()) {
-                "ERROR: Model returned an empty response"
-            } else {
+            val response = brain?.generate(prompt, maxTokens, temperature, topP)
+            if (response.isNullOrBlank()) "ERROR: Model returned an empty response"
+            else {
                 val cleaned = cleanResponse(response)
-
-                if (cleaned.isBlank()) {
-                    "I couldn't generate a final answer. Please try again."
-                } else {
-                    cleaned
-                }
+                if (cleaned.isBlank()) "I couldn't generate a final answer. Please try again."
+                else cleaned
             }
         } catch (e: Exception) {
             "ERROR: ${e.javaClass.simpleName}: ${e.message}"
         }
     }
 
-    /**
-     * Explicitly releases model resources when requested.
-     */
+    fun generateImage(
+        context: Context,
+        prompt: String,
+        profileId: String,
+        imageData: ByteArray,
+        maxTokens: Int = 128,
+        temperature: Float = 0.7f,
+        topP: Float = 0.9f
+    ): String = synchronized(lock) {
+        val spec = SpecialistModelRegistry.forProfile(profileId)
+        if (spec.modality != SpecialistModelRegistry.Modality.VISION) {
+            return@synchronized "ERROR: Image input is only supported by VISION."
+        }
+        if (imageData.isEmpty() || imageData.size > 5 * 1024 * 1024) {
+            return@synchronized "ERROR: Image data is empty or exceeds the 5 MB limit."
+        }
+        val error = ensureLoaded(context, profileId)
+        if (error != null) return@synchronized error
+        try {
+            val response = brain?.generateImage(prompt, imageData, maxTokens, temperature, topP)
+            if (response.isNullOrBlank()) "ERROR: VISION returned an empty response"
+            else {
+                val cleaned = cleanResponse(response)
+                if (cleaned.isBlank()) "I couldn't generate a visual answer. Please try again."
+                else cleaned
+            }
+        } catch (e: Exception) {
+            "ERROR: ${e.javaClass.simpleName}: ${e.message}"
+        }
+    }
+
     fun unload(): String = synchronized(lock) {
         try {
             brain?.unload()
             brain = null
             loadedModelPath = null
+            loadedProjectorPath = null
+            loadedProfileId = null
             lastStatus = "UNLOADED"
             "UNLOADED: Model resources released"
         } catch (e: Exception) {

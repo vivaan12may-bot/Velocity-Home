@@ -1,11 +1,14 @@
 #include <jni.h>
 #include <android/log.h>
 #include "llama.h"
+#include "mtmd.h"
+#include "mtmd-helper.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <mutex>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -25,9 +28,15 @@ static std::mutex g_mutex;
 static bool g_backend_initialized = false;
 static llama_model* g_model = nullptr;
 static llama_context* g_context = nullptr;
+static mtmd_context* g_mtmd_context = nullptr;
 static std::string g_status = "Native engine ready";
 
 static void unload_locked() {
+    if (g_mtmd_context) {
+        mtmd_free(g_mtmd_context);
+        g_mtmd_context = nullptr;
+    }
+
     if (g_context) {
         llama_free(g_context);
         g_context = nullptr;
@@ -141,6 +150,7 @@ Java_app_jarvis_brain_NativeBrain_nativeStatus(
     result += (g_model && g_context)
         ? "\nMODEL: LOADED"
         : "\nMODEL: NOT LOADED";
+    result += g_mtmd_context ? "\nVISION: READY" : "\nVISION: NOT CONFIGURED";
 
     return env->NewStringUTF(result.c_str());
 }
@@ -151,6 +161,7 @@ Java_app_jarvis_brain_NativeBrain_nativeLoadModel(
     JNIEnv* env,
     jobject,
     jstring model_path,
+    jstring projector_path,
     jint context_size,
     jint threads
 ) {
@@ -159,6 +170,7 @@ Java_app_jarvis_brain_NativeBrain_nativeLoadModel(
     const Clock::time_point total_start = Clock::now();
 
     const std::string path = from_jstring(env, model_path);
+    const std::string mmproj_path = from_jstring(env, projector_path);
 
     if (path.empty()) {
         g_status = "ERROR: Empty model path";
@@ -222,6 +234,25 @@ Java_app_jarvis_brain_NativeBrain_nativeLoadModel(
     context_params.n_ubatch = 512;
     context_params.n_threads = safe_threads;
     context_params.n_threads_batch = safe_threads;
+
+    if (!mmproj_path.empty()) {
+        mtmd_context_params mtmd_params = mtmd_context_params_default();
+        mtmd_params.use_gpu = false;
+        mtmd_params.n_threads = safe_threads;
+        mtmd_params.print_timings = false;
+
+        LOGI("VISION_PROJECTOR_LOAD_START");
+        g_mtmd_context = mtmd_init_from_file(
+            mmproj_path.c_str(), g_model, mtmd_params
+        );
+        if (!g_mtmd_context || !mtmd_support_vision(g_mtmd_context)) {
+            unload_locked();
+            g_status = "ERROR: VISION projector could not initialize image support";
+            LOGE("%s", g_status.c_str());
+            return env->NewStringUTF(g_status.c_str());
+        }
+        LOGI("VISION_PROJECTOR_READY");
+    }
 
     LOGI("CONTEXT_INIT_START");
     LOGI("CONTEXT_SIZE=%d", safe_context);
@@ -477,6 +508,179 @@ Java_app_jarvis_brain_NativeBrain_nativeGenerate(
     LOGI("GENERATED_TOKENS=%d", generated_tokens);
     LOGI("GENERATION_DONE_MS=%.2f", generation_ms);
     LOGI("GENERATION_TOTAL_MS=%.2f", elapsed_ms(generation_total_start));
+
+    return env->NewStringUTF(output.c_str());
+}
+
+
+extern "C"
+JNIEXPORT jstring JNICALL
+Java_app_jarvis_brain_NativeBrain_nativeGenerateImage(
+    JNIEnv* env,
+    jobject,
+    jstring prompt_string,
+    jbyteArray image_array,
+    jint max_tokens,
+    jfloat temperature,
+    jfloat top_p
+) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+
+    const Clock::time_point total_start = Clock::now();
+
+    if (!g_model || !g_context || !g_mtmd_context) {
+        return env->NewStringUTF("ERROR: VISION model and projector are not loaded");
+    }
+    if (!image_array) {
+        return env->NewStringUTF("ERROR: No image data was supplied");
+    }
+
+    const jsize image_length = env->GetArrayLength(image_array);
+    if (image_length <= 0 || image_length > 5 * 1024 * 1024) {
+        return env->NewStringUTF("ERROR: Image data is empty or exceeds 5 MB");
+    }
+
+    std::vector<unsigned char> image_data(static_cast<size_t>(image_length));
+    env->GetByteArrayRegion(image_array, 0, image_length,
+                            reinterpret_cast<jbyte*>(image_data.data()));
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        return env->NewStringUTF("ERROR: Could not read image bytes");
+    }
+
+    std::string prompt = from_jstring(env, prompt_string);
+    if (prompt.empty()) {
+        return env->NewStringUTF("ERROR: Empty VISION prompt");
+    }
+
+    const char* marker = mtmd_get_marker(g_mtmd_context);
+    if (!marker || !*marker) marker = mtmd_default_marker();
+    const size_t user_end = prompt.rfind("<|im_end|>");
+    if (user_end == std::string::npos) {
+        return env->NewStringUTF("ERROR: VISION prompt has no user message boundary");
+    }
+    prompt.insert(user_end, std::string("\nImage: ") + marker + "\n");
+
+    mtmd_helper_bitmap_wrapper wrapper = mtmd_helper_bitmap_init_from_buf(
+        g_mtmd_context,
+        image_data.data(),
+        image_data.size(),
+        false,
+        mtmd_helper_init_opt_default()
+    );
+    std::unique_ptr<mtmd_bitmap, decltype(&mtmd_bitmap_free)> bitmap(
+        wrapper.bitmap, mtmd_bitmap_free
+    );
+    std::unique_ptr<mtmd_helper_video, decltype(&mtmd_helper_video_free)> video(
+        wrapper.video_ctx, mtmd_helper_video_free
+    );
+    if (!bitmap) {
+        return env->NewStringUTF("ERROR: VISION could not decode the image");
+    }
+
+    std::unique_ptr<mtmd_input_chunks, decltype(&mtmd_input_chunks_free)> chunks(
+        mtmd_input_chunks_init(), mtmd_input_chunks_free
+    );
+    if (!chunks) {
+        return env->NewStringUTF("ERROR: Could not allocate multimodal input");
+    }
+
+    mtmd_input_text input_text = {
+        prompt.c_str(),
+        prompt.size(),
+        true,
+        true
+    };
+    const mtmd_bitmap* bitmaps[] = { bitmap.get() };
+
+    const int32_t tokenize_result = mtmd_tokenize(
+        g_mtmd_context,
+        chunks.get(),
+        &input_text,
+        bitmaps,
+        1
+    );
+    if (tokenize_result != 0) {
+        LOGE("VISION_TOKENIZE_ERROR=%d", tokenize_result);
+        return env->NewStringUTF("ERROR: VISION could not prepare the image prompt");
+    }
+
+    llama_memory_clear(llama_get_memory(g_context), true);
+
+    llama_pos n_past = 0;
+    const int32_t eval_result = mtmd_helper_eval_chunks(
+        g_mtmd_context,
+        g_context,
+        chunks.get(),
+        0,
+        0,
+        512,
+        true,
+        &n_past
+    );
+    if (eval_result != 0) {
+        LOGE("VISION_EVAL_ERROR=%d", eval_result);
+        return env->NewStringUTF("ERROR: VISION image encoding or prompt evaluation failed");
+    }
+
+    const llama_vocab* vocab = llama_model_get_vocab(g_model);
+    if (!vocab) {
+        return env->NewStringUTF("ERROR: VISION vocabulary is unavailable");
+    }
+
+    const int32_t context_capacity = static_cast<int32_t>(llama_n_ctx(g_context));
+    if (n_past <= 0 || n_past >= context_capacity) {
+        return env->NewStringUTF("ERROR: VISION image prompt exceeds context capacity");
+    }
+
+    llama_sampler_chain_params sampler_params = llama_sampler_chain_default_params();
+    llama_sampler* sampler = llama_sampler_chain_init(sampler_params);
+    if (!sampler) {
+        return env->NewStringUTF("ERROR: VISION sampler creation failed");
+    }
+
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_k(40));
+    llama_sampler_chain_add(
+        sampler,
+        llama_sampler_init_top_p(
+            std::clamp(static_cast<float>(top_p), 0.05f, 1.0f), 1
+        )
+    );
+    llama_sampler_chain_add(
+        sampler,
+        llama_sampler_init_temp(
+            std::clamp(static_cast<float>(temperature), 0.1f, 2.0f)
+        )
+    );
+    llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+
+    std::string output;
+    const int32_t remaining = context_capacity - static_cast<int32_t>(n_past);
+    const int32_t generation_limit = std::clamp(
+        static_cast<int32_t>(max_tokens), 1, remaining
+    );
+    int32_t position = static_cast<int32_t>(n_past);
+    int32_t generated_tokens = 0;
+
+    for (int32_t step = 0; step < generation_limit; ++step) {
+        const llama_token token = llama_sampler_sample(sampler, g_context, -1);
+        llama_sampler_accept(sampler, token);
+
+        if (llama_vocab_is_eog(vocab, token)) break;
+
+        output += token_piece(vocab, token);
+        const std::vector<llama_token> next = { token };
+        if (!process_chunk(g_context, next, 0, 1, position, true)) {
+            output += "\n[Inference stopped]";
+            break;
+        }
+        ++position;
+        ++generated_tokens;
+    }
+
+    llama_sampler_free(sampler);
+    LOGI("VISION_GENERATED_TOKENS=%d", generated_tokens);
+    LOGI("VISION_GENERATION_TOTAL_MS=%.2f", elapsed_ms(total_start));
 
     return env->NewStringUTF(output.c_str());
 }

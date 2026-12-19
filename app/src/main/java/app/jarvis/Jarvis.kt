@@ -22,6 +22,10 @@ object Live {
     val lines = CopyOnWriteArraySet<(ChatLine, String) -> Unit>()
     val tasks = CopyOnWriteArraySet<() -> Unit>()
     val appearance = CopyOnWriteArraySet<() -> Unit>()
+    val brainStatusLines = CopyOnWriteArraySet<(String) -> Unit>()
+
+    @Volatile var brainStatus: String = "BRAIN: WAITING"
+        private set
 
     @Volatile var voice = VoiceState.IDLE
     @Volatile var answer: ((String) -> Boolean)? = null
@@ -34,6 +38,11 @@ object Live {
     fun tasksChanged() = onMain { tasks.forEach { it() } }
     fun appearanceChanged() = onMain {
         appearance.forEach { it() }
+    }
+
+    fun brainStatusChanged(value: String) = onMain {
+        brainStatus = value
+        brainStatusLines.forEach { it(value) }
     }
 }
 
@@ -98,7 +107,14 @@ class Jarvis(context: Context) {
      * Local Qwen3 handles normal conversation.
      * Recognized commands remain deterministic and are never invented by the model.
      */
-    fun ask(message: String, shown: Boolean, onReply: (String, List<Action>) -> Unit = { _, _ -> }, unreachable: () -> Unit) {
+    fun ask(
+        message: String,
+        shown: Boolean,
+        onReply: (String, List<Action>) -> Unit = { _, _ -> },
+        unreachable: () -> Unit,
+        imageBase64: String? = null,
+        imageMimeType: String = "image/jpeg"
+    ) {
         val understanding = InteractionIntelligence.understand(message)
         val request = understanding.cleanedText
         if (request.isBlank()) return
@@ -139,10 +155,18 @@ class Jarvis(context: Context) {
                         Pair("I couldn't save that memory. " + (saved.exceptionOrNull()?.message ?: "Please try again."), emptyList())
                     }
                 } else {
-                    val command = parseHabit(request, store.habits().map { it.name }, store.todayDate)
-                        ?: parseCommand(request, now = LocalDateTime.now())
+                    val activeProfile = AIProfile.current(ctx)
+                    val edithDraft = if (activeProfile.id == "edith") {
+                        EdithPlanner.parse(request, store.todayDate, LocalDateTime.now(), cfg.times.wakeFrom)
+                    } else null
+                    val command = if (edithDraft == null) {
+                        parseHabit(request, store.habits().map { it.name }, store.todayDate)
+                            ?: parseCommand(request, now = LocalDateTime.now())
+                    } else null
 
-                    if (command != null) {
+                    if (edithDraft != null) {
+                        Pair(EdithPlanner.apply(store, edithDraft), emptyList())
+                    } else if (command != null) {
                     val failure = perform(command)
                     val reply = if (failure == null) confirmation(command) else failure
                     Pair(reply, listOf(command))
@@ -196,16 +220,50 @@ class Jarvis(context: Context) {
                         append("<|im_start|>assistant\n")
                     }
 
-                    val reply = app.jarvis.brain.LocalBrain.generate(
-                        context = ctx,
-                        prompt = prompt,
-                        maxTokens = 128,
-                        temperature = 0.7f,
-                        topP = 0.9f
-                    )
+                    // Automatic dual-brain routing: prefer this profile's exact online model.
+                    // If the authenticated bridge/provider is unavailable, use only this profile's
+                    // dedicated offline model. A running response is never interrupted by a link change.
+                    val onlineReply = if (cfg.bridgeUrl.isNotBlank() && bridge.isUp()) {
+                        runCatching { bridge.specialistChat(profile.id, prompt, imageBase64, imageMimeType) }.getOrNull()
+                    } else null
+
+                    val reply = if (onlineReply != null) {
+                        Live.brainStatusChanged("ONLINE · ${onlineReply.modelId}")
+                        onlineReply.text
+                    } else {
+                        val localReply = if (imageBase64 != null && profile.id == "vision") {
+                            app.jarvis.brain.LocalBrain.generateImage(
+                                context = ctx,
+                                prompt = prompt,
+                                profileId = profile.id,
+                                imageData = android.util.Base64.decode(imageBase64, android.util.Base64.DEFAULT),
+                                maxTokens = 128,
+                                temperature = 0.7f,
+                                topP = 0.9f
+                            )
+                        } else {
+                            app.jarvis.brain.LocalBrain.generate(
+                                context = ctx,
+                                prompt = prompt,
+                                profileId = profile.id,
+                                maxTokens = 128,
+                                temperature = 0.7f,
+                                topP = 0.9f
+                            )
+                        }
+                        val localModel = app.jarvis.brain.SpecialistModelRegistry.forProfile(profile.id).relativePath
+                        Live.brainStatusChanged(
+                            if (localReply.startsWith("ERROR:", ignoreCase = true)) {
+                                "OFFLINE · ${profile.name} unavailable"
+                            } else {
+                                "OFFLINE · $localModel"
+                            }
+                        )
+                        localReply
+                    }
 
                     if (reply.startsWith("ERROR:", ignoreCase = true)) {
-                        Pair("My local brain encountered an error: ${reply.removePrefix("ERROR:").trim()}", emptyList())
+                        Pair("My ${if (onlineReply == null) "offline" else "online"} brain encountered an error: ${reply.removePrefix("ERROR:").trim()}", emptyList())
                     } else Pair(reply.trim(), emptyList())
                     }
                 }
