@@ -36,7 +36,12 @@ object LocalBrain {
             .trim()
     }
 
-    private data class ResolvedModel(val file: File, val profileId: String, val fallback: String?)
+    private data class ResolvedModel(
+        val file: File,
+        val profileId: String,
+        val fallback: String?,
+        val fallbackFile: File? = null
+    )
 
     private fun resolve(context: Context, profileId: String): ResolvedModel {
         val app = context.applicationContext
@@ -45,13 +50,17 @@ object LocalBrain {
         val baseline = File(root, SpecialistModelRegistry.BASELINE_MODEL)
 
         if (spec.modality == SpecialistModelRegistry.Modality.VISION) {
-            return ResolvedModel(baseline, spec.profileId,
-                "VISION requires a multimodal runtime; the current JNI backend is text-only.")
+            return ResolvedModel(
+                baseline,
+                spec.profileId,
+                "VISION requires a multimodal runtime; the current JNI backend is text-only."
+            )
         }
 
         val specialist = File(root, spec.relativePath)
         if (specialist.isFile && specialist.length() > 0L) {
-            return ResolvedModel(specialist, spec.profileId, null)
+            val fallbackFile = if (specialist.absolutePath == baseline.absolutePath) null else baseline
+            return ResolvedModel(specialist, spec.profileId, null, fallbackFile)
         }
 
         val fallback = if (spec.relativePath == SpecialistModelRegistry.BASELINE_MODEL) null
@@ -79,20 +88,40 @@ object LocalBrain {
             loadedModelPath = null
             loadedProfileId = null
             val next = NativeBrain()
-            val result = next.loadModel(
-                modelPath = resolved.file.absolutePath,
-                contextSize = SpecialistModelRegistry.forProfile(profileId).contextSize,
-                threads = SpecialistModelRegistry.forProfile(profileId).threads
+            val spec = SpecialistModelRegistry.forProfile(profileId)
+            var selectedFile = resolved.file
+            var fallbackNotice = resolved.fallback
+            var result = next.loadModel(
+                modelPath = selectedFile.absolutePath,
+                contextSize = spec.contextSize,
+                threads = spec.threads
             )
+
+            if (result.startsWith("ERROR", ignoreCase = true) &&
+                resolved.fallbackFile?.isFile == true &&
+                resolved.fallbackFile.length() > 0L
+            ) {
+                val failedCandidate = selectedFile.name
+                selectedFile = resolved.fallbackFile
+                result = next.loadModel(
+                    modelPath = selectedFile.absolutePath,
+                    contextSize = spec.contextSize,
+                    threads = spec.threads
+                )
+                if (!result.startsWith("ERROR", ignoreCase = true)) {
+                    fallbackNotice = "$failedCandidate failed to load; using the Qwen baseline with specialist instructions."
+                }
+            }
+
             if (result.startsWith("ERROR", ignoreCase = true)) {
                 lastStatus = result
-                return result to resolved.fallback
+                return result to fallbackNotice
             }
             brain = next
-            loadedModelPath = resolved.file.absolutePath
+            loadedModelPath = selectedFile.absolutePath
             loadedProfileId = resolved.profileId
             lastStatus = "READY"
-            return null to resolved.fallback
+            return null to fallbackNotice
         } catch (e: Exception) {
             val error = "ERROR: ${e.javaClass.simpleName}: ${e.message}"
             lastStatus = error
