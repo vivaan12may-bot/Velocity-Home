@@ -77,6 +77,9 @@ class JarvisSettingsActivity : Activity() {
         body.addView(row("Usage access", "Enable Screen Time statistics", cyan) {
             openSystem(Settings.ACTION_USAGE_ACCESS_SETTINGS)
         })
+        body.addView(row("Call status", "Live cellular call and JARVIS readiness", cyan) {
+            startActivity(Intent(this, CallStatusActivity::class.java))
+        })
         body.addView(row("App permissions", "Microphone and other permissions", cyan) {
             openSystem(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName")
         })
