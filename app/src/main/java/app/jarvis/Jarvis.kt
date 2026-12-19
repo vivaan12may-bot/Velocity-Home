@@ -98,7 +98,14 @@ class Jarvis(context: Context) {
      * Local Qwen3 handles normal conversation.
      * Recognized commands remain deterministic and are never invented by the model.
      */
-    fun ask(message: String, shown: Boolean, onReply: (String, List<Action>) -> Unit = { _, _ -> }, unreachable: () -> Unit) {
+    fun ask(
+        message: String,
+        shown: Boolean,
+        onReply: (String, List<Action>) -> Unit = { _, _ -> },
+        unreachable: () -> Unit,
+        imageBase64: String? = null,
+        imageMimeType: String = "image/jpeg"
+    ) {
         val understanding = InteractionIntelligence.understand(message)
         val request = understanding.cleanedText
         if (request.isBlank()) return
@@ -200,7 +207,7 @@ class Jarvis(context: Context) {
                     // If the authenticated bridge/provider is unavailable, use only this profile's
                     // dedicated offline model. A running response is never interrupted by a link change.
                     val onlineReply = if (cfg.bridgeUrl.isNotBlank() && bridge.isUp()) {
-                        runCatching { bridge.specialistChat(profile.id, prompt) }.getOrNull()
+                        runCatching { bridge.specialistChat(profile.id, prompt, imageBase64, imageMimeType) }.getOrNull()
                     } else null
 
                     val reply = onlineReply?.text ?: app.jarvis.brain.LocalBrain.generate(
