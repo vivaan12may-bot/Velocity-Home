@@ -110,6 +110,8 @@ def openrouter_specialist(profile_id: str, prompt: str, image_base64: str | None
     if image_base64 is not None:
         if profile_id != "vision":
             raise ValueError("image input is reserved for VISION")
+        if not isinstance(image_base64, str) or len(image_base64) > 7_000_000:
+            raise ValueError("invalid or oversized image input")
         if image_mime_type not in {"image/jpeg", "image/png", "image/webp"}:
             raise ValueError("unsupported image type")
         try:
