@@ -22,6 +22,10 @@ object Live {
     val lines = CopyOnWriteArraySet<(ChatLine, String) -> Unit>()
     val tasks = CopyOnWriteArraySet<() -> Unit>()
     val appearance = CopyOnWriteArraySet<() -> Unit>()
+    val brainStatusLines = CopyOnWriteArraySet<(String) -> Unit>()
+
+    @Volatile var brainStatus: String = "BRAIN: WAITING"
+        private set
 
     @Volatile var voice = VoiceState.IDLE
     @Volatile var answer: ((String) -> Boolean)? = null
@@ -34,6 +38,11 @@ object Live {
     fun tasksChanged() = onMain { tasks.forEach { it() } }
     fun appearanceChanged() = onMain {
         appearance.forEach { it() }
+    }
+
+    fun brainStatusChanged(value: String) = onMain {
+        brainStatus = value
+        brainStatusLines.forEach { it(value) }
     }
 }
 
@@ -210,14 +219,28 @@ class Jarvis(context: Context) {
                         runCatching { bridge.specialistChat(profile.id, prompt, imageBase64, imageMimeType) }.getOrNull()
                     } else null
 
-                    val reply = onlineReply?.text ?: app.jarvis.brain.LocalBrain.generate(
-                        context = ctx,
-                        prompt = prompt,
-                        profileId = profile.id,
-                        maxTokens = 128,
-                        temperature = 0.7f,
-                        topP = 0.9f
-                    )
+                    val reply = if (onlineReply != null) {
+                        Live.brainStatusChanged("ONLINE · ${onlineReply.modelId}")
+                        onlineReply.text
+                    } else {
+                        val localReply = app.jarvis.brain.LocalBrain.generate(
+                            context = ctx,
+                            prompt = prompt,
+                            profileId = profile.id,
+                            maxTokens = 128,
+                            temperature = 0.7f,
+                            topP = 0.9f
+                        )
+                        val localModel = app.jarvis.brain.SpecialistModelRegistry.forProfile(profile.id).relativePath
+                        Live.brainStatusChanged(
+                            if (localReply.startsWith("ERROR:", ignoreCase = true)) {
+                                "OFFLINE · ${profile.name} unavailable"
+                            } else {
+                                "OFFLINE · $localModel"
+                            }
+                        )
+                        localReply
+                    }
 
                     if (reply.startsWith("ERROR:", ignoreCase = true)) {
                         Pair("My ${if (onlineReply == null) "offline" else "online"} brain encountered an error: ${reply.removePrefix("ERROR:").trim()}", emptyList())
