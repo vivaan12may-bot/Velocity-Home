@@ -147,6 +147,8 @@ class HomeActivity : Activity() {
 
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
+        // Every fresh app launch starts in the primary JARVIS identity.
+        AIProfile.select(this, AIProfile.JARVIS)
         alive = true
         // Coming up over the phone's own launcher: an animated entry would show the two on top of each other.
         overridePendingTransition(0, 0)

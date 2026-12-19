@@ -99,17 +99,50 @@ class Jarvis(context: Context) {
      * Recognized commands remain deterministic and are never invented by the model.
      */
     fun ask(message: String, shown: Boolean, onReply: (String, List<Action>) -> Unit = { _, _ -> }, unreachable: () -> Unit) {
+        val understanding = InteractionIntelligence.understand(message)
+        val request = understanding.cleanedText
+        if (request.isBlank()) return
         val session = store.activeChat().id
         if (shown) say(ChatLine("me", null, message), session)
 
         thread {
             val result = runCatching {
-                bridge.syncJournal(store)
+                if (cfg.bridgeUrl.isNotBlank()) {
+                    // Optional PC journal sync must never block the on-device assistant.
+                    thread { runCatching { bridge.syncJournal(store) } }
+                }
 
-                val command = parseHabit(message, store.habits().map { it.name }, store.todayDate)
-                    ?: parseCommand(message, now = LocalDateTime.now())
+                val memoryRequest = AIMemory.parseRememberCommand(request)
+                if (memoryRequest != null) {
+                    val saved = runCatching {
+                        val memory = AIMemory(ctx)
+                        try {
+                            memory.remember(
+                                content = memoryRequest.content,
+                                owner = memoryRequest.owner,
+                                kind = "explicit",
+                                source = "user_command",
+                                importance = 5
+                            )
+                        } finally {
+                            memory.close()
+                        }
+                    }
+                    val destination = if (memoryRequest.owner == AIMemory.SHARED_OWNER) {
+                        "shared"
+                    } else {
+                        memoryRequest.owner.uppercase(Locale.ROOT)
+                    }
+                    if (saved.isSuccess) {
+                        Pair("I'll keep that in " + destination + " memory.", emptyList())
+                    } else {
+                        Pair("I couldn't save that memory. " + (saved.exceptionOrNull()?.message ?: "Please try again."), emptyList())
+                    }
+                } else {
+                    val command = parseHabit(request, store.habits().map { it.name }, store.todayDate)
+                        ?: parseCommand(request, now = LocalDateTime.now())
 
-                if (command != null) {
+                    if (command != null) {
                     val failure = perform(command)
                     val reply = if (failure == null) confirmation(command) else failure
                     Pair(reply, listOf(command))
@@ -121,18 +154,34 @@ class Jarvis(context: Context) {
                     }
 
                     val profile = AIProfile.current(ctx)
+                    val memoryText = runCatching {
+                        val memory = AIMemory(ctx)
+                        try {
+                            memory.search(request, profile.id, 5)
+                                .joinToString("\n") { "- " + it.content.take(220) }
+                                .take(900)
+                        } finally {
+                            memory.close()
+                        }
+                    }.getOrDefault("")
                     val prompt = buildString {
                         append("<|im_start|>system\n")
                         append("You are ${profile.name}, the user's currently selected assistant. ${profile.instruction} ")
-                        append("Personality: calm, confident, intelligent, concise, slightly witty, respectful, natural and conversational. ")
+                        append("Personality: ${InteractionIntelligence.personalityFor(profile.id)} ")
+                        append("Conversational cue estimate: ${understanding.mood.name.lowercase(Locale.ROOT)} (confidence ${understanding.confidence}). ")
+                        append("Response adaptation: ${understanding.likelyNeeds} ")
+                        append("Treat mood as uncertain context, not a fact or diagnosis. Do not announce a mood label unless the user asks. ")
                         append("Never sound robotic, overly formal, repetitive or excessively verbose. ")
                         append("Give direct answers. Keep spoken replies short unless the user asks for detail. ")
                         append("Do not claim to have performed actions you did not perform. ")
                         append("Do not invent access to the computer, internet, files, sensors or apps. ")
                         append("Use the provided context only when relevant. ")
+                        append("Relevant long-term memory: ")
+                        append(memoryText.ifBlank { "No matching saved memory." })
+                        append("\n")
                         append("Do not reveal hidden reasoning. ")
                         append("Do not execute commands or make up actions. ")
-                        append("Current context: ${if (needsPersonalContext(message)) context() else "No personal context needed for this question."}\n")
+                        append("Current context: ${if (needsPersonalContext(request)) context() else "No personal context needed for this question."}\n")
                         append("<|im_end|>\n")
 
                         if (historyText.isNotBlank()) {
@@ -142,8 +191,7 @@ class Jarvis(context: Context) {
                         }
 
                         append("<|im_start|>user\n")
-                        append(message.trim())
-                        append("\n/no_think")
+                        append(request.trim())
                         append("<|im_end|>\n")
                         append("<|im_start|>assistant\n")
                     }
@@ -159,6 +207,7 @@ class Jarvis(context: Context) {
                     if (reply.startsWith("ERROR:", ignoreCase = true)) {
                         Pair("My local brain encountered an error: ${reply.removePrefix("ERROR:").trim()}", emptyList())
                     } else Pair(reply.trim(), emptyList())
+                    }
                 }
             }.getOrElse { e ->
                 Pair("Something went wrong while processing that: ${e.message ?: e.javaClass.simpleName}", emptyList())

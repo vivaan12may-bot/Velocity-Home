@@ -43,7 +43,7 @@ import kotlin.math.sqrt
  * words go to Whisper on the PC, or to the phone's own recognizer while the PC is out of reach.
  */
 class VoiceService : Service() {
-    private enum class Mode { WAKE, COMMAND, DICTATE, PAUSED, RECOGNIZER }
+    private enum class Mode { WAKE, COMMAND, DICTATE, PAUSED, RECOGNIZER, CALL_PHRASE }
     private enum class Request { LISTEN, DICTATE, STOP }
 
     private val main = Handler(Looper.getMainLooper())
@@ -297,7 +297,25 @@ class VoiceService : Service() {
 
         rec.startRecording()
         var recording = true
+        var previousCallActive = false
         while (running) {
+            val callActive = CallState.read(this) != CallState.IDLE
+            if (callActive != previousCallActive) {
+                previousCallActive = callActive
+                if (callActive) {
+                    mode = Mode.CALL_PHRASE
+                    main.post { startCallPhraseRecognition() }
+                } else {
+                    mode = Mode.WAKE
+                    wakeWord?.reset()
+                    main.post { stopCallPhraseRecognition() }
+                }
+            }
+            if (mode == Mode.CALL_PHRASE) {
+                if (recording) { rec.stop(); recording = false }
+                Thread.sleep(100)
+                continue
+            }
             if (mode == Mode.RECOGNIZER) {
                 // Only one of us can hold the microphone reliably.
                 if (recording) { rec.stop(); recording = false }
@@ -343,7 +361,7 @@ class VoiceService : Service() {
                     // His name ends it, so "tamam Jarvis" works hands-free.
                     if (spotted(n) || asked == Request.STOP || dictated >= DICTATION_MAX_BYTES) endDictation()
                 }
-                Mode.PAUSED, Mode.RECOGNIZER -> {}
+                Mode.PAUSED, Mode.RECOGNIZER, Mode.CALL_PHRASE -> {}
             }
             // Whatever he heard while busy must not count as his name once he's waiting again.
             if (mode != Mode.WAKE && mode != Mode.DICTATE) staleStream = true
@@ -440,6 +458,71 @@ class VoiceService : Service() {
                 jarvis.perform(Action.LogDay(text))
             }
         }
+    }
+
+    /**
+     * During a cellular call, replace the normal wake-word listener with an on-device-only
+     * recognizer. Only the activation phrase is acted on; ordinary caller conversation is ignored.
+     */
+    private fun startCallPhraseRecognition() {
+        if (mode != Mode.CALL_PHRASE || CallState.read(this) == CallState.IDLE) return
+        if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            Log.w(TAG, "call takeover phrase detection unavailable: no on-device speech recognizer")
+            return
+        }
+
+        recognizer?.destroy()
+        recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this).apply {
+            setRecognitionListener(object : RecognitionListener {
+                override fun onResults(b: Bundle?) {
+                    val text = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull().orEmpty()
+                    val phrase = text.lowercase(Locale.ROOT)
+                        .replace(Regex("[^a-z ]"), " ")
+                        .replace(Regex("\\s+"), " ")
+                        .trim()
+                    if (phrase == "jarvis takeover") {
+                        Log.i(TAG, "JARVIS TAKEOVER phrase detected during cellular call")
+                        // Detection is deliberately separate from caller-audio handoff.
+                        // A normal Android app cannot yet bridge both sides of this SIM call.
+                    }
+                    listenForCallTakeoverPhrase()
+                }
+
+                override fun onError(error: Int) {
+                    Log.w(TAG, "call takeover recognizer error $error")
+                    main.postDelayed({
+                        if (mode == Mode.CALL_PHRASE && CallState.read(this@VoiceService) != CallState.IDLE) {
+                            listenForCallTakeoverPhrase()
+                        }
+                    }, 900)
+                }
+                override fun onReadyForSpeech(p: Bundle?) {}
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(v: Float) {}
+                override fun onBufferReceived(b: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onPartialResults(b: Bundle?) {}
+                override fun onEvent(t: Int, b: Bundle?) {}
+            })
+        }
+        listenForCallTakeoverPhrase()
+    }
+
+    private fun listenForCallTakeoverPhrase() {
+        if (mode != Mode.CALL_PHRASE || CallState.read(this) == CallState.IDLE) return
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        runCatching { recognizer?.startListening(intent) }
+            .onFailure { Log.w(TAG, "could not start call takeover phrase detection", it) }
+    }
+
+    private fun stopCallPhraseRecognition() {
+        runCatching { recognizer?.cancel() }
+        runCatching { recognizer?.destroy() }
+        recognizer = null
     }
 
     /** The PC is out of reach: the phone's own recognizer, which listens and decides when you've finished by itself. */

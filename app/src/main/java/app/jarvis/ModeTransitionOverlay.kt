@@ -15,18 +15,43 @@ import android.view.animation.DecelerateInterpolator
 import kotlin.math.hypot
 
 /**
- * One-second assistant-mode transition:
- * a green energy wave expands from the reactor, the new appearance is revealed,
- * then the light fades away to expose the new background and reactor colour.
+ * One-second assistant-mode transition. Its expanding energy wave uses the
+ * incoming AI's identity colour, then fades to reveal the new appearance.
  */
 class ModeTransitionOverlay(
     activity: Activity,
     private val originX: Float,
-    private val originY: Float
+    private val originY: Float,
+    private val profile: AIProfile.Profile
 ) : View(activity) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var waveProgress = 0f
     private var revealProgress = 0f
+
+    private val glowColors: IntArray
+        get() = when (profile.id) {
+            "friday" -> intArrayOf(
+                Color.argb(105, 190, 255, 120),
+                Color.argb(145, 57, 255, 20),
+                Color.argb(45, 20, 150, 10),
+                Color.TRANSPARENT
+            )
+            "jarvis" -> intArrayOf(
+                Color.argb(105, 53, 208, 245),
+                Color.argb(145, 0, 140, 255),
+                Color.argb(45, 0, 72, 180),
+                Color.TRANSPARENT
+            )
+            else -> {
+                val c = profile.color
+                intArrayOf(
+                    Color.argb(105, Color.red(c), Color.green(c), Color.blue(c)),
+                    Color.argb(145, Color.red(c), Color.green(c), Color.blue(c)),
+                    Color.argb(45, Color.red(c) / 2, Color.green(c) / 2, Color.blue(c) / 2),
+                    Color.TRANSPARENT
+                )
+            }
+        }
 
     init {
         isClickable = false
@@ -42,33 +67,34 @@ class ModeTransitionOverlay(
 
         val radius = (maxRadius * waveProgress).coerceAtLeast(1f)
         val glow = (1f - revealProgress).coerceIn(0f, 1f)
+        val colors = glowColors
         paint.shader = RadialGradient(
             originX,
             originY,
             radius,
-            intArrayOf(
-                Color.argb((105 * glow).toInt(), 75, 255, 35),
-                Color.argb((145 * glow).toInt(), 55, 255, 15),
-                Color.argb((45 * glow).toInt(), 30, 180, 10),
-                Color.TRANSPARENT
-            ),
+            colors.map { color ->
+                Color.argb((Color.alpha(color) * glow).toInt(), Color.red(color), Color.green(color), Color.blue(color))
+            }.toIntArray(),
             floatArrayOf(0f, 0.70f, 0.90f, 1f),
             Shader.TileMode.CLAMP
         )
         canvas.drawCircle(originX, originY, radius, paint)
         paint.shader = null
 
-        // A soft centre flash makes the wave visibly originate from the reactor.
         if (glow > 0f) {
+            val core = profile.color
             paint.shader = RadialGradient(
                 originX,
                 originY,
                 (width.coerceAtMost(height) * 0.30f).coerceAtLeast(1f),
-                intArrayOf(Color.argb((105 * glow).toInt(), 105, 255, 75), Color.TRANSPARENT),
+                intArrayOf(
+                    Color.argb((105 * glow).toInt(), Color.red(core), Color.green(core), Color.blue(core)),
+                    Color.TRANSPARENT
+                ),
                 null,
                 Shader.TileMode.CLAMP
             )
-            canvas.drawCircle(originX, originY, (width.coerceAtMost(height) * 0.30f), paint)
+            canvas.drawCircle(originX, originY, width.coerceAtMost(height) * 0.30f, paint)
             paint.shader = null
         }
     }
@@ -123,7 +149,7 @@ class ModeTransitionOverlay(
                 point[1] - contentPoint[1] + anchor.height / 2f
             } else content.height / 2f
 
-            val overlay = ModeTransitionOverlay(activity, x, y)
+            val overlay = ModeTransitionOverlay(activity, x, y, AIProfile.current(activity))
             content.addView(
                 overlay,
                 ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
