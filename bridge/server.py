@@ -81,6 +81,15 @@ ONLINE_SPECIALIST_MODELS = {
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 
+def prompt_to_messages(prompt: str) -> list[dict]:
+    """Preserve the app's system/user/assistant roles when forwarding its prompt."""
+    pattern = re.compile(r"<\\|im_start\\|>(system|user|assistant)\\n(.*?)<\\|im_end\\|>", re.S)
+    messages = [{"role": role, "content": content.strip()} for role, content in pattern.findall(prompt)]
+    if messages:
+        return messages
+    return [{"role": "user", "content": prompt}]
+
+
 def openrouter_specialist(profile_id: str, prompt: str) -> dict:
     """Call the exact online brain for one profile; API credentials stay on this server."""
     if not isinstance(profile_id, str) or profile_id not in ONLINE_SPECIALIST_MODELS:
@@ -94,7 +103,7 @@ def openrouter_specialist(profile_id: str, prompt: str) -> dict:
     model_id = ONLINE_SPECIALIST_MODELS[profile_id]
     payload = json.dumps({
         "model": model_id,
-        "messages": [{"role": "user", "content": prompt}],
+        "messages": prompt_to_messages(prompt),
         "max_tokens": 1200,
         "temperature": 0.7,
     }).encode("utf-8")
