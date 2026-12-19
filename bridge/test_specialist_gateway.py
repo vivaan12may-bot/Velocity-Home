@@ -75,6 +75,47 @@ class SpecialistGatewayTests(unittest.TestCase):
         self.assertEqual(server.ONLINE_SPECIALIST_MODELS["friday"], result["model"])
         self.assertEqual("online", result["mode"])
 
+    def test_only_ultron_receives_web_search_tool(self):
+        captured = {}
+
+        def fake_urlopen(request, timeout):
+            captured["payload"] = json.loads(request.data.decode("utf-8"))
+            return _FakeResponse({
+                "choices": [{"message": {"content": "Research summary.", "annotations": []}}]
+            })
+
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}):
+            with patch.object(server.urllib.request, "urlopen", side_effect=fake_urlopen):
+                server.openrouter_specialist("ultron", "Research this topic.")
+
+        self.assertEqual(
+            [{"type": "openrouter:web_search", "parameters": {"max_total_results": 5}}],
+            captured["payload"]["tools"],
+        )
+
+    def test_ultron_source_citations_are_added_as_links(self):
+        def fake_urlopen(request, timeout):
+            return _FakeResponse({
+                "choices": [{
+                    "message": {
+                        "content": "Evidence-based answer.",
+                        "annotations": [{
+                            "type": "url_citation",
+                            "url_citation": {
+                                "url": "https://example.org/source",
+                                "title": "Example source",
+                            },
+                        }],
+                    }
+                }]
+            })
+
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}):
+            with patch.object(server.urllib.request, "urlopen", side_effect=fake_urlopen):
+                result = server.openrouter_specialist("ultron", "Research this.")
+
+        self.assertIn("[Example source](https://example.org/source)", result["text"])
+
 
 if __name__ == "__main__":
     unittest.main()
