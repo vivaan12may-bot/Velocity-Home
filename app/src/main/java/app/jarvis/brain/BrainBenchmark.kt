@@ -24,9 +24,9 @@ object BrainBenchmark {
         val modelStatus: String,
         val loadTimeMs: Long,
         val generationTimeMs: Long,
-        val pssBeforeLoadKb: Int,
-        val pssAfterLoadKb: Int,
-        val pssAfterGenerationKb: Int,
+        val pssBeforeLoadKb: Long,
+        val pssAfterLoadKb: Long,
+        val pssAfterGenerationKb: Long,
         val outputLength: Int,
         val succeeded: Boolean,
         val outputPreview: String
@@ -37,7 +37,7 @@ object BrainBenchmark {
             "<|im_start|>user\n$user<|im_end|>\n" +
             "<|im_start|>assistant\n"
 
-    /** A repeatable text-only suite; VISION is excluded until image input is wired. */
+    /** A repeatable text-only suite; image-based VISION checks use the dedicated chat image path. */
     fun standardSuite(): List<Case> = listOf(
         Case(
             id = "jarvis-logic",
