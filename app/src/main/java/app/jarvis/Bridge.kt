@@ -64,8 +64,19 @@ class Bridge(private val base: String) {
     }
 
     /** Uses the profile's allowlisted online model. The API key never leaves bridge/server.py. */
-    fun specialistChat(profileId: String, prompt: String): OnlineBrainReply {
-        val body = JSONObject().put("profile_id", profileId).put("prompt", prompt)
+    fun specialistChat(
+        profileId: String,
+        prompt: String,
+        imageBase64: String? = null,
+        imageMimeType: String = "image/jpeg"
+    ): OnlineBrainReply {
+        val body = JSONObject()
+            .put("profile_id", profileId)
+            .put("prompt", prompt)
+        if (imageBase64 != null) {
+            body.put("image_base64", imageBase64)
+            body.put("image_mime_type", imageMimeType)
+        }
         val response = JSONObject(post("/specialist", body.toString(), 95_000))
         return OnlineBrainReply(response.getString("text"), response.getString("model"))
     }
