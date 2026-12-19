@@ -101,12 +101,20 @@ def openrouter_specialist(profile_id: str, prompt: str) -> dict:
         raise RuntimeError("online gateway is not configured")
 
     model_id = ONLINE_SPECIALIST_MODELS[profile_id]
-    payload = json.dumps({
+    request_body = {
         "model": model_id,
         "messages": prompt_to_messages(prompt),
         "max_tokens": 1200,
         "temperature": 0.7,
-    }).encode("utf-8")
+    }
+    # ULTRON receives real retrieval through OpenRouter's server-side web-search tool.
+    # Other specialist calls do not incur web-search usage.
+    if profile_id == "ultron":
+        request_body["tools"] = [{
+            "type": "openrouter:web_search",
+            "parameters": {"max_total_results": 5},
+        }]
+    payload = json.dumps(request_body).encode("utf-8")
     request = urllib.request.Request(
         OPENROUTER_URL,
         data=payload,
@@ -134,6 +142,24 @@ def openrouter_specialist(profile_id: str, prompt: str) -> dict:
         content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
     if not isinstance(content, str) or not content.strip():
         raise RuntimeError("online provider returned no text")
+    citations = []
+    annotations = message.get("annotations", []) if isinstance(message, dict) else []
+    if isinstance(annotations, list):
+        for annotation in annotations:
+            if not isinstance(annotation, dict):
+                continue
+            citation = annotation.get("url_citation", annotation)
+            if not isinstance(citation, dict):
+                continue
+            url = citation.get("url")
+            title = citation.get("title") or url
+            if isinstance(url, str) and url.startswith("https://") and isinstance(title, str):
+                citations.append((title[:180], url))
+    if citations:
+        unique = list(dict.fromkeys(citations))[:8]
+        content = content.strip() + "\\n\\nSources:\\n" + "\\n".join(
+            f"- [{title}]({url})" for title, url in unique
+        )
     return {"text": content.strip(), "model": model_id, "mode": "online"}
 
 
