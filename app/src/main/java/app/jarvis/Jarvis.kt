@@ -99,6 +99,9 @@ class Jarvis(context: Context) {
      * Recognized commands remain deterministic and are never invented by the model.
      */
     fun ask(message: String, shown: Boolean, onReply: (String, List<Action>) -> Unit = { _, _ -> }, unreachable: () -> Unit) {
+        val understanding = InteractionIntelligence.understand(message)
+        val request = understanding.cleanedText
+        if (request.isBlank()) return
         val session = store.activeChat().id
         if (shown) say(ChatLine("me", null, message), session)
 
@@ -109,7 +112,7 @@ class Jarvis(context: Context) {
                     thread { runCatching { bridge.syncJournal(store) } }
                 }
 
-                val memoryRequest = AIMemory.parseRememberCommand(message)
+                val memoryRequest = AIMemory.parseRememberCommand(request)
                 if (memoryRequest != null) {
                     val saved = runCatching {
                         val memory = AIMemory(ctx)
@@ -136,7 +139,7 @@ class Jarvis(context: Context) {
                         Pair("I couldn't save that memory. " + (saved.exceptionOrNull()?.message ?: "Please try again."), emptyList())
                     }
                 } else {
-                    val command = parseHabit(message, store.habits().map { it.name }, store.todayDate)
+                    val command = parseHabit(request, store.habits().map { it.name }, store.todayDate)
                         ?: parseCommand(message, now = LocalDateTime.now())
 
                     if (command != null) {
@@ -164,7 +167,10 @@ class Jarvis(context: Context) {
                     val prompt = buildString {
                         append("<|im_start|>system\n")
                         append("You are ${profile.name}, the user's currently selected assistant. ${profile.instruction} ")
-                        append("Personality: calm, confident, intelligent, concise, slightly witty, respectful, natural and conversational. ")
+                        append("Personality: ${InteractionIntelligence.personalityFor(profile.id)} ")
+                        append("Conversational cue estimate: ${understanding.mood.name.lowercase(Locale.ROOT)} (confidence ${understanding.confidence}). ")
+                        append("Response adaptation: ${understanding.likelyNeeds} ")
+                        append("Treat mood as uncertain context, not a fact or diagnosis. Do not announce a mood label unless the user asks. ")
                         append("Never sound robotic, overly formal, repetitive or excessively verbose. ")
                         append("Give direct answers. Keep spoken replies short unless the user asks for detail. ")
                         append("Do not claim to have performed actions you did not perform. ")
@@ -175,7 +181,7 @@ class Jarvis(context: Context) {
                         append("\n")
                         append("Do not reveal hidden reasoning. ")
                         append("Do not execute commands or make up actions. ")
-                        append("Current context: ${if (needsPersonalContext(message)) context() else "No personal context needed for this question."}\n")
+                        append("Current context: ${if (needsPersonalContext(request)) context() else "No personal context needed for this question."}\n")
                         append("<|im_end|>\n")
 
                         if (historyText.isNotBlank()) {
@@ -185,7 +191,7 @@ class Jarvis(context: Context) {
                         }
 
                         append("<|im_start|>user\n")
-                        append(message.trim())
+                        append(request.trim())
                         append("<|im_end|>\n")
                         append("<|im_start|>assistant\n")
                     }
