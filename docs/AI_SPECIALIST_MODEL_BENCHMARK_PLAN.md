@@ -93,6 +93,16 @@ A candidate is not promoted because it merely loads.
 - Storage: keep only chosen models; do not retain duplicate quantisations.
 - Fallback: missing or failed specialist weights must return to the known baseline without claiming specialist-model capability.
 
+## Running the development benchmark screen
+
+After building and installing the debug APK, launch the existing development-only activity explicitly:
+
+```shell
+adb shell am start -n app.jarvis/app.jarvis.brain.NativeTestActivity
+```
+
+The screen runs the standard text-only suite on a worker thread and displays model status, load time, generation time, process PSS snapshots and output previews. It does not alter the VELOCITY home screen or chat UI. Ensure the existing baseline GGUF is present; absent candidates will be reported as baseline fallbacks.
+
 ## Next engineering tasks
 
 1. Use `BrainBenchmark.standardSuite()` and `BrainBenchmark.run(...)` from a worker thread to record load/generation timing and process PSS snapshots.
