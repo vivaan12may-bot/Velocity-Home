@@ -199,6 +199,7 @@ class Jarvis(context: Context) {
                     val reply = app.jarvis.brain.LocalBrain.generate(
                         context = ctx,
                         prompt = prompt,
+                        profileId = profile.id,
                         maxTokens = 128,
                         temperature = 0.7f,
                         topP = 0.9f
