@@ -1,0 +1,80 @@
+import json
+import os
+import unittest
+from unittest.mock import patch
+
+import server
+
+
+class _FakeResponse:
+    def __init__(self, body):
+        self.body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return False
+
+    def read(self):
+        return json.dumps(self.body).encode("utf-8")
+
+
+class SpecialistGatewayTests(unittest.TestCase):
+    def test_all_six_online_model_assignments_are_unique(self):
+        models = list(server.ONLINE_SPECIALIST_MODELS.values())
+        self.assertEqual(6, len(models))
+        self.assertEqual(6, len(set(models)))
+
+    def test_unknown_profile_is_rejected_before_network_call(self):
+        with patch.object(server.urllib.request, "urlopen") as urlopen:
+            with self.assertRaises(ValueError):
+                server.openrouter_specialist("not-a-profile", "hello")
+            urlopen.assert_not_called()
+
+    def test_missing_api_key_fails_closed(self):
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": ""}):
+            with patch.object(server.urllib.request, "urlopen") as urlopen:
+                with self.assertRaisesRegex(RuntimeError, "not configured"):
+                    server.openrouter_specialist("jarvis", "hello")
+                urlopen.assert_not_called()
+
+    def test_prompt_roles_are_preserved(self):
+        prompt = (
+            "<|im_start|>system\nYou are the assistant.<|im_end|>\n"
+            "<|im_start|>user\nPrevious conversation.<|im_end|>\n"
+            "<|im_start|>assistant\nEarlier answer.<|im_end|>\n"
+            "<|im_start|>user\nNew question.<|im_end|>\n"
+            "<|im_start|>assistant\n"
+        )
+        messages = server.prompt_to_messages(prompt)
+        self.assertEqual(["system", "user", "assistant", "user"], [m["role"] for m in messages])
+        self.assertEqual("You are the assistant.", messages[0]["content"])
+        self.assertEqual("New question.", messages[-1]["content"])
+
+    def test_online_request_uses_exact_allowlisted_model_and_server_key(self):
+        captured = {}
+
+        def fake_urlopen(request, timeout):
+            captured["request"] = request
+            captured["timeout"] = timeout
+            return _FakeResponse({
+                "choices": [{"message": {"content": "Hello from the online brain."}}]
+            })
+
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-server-only-secret"}):
+            with patch.object(server.urllib.request, "urlopen", side_effect=fake_urlopen):
+                result = server.openrouter_specialist("friday", "Write a small test.")
+
+        request = captured["request"]
+        payload = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(server.ONLINE_SPECIALIST_MODELS["friday"], payload["model"])
+        self.assertEqual("Bearer test-server-only-secret", request.get_header("Authorization"))
+        self.assertEqual(90, captured["timeout"])
+        self.assertEqual("Hello from the online brain.", result["text"])
+        self.assertEqual(server.ONLINE_SPECIALIST_MODELS["friday"], result["model"])
+        self.assertEqual("online", result["mode"])
+
+
+if __name__ == "__main__":
+    unittest.main()
