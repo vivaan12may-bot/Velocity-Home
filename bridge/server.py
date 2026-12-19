@@ -12,6 +12,8 @@ import re
 import subprocess
 import time
 import uuid
+import urllib.error
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
@@ -64,6 +66,66 @@ def claude_args(session: str, resume: bool) -> list[str]:
     args = ["claude", "-p", "--output-format", "json", "--tools", "",
             "--system-prompt-file", str(HERE / "persona.md")]
     return args + (["--resume", session] if resume else ["--session-id", session])
+
+
+
+# Exact model allowlist: the Android client can choose only a known VELOCITY identity.
+ONLINE_SPECIALIST_MODELS = {
+    "jarvis": "google/gemini-3.6-flash",
+    "ultron": "deepseek/deepseek-v4.1-flash-1214",
+    "friday": "anthropic/claude-sonnet-5.5",
+    "ava": "google/gemini-3.5-flash-lite",
+    "edith": "deepseek/deepseek-v4.1-flash-1017",
+    "vision": "qwen/qwen3.7-flash",
+}
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+
+
+def openrouter_specialist(profile_id: str, prompt: str) -> dict:
+    """Call the exact online brain for one profile; API credentials stay on this server."""
+    if not isinstance(profile_id, str) or profile_id not in ONLINE_SPECIALIST_MODELS:
+        raise ValueError("unknown specialist")
+    if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 200_000:
+        raise ValueError("invalid prompt")
+    api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("online gateway is not configured")
+
+    model_id = ONLINE_SPECIALIST_MODELS[profile_id]
+    payload = json.dumps({
+        "model": model_id,
+        "messages": [{"role": "user", "content": prompt}],
+        "max_tokens": 1200,
+        "temperature": 0.7,
+    }).encode("utf-8")
+    request = urllib.request.Request(
+        OPENROUTER_URL,
+        data=payload,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "HTTP-Referer": "https://github.com/vivaan12may-bot/Velocity-Home",
+            "X-Title": "VELOCITY",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=90) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        # Do not leak provider response bodies or credentials into the Android client.
+        raise RuntimeError(f"online provider returned HTTP {error.code}") from None
+    except (urllib.error.URLError, TimeoutError) as error:
+        raise RuntimeError("online provider is unreachable") from None
+
+    choices = result.get("choices") if isinstance(result, dict) else None
+    message = choices[0].get("message") if isinstance(choices, list) and choices else None
+    content = message.get("content") if isinstance(message, dict) else None
+    if isinstance(content, list):
+        content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
+    if not isinstance(content, str) or not content.strip():
+        raise RuntimeError("online provider returned no text")
+    return {"text": content.strip(), "model": model_id, "mode": "online"}
 
 
 def clean_action(a: object) -> dict | None:
@@ -351,6 +413,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/chat":
                 req = json.loads(body)
                 self.respond(200, ask(str(req["message"]), str(req.get("context", "")), req.get("session")))
+            elif self.path == "/specialist":
+                req = json.loads(body)
+                result = openrouter_specialist(req.get("profile_id"), req.get("prompt"))
+                self.respond(200, result)
             elif self.path == "/journal":
                 MEMORY.mkdir(exist_ok=True)
                 with lock, open(MEMORY / "journal.jsonl", "a") as f:
