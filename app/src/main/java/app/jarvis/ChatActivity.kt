@@ -3,9 +3,13 @@ package app.jarvis
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -15,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import kotlin.concurrent.thread
 
 class ChatActivity : Activity() {
@@ -47,6 +52,9 @@ class ChatActivity : Activity() {
     private var online: Boolean? = null
     private var planning = false
     private var planDraft = ""
+    private var pendingImageBase64: String? = null
+    private var pendingImageMimeType = "image/jpeg"
+    private var imageChip: TextView? = null
     private val main = Handler(Looper.getMainLooper())
     private val poll = object : Runnable {
         override fun run() {
@@ -249,7 +257,7 @@ class ChatActivity : Activity() {
     private fun setOnline(up: Boolean) {
         if (online == up) return
         online = up
-        status.text = if (up) "LINK: ON // online" else "LINK: OFF // continuing with buttons"
+        status.text = if (up) "BRIDGE: ON // PC reachable" else "BRIDGE: OFF // local mode"
         refreshComposer()
     }
 
@@ -325,21 +333,85 @@ class ChatActivity : Activity() {
     }
 
     private fun showInput() {
-        val input = field("Message").apply {
+        val input = field(if (pendingImageBase64 == null) "Message" else "Ask about the attached image").apply {
             imeOptions = EditorInfo.IME_ACTION_SEND
             setSingleLine()
         }
         fun send() {
-            val m = input.text.toString().trim()
-            if (m.isEmpty()) return
+            val image = pendingImageBase64
+            val mime = pendingImageMimeType
+            val message = input.text.toString().trim().ifEmpty {
+                if (image != null) "Please analyse this image and describe what you observe." else ""
+            }
+            if (message.isEmpty()) return
             input.setText("")
-            ask(m, shown = true)
+            pendingImageBase64 = null
+            imageChip?.text = "IMAGE"
+            ask(message, shown = true, imageBase64 = image, imageMimeType = mime)
         }
         input.setOnEditorActionListener { _, _, _ -> send(); true }
         val row = LinearLayout(this)
+        if (AIProfile.current(this).id == "vision") {
+            imageChip = chip(if (pendingImageBase64 == null) "IMAGE" else "IMAGE ✓") {
+                pickVisionImage()
+            }
+            row.addView(imageChip, LinearLayout.LayoutParams(dp(76), -2).apply { rightMargin = dp(6) })
+        } else {
+            imageChip = null
+        }
         row.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(chip("Send") { send() }, LinearLayout.LayoutParams(dp(72), -2).apply { leftMargin = dp(6) })
         composer.addView(row)
+    }
+
+    private fun pickVisionImage() {
+        if (AIProfile.current(this).id != "vision") return
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+        }
+        startActivityForResult(intent, PICK_VISION_IMAGE)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PICK_VISION_IMAGE || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        status.text = "IMAGE: PROCESSING"
+        thread {
+            val encoded = runCatching { encodeVisionImage(uri) }.getOrNull()
+            runOnUiThread {
+                if (encoded == null) {
+                    status.text = "IMAGE: COULD NOT LOAD"
+                } else {
+                    pendingImageBase64 = encoded
+                    pendingImageMimeType = "image/jpeg"
+                    imageChip?.text = "IMAGE ✓"
+                    status.text = "IMAGE READY // VISION"
+                }
+            }
+        }
+    }
+
+    private fun encodeVisionImage(uri: Uri): String {
+        val source = ImageDecoder.createSource(contentResolver, uri)
+        val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            val longest = maxOf(info.size.width, info.size.height).coerceAtLeast(1)
+            val scale = minOf(1f, 1280f / longest)
+            decoder.setTargetSize(
+                (info.size.width * scale).coerceAtLeast(1f).toInt(),
+                (info.size.height * scale).coerceAtLeast(1f).toInt()
+            )
+            decoder.isMutableRequired = false
+        }
+        val bytes = ByteArrayOutputStream().use { output ->
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)) {
+                error("Image compression failed")
+            }
+            output.toByteArray()
+        }
+        if (bytes.size > MAX_VISION_IMAGE_BYTES) error("Image is too large after compression")
+        return Base64.encodeToString(bytes, Base64.NO_WRAP)
     }
 
     private fun showTone(tone: String) {
@@ -371,7 +443,12 @@ class ChatActivity : Activity() {
         jarvis.say(line)
     }
 
-    private fun ask(message: String, shown: Boolean) {
+    private fun ask(
+        message: String,
+        shown: Boolean,
+        imageBase64: String? = null,
+        imageMimeType: String = "image/jpeg"
+    ) {
         hold()
         val requestedProfile = AIProfile.callCommand(message)
         if (requestedProfile != null) {
@@ -388,7 +465,7 @@ class ChatActivity : Activity() {
         }, unreachable = {
             if (shown) jarvis.offline(message) else say(ChatLine("jarvis", "caution", "I cannot reach the bridge, sir. We can continue with the buttons."))
             setOnline(false)
-        })
+        }, imageBase64 = imageBase64, imageMimeType = imageMimeType)
     }
 
     private fun bubble(line: ChatLine) {
@@ -413,6 +490,8 @@ class ChatActivity : Activity() {
         const val EXTRA_PLAN_TOMORROW = "planTomorrow"
         const val EXTRA_VOICE = "voice"
         const val POLL_MS = 30_000L
+        const val PICK_VISION_IMAGE = 4201
+        const val MAX_VISION_IMAGE_BYTES = 5 * 1024 * 1024
         const val PLAN_QUESTION = "What is on for tomorrow, sir? Tell me, or write one task per line. If you like, tell me in a word how today went."
         private val MOOD_CHOICES = listOf(DayMood.PROUD to "Good", DayMood.MIXED to "Mixed", DayMood.DISAPPOINTED to "Bad")
     }
