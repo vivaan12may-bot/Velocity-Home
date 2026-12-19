@@ -155,10 +155,18 @@ class Jarvis(context: Context) {
                         Pair("I couldn't save that memory. " + (saved.exceptionOrNull()?.message ?: "Please try again."), emptyList())
                     }
                 } else {
-                    val command = parseHabit(request, store.habits().map { it.name }, store.todayDate)
-                        ?: parseCommand(request, now = LocalDateTime.now())
+                    val activeProfile = AIProfile.current(ctx)
+                    val edithDraft = if (activeProfile.id == "edith") {
+                        EdithPlanner.parse(request, store.todayDate, LocalDateTime.now(), cfg.times.wakeFrom)
+                    } else null
+                    val command = if (edithDraft == null) {
+                        parseHabit(request, store.habits().map { it.name }, store.todayDate)
+                            ?: parseCommand(request, now = LocalDateTime.now())
+                    } else null
 
-                    if (command != null) {
+                    if (edithDraft != null) {
+                        Pair(EdithPlanner.apply(store, edithDraft), emptyList())
+                    } else if (command != null) {
                     val failure = perform(command)
                     val reply = if (failure == null) confirmation(command) else failure
                     Pair(reply, listOf(command))
