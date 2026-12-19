@@ -20,7 +20,7 @@ These are initial candidates. Model IDs, API prices, and file sizes can change; 
 |---|---|---|---:|---|
 | JARVIS | `google/gemini-3.6-flash` | `Qwen3-0.6B-Q4_K_M.gguf` | existing ~378 MB project file | General assistant and coordinator |
 | ULTRON | `deepseek/deepseek-v4.1-flash-1214` | `ultron/Qwen3-1.7B-Q4_K_M.gguf` | 1.28 GB | Research and evidence analysis |
-| FRIDAY | `anthropic/claude-sonnet-4.5` | `friday/Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf` | 1.12 GB | Coding and software engineering |
+| FRIDAY | `anthropic/claude-sonnet-5.5` | `friday/Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf` | 1.12 GB | Coding and software engineering |
 | AVA | `google/gemini-3.5-flash-lite` | `ava/SmolLM2-1.7B-Instruct-Q4_K_M.gguf` | 1.06 GB | Creative work and teaching |
 | EDITH | `deepseek/deepseek-v4.1-flash-1017` | `edith/gemma-3-1b-it-Q4_K_M.gguf` | ~806 MB candidate | Planning and reasoning |
 | VISION | `qwen/qwen3.7-flash` | `vision/SmolVLM-500M-Instruct-Q8_0.gguf` + `vision/mmproj-SmolVLM-500M-Instruct-Q8_0.gguf` | 437 MB + 109 MB | Image and visual understanding |
@@ -31,19 +31,19 @@ Online models are distinct model IDs. OpenRouter is a common API gateway, not a 
 
 OpenRouter's API uses a bearer API key. The key must remain on a trusted server or secret manager; it must not be embedded in the APK, source code, BuildConfig, or a downloadable configuration file.
 
-The current PC bridge uses a Claude CLI subprocess for its own chat endpoint. It does not currently accept a specialist profile or route to the six model IDs above. The Android chat path currently calls LocalBrain directly. Therefore, the online gateway and automatic mode router still need to be integrated.
+The authenticated PC bridge now has a separate `/specialist` endpoint that routes an allowlisted profile ID to its exact OpenRouter model. The Android chat path tries that endpoint first and falls back to that profile's offline model if the bridge/provider is unavailable. The API key is read only from the bridge process environment (`OPENROUTER_API_KEY`) and is never sent to Android.
 
-A suitable first backend can be the existing authenticated bridge only if it is available when the phone is online and the PC is running. That would not satisfy phone-only online access when the PC is off. For independent phone access, deploy a small authenticated HTTPS gateway with the OpenRouter key held server-side. Do not expose the key to Android.
+Current limitation: this first online gateway is the existing PC bridge over the configured private network. The PC must be running and reachable for online inference. When it is off or unreachable, Android falls back to its local specialist model. A hosted HTTPS gateway is still required for phone-only cloud inference independent of the PC.
 
 ## Automatic routing state machine
 
 1. Resolve the selected AI profile and its two model assignments.
-2. Check the secured online gateway with a short health/connectivity timeout.
-3. If online is healthy, submit the request to that profile's exact online model ID.
-4. If the gateway is unavailable or the request fails with a connection/service error, use that profile's offline model.
+2. Check the authenticated PC bridge with a short health/connectivity timeout.
+3. If the bridge is reachable, request that profile's exact allowlisted OpenRouter model.
+4. If the bridge/provider is unavailable or the request fails, use that profile's offline model.
 5. If the offline model is missing or cannot load, return a clear unavailable message. Do not use another AI's weights.
-6. A successful response records the actual mode and model ID for diagnostics.
-7. A later request rechecks online availability and returns to the online brain when healthy.
+6. The bridge response includes the model ID and online mode; Android currently consumes the text response.
+7. A later request checks the bridge again and returns to the online brain when healthy.
 
 Do not automatically retry a failed or timed-out generation on a second model if the first request may still be processing; avoid duplicate responses and duplicate billing. Do not switch mid-response.
 
@@ -75,13 +75,15 @@ These are metered API services, not a promise of free use. Add per-profile spend
 
 1. [x] Assign six unique online model IDs and six unique offline model paths in the registry.
 2. [x] Remove silent cross-specialist offline fallback. Missing local weights now report unavailable.
-3. [ ] Implement secure online gateway with server-side API key storage and per-profile model routing.
-4. [ ] Implement automatic connectivity selection, request timeouts, and no-mid-response switching.
-5. [ ] Integrate actual online ULTRON retrieval/search tools; a research LLM alone does not browse.
-6. [ ] Integrate deterministic EDITH task/planning actions; a planning LLM alone does not execute tasks.
-7. [ ] Integrate VISION image input online and `libmtmd` + projector + JNI offline.
-8. [ ] Run Android unit tests, debug APK build, and device tests.
-9. [ ] Benchmark all local candidates on the OPPO; promote none until quality, memory, latency, stability, and storage gates pass.
+3. [x] Implement authenticated PC bridge endpoint with server-side OpenRouter key and allowlisted per-profile model routing.
+4. [x] Implement online-first automatic selection with offline fallback at request boundaries.
+5. [ ] Configure the OpenRouter key on the user's PC and verify live calls for all six model IDs.
+6. [ ] Deploy a hosted HTTPS gateway so online inference does not require the PC to remain on.
+7. [ ] Integrate actual online ULTRON retrieval/search tools; a research LLM alone does not browse.
+8. [ ] Integrate deterministic EDITH task/planning actions; a planning LLM alone does not execute tasks.
+9. [ ] Integrate VISION image input online and `libmtmd` + projector + JNI offline.
+10. [ ] Run Python gateway tests, Android unit tests, debug APK build, and device tests.
+11. [ ] Benchmark all local candidates on the OPPO; promote none until quality, memory, latency, stability, and storage gates pass.
 
 ## Research references
 
@@ -90,7 +92,7 @@ These are metered API services, not a promise of free use. Add per-profile spend
 - Gemini 3.5 Flash Lite: https://openrouter.ai/google/gemini-3.5-flash-lite
 - DeepSeek V4.1 Flash 1214: https://openrouter.ai/deepseek/deepseek-v4.1-flash-1214
 - DeepSeek V4.1 Flash 1017: https://openrouter.ai/deepseek/deepseek-v4.1-flash-1017
-- Claude Sonnet 4.5: https://openrouter.ai/anthropic/claude-sonnet-4.5
+- Claude Sonnet 4.5: https://openrouter.ai/anthropic/claude-sonnet-5.5
 - Qwen3.7 Flash: https://openrouter.ai/qwen/qwen3.7-flash
 - Qwen3-1.7B GGUF: https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF
 - Qwen2.5-Coder-1.5B GGUF: https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF
