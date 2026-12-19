@@ -250,8 +250,13 @@ class Reactor(ctx: Context, tone: String) : View(ctx) {
     /** False when someone else paces the frames, as the live wallpaper does: a detached view must not queue its own. */
     var selfDriven = true
     private val cyber = ctx.theme().style == Style.CYBER
+    private val appContext = ctx.applicationContext
+    private val identityMode = tone == "normal"
     private val accent = ctx.theme().accent
-    private val color = if (cyber) toneColor(tone) else when (tone) {
+    private val statusTone = tone
+    private val color: Int
+        get() = if (identityMode) AIProfile.current(appContext).color
+        else if (cyber) toneColor(statusTone) else when (statusTone) {
         "positive" -> Color.parseColor("#4DF0B8")
         "caution" -> Color.parseColor("#FFC24D")
         "warning" -> Color.parseColor("#FF5A4D")
@@ -349,7 +354,7 @@ class Reactor(ctx: Context, tone: String) : View(ctx) {
             // Let the home screen finish its first frame before the first glitch.
             val glitch = t >= 0.2f && t % 4f < 0.14f
             val off = d * (if (glitch) 5f else 1.5f)
-            val ghost = if (color == toneColor("normal")) accent else toneColor("normal")
+            val ghost = if (identityMode) accent else toneColor("normal")
             val mainColor = color
             hardRings(c, width / 2f - off, height / 2f, r, t, ghost, 0.55f)
             hardRings(c, width / 2f + (if (glitch) off else 0f), height / 2f, r, t, mainColor, 1f)
