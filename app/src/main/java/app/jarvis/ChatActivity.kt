@@ -352,8 +352,13 @@ class ChatActivity : Activity() {
         input.setOnEditorActionListener { _, _, _ -> send(); true }
         val row = LinearLayout(this)
         if (AIProfile.current(this).id == "vision") {
-            imageChip = chip(if (pendingImageBase64 == null) "IMAGE" else "IMAGE ✓") {
-                pickVisionImage()
+            imageChip = TextView(this).apply {
+                text = if (pendingImageBase64 == null) "IMAGE" else "IMAGE ✓"
+                setTextColor(theme().accent)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setPadding(dp(8), dp(10), dp(8), dp(10))
+                background = frame(edge = theme().accent)
+                setOnClickListener { pickVisionImage() }
             }
             row.addView(imageChip, LinearLayout.LayoutParams(dp(76), -2).apply { rightMargin = dp(6) })
         } else {
@@ -402,6 +407,7 @@ class ChatActivity : Activity() {
                 (info.size.width * scale).coerceAtLeast(1f).toInt(),
                 (info.size.height * scale).coerceAtLeast(1f).toInt()
             )
+            decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE)
             decoder.isMutableRequired = false
         }
         val bytes = ByteArrayOutputStream().use { output ->
