@@ -361,7 +361,7 @@ class VoiceService : Service() {
                     // His name ends it, so "tamam Jarvis" works hands-free.
                     if (spotted(n) || asked == Request.STOP || dictated >= DICTATION_MAX_BYTES) endDictation()
                 }
-                Mode.PAUSED, Mode.RECOGNIZER -> {}
+                Mode.PAUSED, Mode.RECOGNIZER, Mode.CALL_PHRASE -> {}
             }
             // Whatever he heard while busy must not count as his name once he's waiting again.
             if (mode != Mode.WAKE && mode != Mode.DICTATE) staleStream = true
