@@ -83,7 +83,7 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 def prompt_to_messages(prompt: str) -> list[dict]:
     """Preserve the app's system/user/assistant roles when forwarding its prompt."""
-    pattern = re.compile(r"<\\|im_start\\|>(system|user|assistant)\\n(.*?)<\\|im_end\\|>", re.S)
+    pattern = re.compile(r"<\|im_start\|>(system|user|assistant)\n(.*?)<\|im_end\|>", re.S)
     messages = [{"role": role, "content": content.strip()} for role, content in pattern.findall(prompt)]
     if messages:
         return messages
