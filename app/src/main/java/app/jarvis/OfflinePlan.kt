@@ -45,6 +45,7 @@ private val FILLER = setOf(
     "at", "from", "until", "till", "to", "then", "and", "after", "first", "i", "i'll", "ill", "i'm", "im", "will", "going", "gonna",
     "do", "some", "a", "an", "the", "my", "plan", "today", "tomorrow", "in", "for", "of", "is", "be", "have", "there's", "around",
     "about", "ish", "by", "-", "–", "—", "want", "need", "start", "starting", "with", "o'clock", "oclock",
+    "schedule", "timetable", "organize", "organise", "day",
 )
 
 private data class Piece(
