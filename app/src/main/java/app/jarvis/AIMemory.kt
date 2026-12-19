@@ -63,7 +63,7 @@ class AIMemory(context: Context) : SQLiteOpenHelper(
         source: String = "explicit_user_request",
         importance: Int = 4
     ): Long {
-        val clean = content.trim().replace(Regex("\\s+"), " ").take(MAX_MEMORY_CHARS)
+        val clean = content.trim().replace(Regex("[ ]+"), " ").take(MAX_MEMORY_CHARS)
         require(clean.isNotBlank()) { "Memory content cannot be empty." }
 
         val safeOwner = if (owner == SHARED_OWNER || AIProfile.profiles.any { it.id == owner }) owner else SHARED_OWNER
@@ -212,7 +212,7 @@ class AIMemory(context: Context) : SQLiteOpenHelper(
         fun parseRememberCommand(text: String): AIMemoryRequest? {
             val command = text.trim()
             val specialist = Regex(
-                """^(?:please )?remember for (jarvis|ultron|edith|friday|ava|vision)\\s*[:,—-]\\s*(.+)$""",
+                """^(?:please )?remember for (jarvis|ultron|edith|friday|ava|vision)[ ]*[:,—-][ ]*(.+)$""",
                 RegexOption.IGNORE_CASE
             ).matchEntire(command)
 
@@ -224,10 +224,10 @@ class AIMemory(context: Context) : SQLiteOpenHelper(
             }
 
             val shared = Regex(
-                """^(?:please )?remember that\\s+(.+)$""",
+                """^(?:please )?remember that[ ]+(.+)$""",
                 RegexOption.IGNORE_CASE
             ).matchEntire(command) ?: Regex(
-                """^save to memory:\\s*(.+)$""",
+                """^save to memory:[ ]*(.+)$""",
                 RegexOption.IGNORE_CASE
             ).matchEntire(command) ?: return null
 
