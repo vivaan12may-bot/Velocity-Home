@@ -143,7 +143,6 @@ class Jarvis(context: Context) {
 
                         append("<|im_start|>user\n")
                         append(message.trim())
-                        append("\n/no_think")
                         append("<|im_end|>\n")
                         append("<|im_start|>assistant\n")
                     }
