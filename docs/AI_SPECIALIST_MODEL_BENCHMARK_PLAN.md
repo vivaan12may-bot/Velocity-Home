@@ -15,6 +15,13 @@ Do not assume a model is suitable from its parameter count or GGUF file size alo
 
 ## Candidate shortlist
 
+Candidate install locations relative to the app's private models directory:
+- Shared general model: `models/Qwen3-1.7B-Q4_K_M.gguf`.
+- FRIDAY coding model: `models/friday/Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf`.
+- Existing fallback remains `models/Qwen3-0.6B-Q4_K_M.gguf`.
+
+JARVIS, ULTRON, EDITH and AVA resolve to the same general-model file. FRIDAY resolves to its coding candidate. If a candidate is missing or fails to load, the runtime attempts the known baseline.
+
 The sizes below are published GGUF file sizes, not measured Android RAM requirements or speed claims.
 
 | Role | Candidate | Quantisation / file size | Why it is shortlisted |
