@@ -42,14 +42,14 @@ object AIProfile {
     val FRIDAY = Profile(
         id = "friday",
         name = "FRIDAY",
-        color = 0xFF55B52B.toInt(),
+        color = 0xFF39FF14.toInt(),
         instruction = "You are FRIDAY, the specialist coding and software-engineering assistant. Focus on excellent architecture, implementation, debugging, testing and maintainable code. Be precise and technically rigorous. Never claim code was run, built or tested unless that was actually verified."
     )
 
     val AVA = Profile(
         id = "ava",
         name = "AVA",
-        color = 0xFF7B2CBF.toInt(),
+        color = 0xFFB57EDC.toInt(),
         instruction = "You are AVA, the secondary assistant specialising in creative design, visual direction, learning and academic work. Explain concepts clearly, help develop strong designs and support the user's studies. Use online verification only when a real connected source provides it."
     )
 
