@@ -1,7 +1,7 @@
 package app.jarvis.brain
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class SpecialistModelRegistryTest {
@@ -12,15 +12,21 @@ class SpecialistModelRegistryTest {
     }
 
     @Test
-    fun mapsTextSpecialistsToSeparateModelLocations() {
-        val ids = listOf("ultron", "edith", "friday", "ava")
-        val paths = ids.map { SpecialistModelRegistry.forProfile(it).relativePath }
-        assertEquals(4, paths.distinct().size)
-        paths.forEach { assertNotNull(it) }
+    fun generalSpecialistsShareOneModelFile() {
+        val generalIds = listOf("jarvis", "ultron", "edith", "ava")
+        val paths = generalIds.map { SpecialistModelRegistry.forProfile(it).relativePath }.toSet()
+        assertEquals(setOf(SpecialistModelRegistry.GENERAL_CANDIDATE), paths)
     }
 
     @Test
-    fun keepsVisionMarkedAsMultimodal() {
+    fun fridayUsesSeparateCodingCandidate() {
+        val friday = SpecialistModelRegistry.forProfile("friday")
+        assertEquals(SpecialistModelRegistry.CODING_CANDIDATE, friday.relativePath)
+        assertNotEquals(SpecialistModelRegistry.GENERAL_CANDIDATE, friday.relativePath)
+    }
+
+    @Test
+    fun visionRemainsMarkedAsMultimodal() {
         assertEquals(
             SpecialistModelRegistry.Modality.VISION,
             SpecialistModelRegistry.forProfile("vision").modality
@@ -28,9 +34,9 @@ class SpecialistModelRegistryTest {
     }
 
     @Test
-    fun unknownIdentityUsesJarvisBaselineConfiguration() {
+    fun unknownIdentityUsesJarvisConfiguration() {
         assertEquals(
-            SpecialistModelRegistry.BASELINE_MODEL,
+            SpecialistModelRegistry.forProfile("jarvis").relativePath,
             SpecialistModelRegistry.forProfile("unknown").relativePath
         )
     }
