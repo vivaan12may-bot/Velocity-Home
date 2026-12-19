@@ -140,7 +140,7 @@ class Jarvis(context: Context) {
                     }
                 } else {
                     val command = parseHabit(request, store.habits().map { it.name }, store.todayDate)
-                        ?: parseCommand(message, now = LocalDateTime.now())
+                        ?: parseCommand(request, now = LocalDateTime.now())
 
                     if (command != null) {
                     val failure = perform(command)
@@ -157,7 +157,7 @@ class Jarvis(context: Context) {
                     val memoryText = runCatching {
                         val memory = AIMemory(ctx)
                         try {
-                            memory.search(message, profile.id, 5)
+                            memory.search(request, profile.id, 5)
                                 .joinToString("\n") { "- " + it.content.take(220) }
                                 .take(900)
                         } finally {
