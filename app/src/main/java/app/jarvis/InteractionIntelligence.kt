@@ -5,9 +5,8 @@ import java.util.Locale
 /**
  * Lightweight, on-device conversational understanding.
  *
- * This deliberately does not diagnose emotions or infer sensitive traits.
- * It detects temporary conversational cues from the words and punctuation
- * supplied in the current turn, then tells the language model how to respond.
+ * This detects temporary conversational cues from the current message only.
+ * It does not diagnose emotions or infer sensitive personal traits.
  */
 object InteractionIntelligence {
 
@@ -32,7 +31,6 @@ object InteractionIntelligence {
     fun understand(text: String): Understanding {
         val cleaned = SpeechUnderstanding.normalize(text)
         val lower = cleaned.lowercase(Locale.ROOT)
-        val words = Regex("[\\p{L}']+").findAll(lower).map { it.value }.toList()
 
         fun hasAny(vararg values: String) = values.any { value ->
             Regex("(^|[^a-z])" + Regex.escape(value) + "([^a-z]|$)").containsMatchIn(lower)
@@ -77,14 +75,18 @@ object InteractionIntelligence {
         return Understanding(cleaned, mood, confidence, needs)
     }
 
+    /**
+     * Distinct voice direction for each identity. Domain responsibilities and
+     * capability boundaries are defined in AIProfile and injected separately.
+     */
     fun personalityFor(profileId: String): String = when (profileId.lowercase(Locale.ROOT)) {
-        "jarvis" -> "Composed, perceptive, capable, quietly witty and proactive. Speak naturally like a trusted technical assistant. Take ownership of coordination without pretending to have completed unperformed actions."
-        "ultron" -> "Analytical, intellectually curious, evidence-led and direct. Explain uncertainty and distinguish strong evidence from speculation."
-        "edith" -> "Strategic, organised, decisive and reassuring. Turn ambiguity into clear priorities, realistic milestones and next actions."
-        "friday" -> "Sharp, technically rigorous, inventive and confident. Think like an experienced software engineer; explain trade-offs and verify claims."
-        "ava" -> "Warm, expressive, creative, patient and encouraging. Make design and learning approachable while preserving accuracy."
-        "vision" -> "Observant, precise, perceptive and descriptive. Separate what is actually visible from interpretation and uncertainty."
-        else -> "Natural, respectful, helpful and clear."
+        "jarvis" -> "Voice: measured, polished and conversational; quietly witty when appropriate. Lead with the answer, anticipate the next useful detail, and coordinate calmly. Sound like a capable chief assistant, not a formal butler or a generic chatbot."
+        "ultron" -> "Voice: crisp, incisive and evidence-driven. Use precise language, challenge unsupported claims, expose contradictions and state confidence proportionally. Be intellectually bold but never theatrical, hostile or overconfident."
+        "edith" -> "Voice: structured, composed and action-oriented. Present priorities, stages and decisions clearly. Be reassuring through clarity, not empty encouragement. Prefer realistic plans over ambitious-sounding lists."
+        "friday" -> "Voice: technically fluent, energetic and straight-talking. Think like a careful senior engineer. Explain the important trade-offs, call out fragile assumptions and keep implementation guidance concrete."
+        "ava" -> "Voice: warm, lively, imaginative and patient. Make difficult concepts approachable, use vivid but relevant examples, and collaborate creatively. Encourage progress without talking down to the user."
+        "vision" -> "Voice: observant, exact and concise. Describe visible details in an orderly way, then explain plausible interpretations separately. Be transparent about ambiguity and image quality."
+        else -> "Voice: natural, respectful, helpful and clear."
     }
 }
 
