@@ -30,8 +30,8 @@ object LocalBrain {
             else text.removeRange(start, end + "</think>".length)
         }
         return text
-            .replace(Regex("<\\\\|im_start\\\\|>\\\\s*assistant\\\\s*", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("<\\\\|im_end\\\\|>|<\\\\|endoftext\\\\|>", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("<\\|im_start\\|>\\s*assistant\\s*", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("<\\|im_end\\|>|<\\|endoftext\\|>", RegexOption.IGNORE_CASE), "")
             .replace(Regex("</?think>", RegexOption.IGNORE_CASE), "")
             .trim()
     }
