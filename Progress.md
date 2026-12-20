@@ -22,11 +22,16 @@ Active branch: `feature/six-profile-wake-model-runtime`
 ### Latest execution status
 - Follow-up code commit `b5b8ce95a8ec83c697c7ea9aeb8010629b978bd5`: added six-attempt exponential-backoff retries and per-profile minimum-data checks for TTS generation.
 - Progress tracker created in commit `9a09ee03321b8f1cf654a829aa2e97a9a444c47c`.
-- Training workflow run **50654781427**: **FAILED** during synthetic generation, before training. Edge TTS could not synthesize one clip (`OK Jarvis`, voice `en-IN-PrabhatNeural`) after three retries. No model artifacts were produced by this run. Follow-up run **50655081385** is **IN PROGRESS** on the retry/backoff fix; setup is running and synthesis/training are pending.
-- Android workflow run **50654781339**: **IN PROGRESS** at the last check. New-head Android run **50655081365** is **QUEUED**. Python syntax and legacy regression steps passed; Android SDK setup completed; unit tests/debug APK build was running.
+- Training workflow run **50654781427**: **FAILED** during synthetic generation, before training. Edge TTS could not synthesize one clip (`OK Jarvis`, voice `en-IN-PrabhatNeural`) after three retries. No model artifacts were produced by this run. Follow-up run **50655081385** is **IN PROGRESS** on the retry/backoff fix; dataset synthesis is running. Audio tools and Python setup passed. Training and artifact upload are pending.
+- Android workflow run **50654781339**: **IN PROGRESS** at the last check. New-head Android run **50655081365** is **IN PROGRESS**; setup, Python syntax checks, SDK setup and package installation passed; pinned llama.cpp restore is currently running, with unit tests/APK build pending. Python syntax and legacy regression steps passed; Android SDK setup completed; unit tests/debug APK build was running.
 - Earlier Android run **50654584148**: also reached the unit-test/debug-APK build step; it was not yet confirmed complete at the last check.
 - PR #12 head at last check: `7b3ddd392865224f9714e320b57a82709873fafe` (includes the synthesis retry fix and the updated progress tracker). PR is open and unmerged.
 - Existing packaged wake asset known to exist: `jarvis.bin`. The other five trained assets have not yet been generated and verified.
+
+### Latest re-check (2026-12-20)
+- Re-polled both active runs: training `50655081385` remains in dataset synthesis; Android `50655081365` remains in pinned llama.cpp restore.
+- Inspected `train_all.py`: it trains six separate classifiers, defaults to holding out the final two sorted voice IDs, and verifies each binary is exactly 410,372 bytes. The script itself explicitly says held-out recall/false-clip reports must be reviewed before packaging.
+- Training job log endpoint was temporarily unavailable during the re-check; no new training output or artifact can yet be verified.
 
 ### Current fixes / next actions
 - [x] Made speech generation resilient to individual Edge TTS synthesis failures: six retries with backoff, skip isolated unavailable clips, and fail only if a profile has too little positive or negative data.
