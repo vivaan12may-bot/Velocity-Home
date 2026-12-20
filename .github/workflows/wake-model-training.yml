@@ -1,0 +1,53 @@
+name: Train six VELOCITY wake models
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "bridge/wake/**"
+      - "app/src/main/assets/wake/**"
+      - ".github/workflows/wake-model-training.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  train:
+    name: Generate, train and evaluate six wake models
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout PR branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install audio conversion tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Generate independent synthetic datasets
+        run: |
+          python -m pip install --upgrade uv
+          uv run --with edge-tts python bridge/wake/generate.py clips
+
+      - name: Train six independent classifiers and record held-out evaluation
+        run: |
+          uv run --with numpy --with onnxruntime --with soundfile python bridge/wake/train_all.py clips app/src/main/assets/wake build/wake-models > wake-training-report.txt 2>&1
+          cat wake-training-report.txt
+          mkdir -p build/wake-models
+          cp build/wake-models/*.bin app/src/main/assets/wake/
+
+      - name: Upload model candidates and evaluation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: velocity-six-wake-model-candidates
+          path: |
+            app/src/main/assets/wake/*.bin
+            wake-training-report.txt
+          if-no-files-found: error
+          retention-days: 7
