@@ -80,7 +80,7 @@ private val TASK_WORDS = Regex("""^(?:the|my|that|this)\s+|\s+(?:task|to-?do|ite
 /** "let's plan tomorrow", "plan for tomorrow", "plan my tomorrow". */
 private val PHONE_BACK = Regex("""^(?:go\s+)?back(?:\s+please)?$""")
 private val PHONE_HOME = Regex("""^(?:go\s+)?home(?:\s+please)?$|^(?:return\s+to\s+the\s+)?home\s+screen$""")
-private val PHONE_PLAY_VIDEO = Regex("""^(?:play|open|tap) the? ?(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th) (?:video|result)$""")
+private val PHONE_PLAY_VIDEO = Regex("""^(?:play|open|tap) (?:the )?(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th) (?:video|result)$""")
 private val PHONE_TAP = Regex("""^(?:tap|click|press) (?:on )?(?:the )?(.+)$""")
 private val PHONE_TYPE = Regex("""^(?:type|enter|write) (?:this )?(?:text )?[: ]+(.+)$""")
 private val PHONE_SUBMIT_SEARCH = Regex("""^(?:submit|run) (?:the )?search$|^(?:search|go) now$""")
