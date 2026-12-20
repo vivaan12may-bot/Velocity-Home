@@ -88,3 +88,13 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - This is necessary for tasks such as searching an inbox for a conversation before entering the final message.
 - Latest code commits: `bf880a7d03b9f42e29c52bf5b8859707493c38b2` (planner distinction) and `bb4fa442135ecf57b0cedae83902279d1349dcfa` (workflow behaviour).
 - Android CI still needs to be rechecked against the latest head; older concurrent runs may not include these newest changes.
+
+
+### Merge and CI result (2026-12-20)
+- PR #13 (shared screen-aware app intelligence engine) was merged into `main`.
+- Merge commit: `302a9d91bbfd4ea01aba946940a4866c12d15863`.
+- The latest PR-head Android workflow run `50658008375` tested exact head `c5edca17b078781daa5ea6914f4757fc7adea13c` and completed successfully.
+- Confirmed successful steps: legacy gateway regression tests, Android SDK/package setup, pinned llama.cpp restoration, Android unit tests + debug APK build, and APK artifact upload.
+- APK artifact: `VELOCITY-debug-APK`, 35,298,425 bytes, SHA-256 `1d7abb4f63ebd5b64d81bf99626adbbcc95361324c3d6fde43eb15be1fa2d8c3`.
+- Remaining validation: install and test on a real Android device, especially Instagram navigation and accessibility behaviour. No device test is claimed.
+- PR #13 is merged; continue remaining phone validation from `main`.
