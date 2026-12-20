@@ -18,7 +18,7 @@ If that Android-specific directory is unavailable, both components use the app's
 - LocalBrain serializes model installation, removal, loading, and inference under its model lock, so a request cannot map a GGUF while it is being replaced or deleted.
 - Installed specialist files can be removed individually from the same library screen to reclaim phone storage; only the selected specialist is unloaded before its files are removed.
 - Downloads use HTTPS Hugging Face sources recorded in `OfflineModelCatalog`.
-- A download is written to a sibling `.part` file. HTTP range requests resume a partial download when the server supports them.
+- A download is written to a sibling `.part` file. HTTP range requests resume a partial download when the server supports them. If a stale partial produces HTTP 416, the installer clears it and retries once from the beginning.
 - The installer checks the SHA-256 digest before moving a completed file into its final model path. LocalBrain checks the registered digest again before loading a model or projector, and serializes verification against active downloads.
 - A digest or known-size mismatch rejects and deletes the corrupt partial file.
 - The final move is atomic when the filesystem supports it.
