@@ -57,3 +57,15 @@ Active branch: `feature/six-profile-wake-model-runtime`
 
 ## Continuation instructions
 Read this file first, then inspect the current PR #12 head and latest GitHub Actions runs before making changes. Update this file after every meaningful code change, workflow execution, test run, CI result, artifact validation, or merge-state change. Preserve the verified/unverified distinction. Continue the task without asking the user to repeat the project requirements.
+
+
+### Latest re-check (2026-12-20, 17:26 UTC)
+- Confirmed PR #12 head remains `a3ec7767e54443e87b8efae54b253a883d1ff4c6`; PR remains open and unmerged.
+- Android workflow run `50655567255` completed **failure**. Python syntax and legacy regression tests passed, as did Java/Android SDK setup and pinned llama.cpp restore. The Android build then failed during Gradle dependency resolution because Maven Central returned HTTP 429 for multiple dependencies. This run did not establish a Kotlin compile or unit-test failure.
+- Training workflow run `50655567238` remains **in progress** at synthetic dataset generation; training and artifact upload are still pending. Its live job-log endpoint currently returns a temporary BlobNotFound response, so dataset progress cannot be independently inspected yet.
+- No newly trained models, evaluation report, or model artifacts have been verified. The five additional model assets remain outstanding.
+
+### Next actions after this check
+- [ ] Continue monitoring training run `50655567238`; inspect its completed logs, report, and artifact when available.
+- [ ] Resolve or retry Android CI after Maven Central rate limiting clears; do not interpret dependency-download failure as a source-code pass.
+- [ ] Validate all six model files and held-out metrics before packaging.
