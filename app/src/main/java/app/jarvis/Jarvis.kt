@@ -156,11 +156,12 @@ class Jarvis(context: Context) {
                     }
                 } else {
                     val selectedProfile = AIProfile.current(ctx)
-                    val delegation = SpecialistDelegationRouter.routeForActiveProfile(
-                        selectedProfile.id,
-                        request,
-                        hasImage = imageBase64 != null
-                    )
+                    val interpreted = if (imageBase64 == null) {
+                        PhoneIntentInterpreter.understand(ctx, selectedProfile.id, request)
+                    } else {
+                        PhoneIntentInterpreter.Result()
+                    }
+                    val delegation = interpreted.delegation
                     val profile = delegation?.let { handoff ->
                         AIProfile.profiles.firstOrNull { it.id == handoff.profileId }
                     } ?: selectedProfile
@@ -171,7 +172,7 @@ class Jarvis(context: Context) {
                     val command = if (edithDraft == null) {
                         parseHabit(request, store.habits().map { it.name }, store.todayDate)
                             ?: parseCommand(request, now = LocalDateTime.now())
-                            ?: PhoneIntentInterpreter.interpret(ctx, profile.id, request)
+                            ?: interpreted.action
                     } else null
 
                     if (edithDraft != null) {
