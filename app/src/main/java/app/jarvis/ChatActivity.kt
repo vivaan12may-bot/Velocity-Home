@@ -399,7 +399,8 @@ class ChatActivity : Activity() {
     private fun isCameraAnalysisRequest(message: String): Boolean {
         val value = message.lowercase(java.util.Locale.ROOT)
         return listOf(
-            "camera", "what am i looking at", "what is in front of me",
+            "look through the camera", "use the camera", "analyse this with the camera",
+            "analyze this with the camera", "what am i looking at", "what is in front of me",
             "what's in front of me", "what is around me", "look around",
             "analyse what you see", "analyze what you see", "inspect my surroundings"
         ).any { it in value }
