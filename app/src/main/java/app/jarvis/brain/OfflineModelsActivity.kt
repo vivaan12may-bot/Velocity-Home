@@ -4,7 +4,6 @@ import android.app.Activity
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
-import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -179,7 +178,7 @@ class OfflineModelsActivity : Activity() {
         val modelReady = model.isFile && model.length() > 0L
         val projectorReady = projector == null || (projector.isFile && projector.length() > 0L)
         val label = when {
-            modelReady && projectorReady -> "Files present · SHA-256 is checked before installation completes"
+            modelReady && projectorReady -> "Files present · use INSTALL / VERIFY to validate file integrity"
             modelReady -> "Model present · matching VISION projector still missing"
             else -> "Not installed · online specialist can still be used"
         }
