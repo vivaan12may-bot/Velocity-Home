@@ -87,7 +87,7 @@ class OfflineModelInstaller(private val modelsDirectory: File) {
 
             val startingBytes = if (append) existingBytes else 0L
             val responseBytes = connection.contentLengthLong.takeIf { it >= 0L }
-            val totalBytes = asset.expectedBytes ?: responseBytes?.let { it + startingBytes }
+            val totalBytes = asset.expectedBytes ?: responseBytes?.let { it + if (append) existingBytes else 0L }
             val required = totalBytes ?: DISK_SAFETY_MARGIN
             check(parent.usableSpace >= (required - startingBytes).coerceAtLeast(0L) + DISK_SAFETY_MARGIN) {
                 "Not enough free storage to install this model"
