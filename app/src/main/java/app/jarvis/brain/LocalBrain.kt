@@ -80,14 +80,26 @@ object LocalBrain {
         return ResolvedModel(specialist, spec.profileId, projectorFile = projector, modelRoot = root)
     }
 
+    private fun releaseLoadedModel() {
+        runCatching { brain?.unload() }
+        brain = null
+        loadedModelPath = null
+        loadedProjectorPath = null
+        loadedProfileId = null
+    }
+
     private fun ensureLoaded(context: Context, profileId: String): String? {
         val resolved = resolve(context, profileId)
         if (resolved.unavailableReason != null) {
+            releaseLoadedModel()
             lastStatus = "UNAVAILABLE: ${resolved.unavailableReason}"
             return "ERROR: ${resolved.unavailableReason}"
         }
-        val modelFile = resolved.file
-            ?: return "ERROR: No offline model is configured for ${resolved.profileId}."
+        val modelFile = resolved.file ?: run {
+            releaseLoadedModel()
+            lastStatus = "UNAVAILABLE: No offline model is configured for ${resolved.profileId}."
+            return "ERROR: No offline model is configured for ${resolved.profileId}."
+        }
 
         val projectorPath = resolved.projectorFile?.absolutePath
         if (brain != null && loadedModelPath == modelFile.absolutePath && loadedProjectorPath == projectorPath) {
@@ -100,12 +112,14 @@ object LocalBrain {
         // Avoid hashing multi-gigabyte model files on every generation request.
         val installer = OfflineModelInstaller(resolved.modelRoot)
         if (!installer.isInstalled(profileId, OfflineModelInstaller.Component.MODEL)) {
+            releaseLoadedModel()
             lastStatus = "UNAVAILABLE: ${resolved.profileId} model failed SHA-256 verification."
             return "ERROR: ${resolved.profileId} offline model failed SHA-256 verification. Reinstall it from Settings → Offline model library."
         }
         if (resolved.projectorFile != null &&
             !installer.isInstalled(profileId, OfflineModelInstaller.Component.PROJECTOR)
         ) {
+            releaseLoadedModel()
             lastStatus = "UNAVAILABLE: VISION projector failed SHA-256 verification."
             return "ERROR: VISION projector failed SHA-256 verification. Reinstall VISION from Settings → Offline model library."
         }
