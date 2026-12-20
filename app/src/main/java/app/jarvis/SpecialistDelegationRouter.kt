@@ -10,31 +10,29 @@ data class SpecialistDelegation(
 /**
  * Conservative, deterministic JARVIS hand-off policy.
  *
- * It only delegates when a request contains clear specialist-task signals.
- * Ambiguous everyday conversation remains with JARVIS. Manual profile
- * selection always takes precedence and is handled before this policy.
+ * Only clear specialist-task signals trigger delegation. Overlapping phrases
+ * must not inflate a category's score, and ties remain with JARVIS.
  */
 object SpecialistDelegationRouter {
     private val signals = linkedMapOf(
         "friday" to listOf(
             "write code", "write a program", "write a function", "implement",
             "debug", "debugging", "fix this code", "code review", "refactor",
-            "kotlin", "java code", "python code", "javascript", "typescript",
-            "compile error", "stack trace", "gradle", "android code", "api endpoint",
-            "unit test", "software architecture"
+            "kotlin", "java code", "python code", "python program", "javascript",
+            "typescript", "compile error", "stack trace", "gradle", "android code",
+            "api endpoint", "unit test", "software architecture"
         ),
         "ultron" to listOf(
-            "research", "research this", "find sources", "verify this claim",
-            "fact check", "fact-check", "compare the evidence", "latest news",
-            "current events", "scientific evidence", "market analysis",
-            "competitor analysis", "investigate", "source analysis", "deep dive"
+            "research", "find sources", "verify this claim", "fact check",
+            "compare the evidence", "latest news", "current events",
+            "scientific evidence", "market analysis", "competitor analysis",
+            "investigate", "source analysis", "deep dive"
         ),
         "edith" to listOf(
-            "make a plan", "plan my", "create a roadmap", "roadmap",
-            "prioritise", "prioritize", "schedule my", "organise my",
-            "organize my", "break this into steps", "milestones",
-            "project timeline", "weekly schedule", "daily schedule",
-            "help me plan", "execution plan"
+            "make a plan", "plan my", "create a roadmap", "prioritise",
+            "prioritize", "schedule my", "organise my", "organize my",
+            "break this into steps", "milestones", "project timeline",
+            "weekly schedule", "daily schedule", "help me plan", "execution plan"
         ),
         "ava" to listOf(
             "teach me", "explain this concept", "help me learn", "learning plan",
@@ -46,6 +44,7 @@ object SpecialistDelegationRouter {
 
     fun route(message: String, hasImage: Boolean = false): SpecialistDelegation? {
         if (hasImage) return SpecialistDelegation("vision", "image analysis")
+
         val text = message.lowercase(Locale.ROOT)
             .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
             .replace(Regex("\\s+"), " ")
@@ -54,14 +53,13 @@ object SpecialistDelegationRouter {
 
         val ranked = signals.map { (profile, phrases) ->
             profile to phrases.count { phrase ->
-                val normalized = phrase.lowercase(Locale.ROOT)
-                text.contains(normalized)
+                text.contains(phrase.lowercase(Locale.ROOT))
             }
         }.sortedByDescending { it.second }
 
         val best = ranked.firstOrNull() ?: return null
         val runnerUp = ranked.getOrNull(1)?.second ?: 0
-        if (best.second == 0 || best.second < 1 || best.second == runnerUp) return null
+        if (best.second == 0 || best.second == runnerUp) return null
 
         val reason = when (best.first) {
             "friday" -> "software engineering"
