@@ -4,7 +4,9 @@ import android.app.Activity
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.view.View
 import android.widget.Button
+import android.app.AlertDialog
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -27,6 +29,7 @@ class OfflineModelsActivity : Activity() {
     private lateinit var storageLine: TextView
     private val statusViews = mutableMapOf<String, TextView>()
     private val actionButtons = mutableMapOf<String, Button>()
+    private val removeButtons = mutableMapOf<String, Button>()
     private val cancelRequested = AtomicBoolean(false)
     @Volatile private var activeProfile: String? = null
     @Volatile private var worker: Thread? = null
@@ -59,6 +62,7 @@ class OfflineModelsActivity : Activity() {
         body.removeAllViews()
         statusViews.clear()
         actionButtons.clear()
+        removeButtons.clear()
 
         body.addView(TextView(this).apply {
             text = "VELOCITY"
@@ -167,6 +171,13 @@ class OfflineModelsActivity : Activity() {
         }
         actionButtons[profile.id] = button
         card.addView(button, LinearLayout.LayoutParams(-1, -2))
+
+        val remove = Button(this).apply {
+            text = "REMOVE OFFLINE FILES"
+            setOnClickListener { confirmRemove(profile.id) }
+        }
+        removeButtons[profile.id] = remove
+        card.addView(remove, LinearLayout.LayoutParams(-1, -2))
         body.addView(card)
         refreshProfileStatus(profile.id)
     }
@@ -183,6 +194,62 @@ class OfflineModelsActivity : Activity() {
             else -> "Not installed · online specialist can still be used"
         }
         statusViews[profileId]?.text = label
+        val hasFiles = model.exists() || projector?.exists() == true ||
+            File(modelRoot, assets.model.relativePath + ".part").exists() ||
+            assets.projector?.let { File(modelRoot, it.relativePath + ".part").exists() } == true
+        removeButtons[profileId]?.visibility = if (hasFiles) View.VISIBLE else View.GONE
+    }
+
+    private fun confirmRemove(profileId: String) {
+        if (worker?.isAlive == true) {
+            Toast.makeText(this, "Wait for the current model operation to finish.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Remove ${profileId.uppercase()} offline files?")
+            .setMessage("This removes the downloaded model and any partial download for this specialist. Online inference is not affected.")
+            .setNegativeButton("KEEP", null)
+            .setPositiveButton("REMOVE") { _, _ -> removeOfflineFiles(profileId) }
+            .show()
+    }
+
+    private fun removeOfflineFiles(profileId: String) {
+        if (worker?.isAlive == true) return
+        activeProfile = profileId
+        removeButtons[profileId]?.isEnabled = false
+        worker = Thread {
+            try {
+                LocalBrain.unload()
+                val assets = OfflineModelCatalog.forProfile(profileId)
+                val files = mutableListOf(
+                    File(modelRoot, assets.model.relativePath),
+                    File(modelRoot, assets.model.relativePath + ".part")
+                )
+                assets.projector?.let {
+                    files += File(modelRoot, it.relativePath)
+                    files += File(modelRoot, it.relativePath + ".part")
+                }
+                val failures = files.filter { it.exists() && !it.delete() }
+                check(failures.isEmpty()) { "Could not remove: ${failures.joinToString { it.name }}" }
+                runOnUiThread {
+                    Toast.makeText(this, "${profileId.uppercase()} offline files removed.", Toast.LENGTH_SHORT).show()
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    statusViews[profileId]?.text = "Removal failed: ${error.message ?: error.javaClass.simpleName}"
+                }
+            } finally {
+                activeProfile = null
+                runOnUiThread {
+                    removeButtons[profileId]?.isEnabled = true
+                    refreshProfileStatus(profileId)
+                    refreshStorage()
+                }
+            }
+        }.apply {
+            name = "velocity-model-remove"
+            start()
+        }
     }
 
     private fun refreshStorage() {
