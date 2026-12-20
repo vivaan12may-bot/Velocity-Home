@@ -42,7 +42,7 @@ internal object PhoneIntentInterpreter {
             append("'What can FRIDAY do?' => none; 'Ask ULTRON to research this claim' => delegate ultron; ")
             append("'I should ask EDITH to plan this sometime' => none. ")
             append("JSON formats: {\"action\":\"open_app\",\"name\":\"YouTube\"}; ")
-            append("{\"action\":\"app_task\",\"app_name\":\"Instagram\",\"goal\":\"Open direct messages, find babyyy, and type the requested message without sending it\"}; )
+            append("{\"action\":\"app_task\",\"app_name\":\"Instagram\",\"goal\":\"Open direct messages, find babyyy, and type the requested message without sending it\"}; ")
             append("{\"action\":\"tap_type\",\"visible_label\":\"Search\",\"text\":\"Avengers\"}; ")
             append("{\"action\":\"call_contact\",\"contact_name\":\"Mum\"}; ")
             append("{\"action\":\"message_contact\",\"contact_name\":\"Dad\",\"message\":\"I will be home soon\"}; ")
