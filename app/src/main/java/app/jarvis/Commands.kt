@@ -53,6 +53,7 @@ sealed class Action {
     data class TapText(val label: String) : Action()
     data class TypeText(val text: String) : Action()
     data object SubmitSearch : Action()
+    data class PlayVideoResult(val position: Int) : Action()
 }
 
 // Everything below is matched against normalize()d text (lower case, same length as what was said),
@@ -79,6 +80,7 @@ private val TASK_WORDS = Regex("""^(?:the|my|that|this)\s+|\s+(?:task|to-?do|ite
 /** "let's plan tomorrow", "plan for tomorrow", "plan my tomorrow". */
 private val PHONE_BACK = Regex("""^(?:go\s+)?back(?:\s+please)?$""")
 private val PHONE_HOME = Regex("""^(?:go\s+)?home(?:\s+please)?$|^(?:return\s+to\s+the\s+)?home\s+screen$""")
+private val PHONE_PLAY_VIDEO = Regex("""^(?:play|open|tap) the? ?(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th) (?:video|result)$""")
 private val PHONE_TAP = Regex("""^(?:tap|click|press) (?:on )?(?:the )?(.+)$""")
 private val PHONE_TYPE = Regex("""^(?:type|enter|write) (?:this )?(?:text )?[: ]+(.+)$""")
 private val PHONE_SUBMIT_SEARCH = Regex("""^(?:submit|run) (?:the )?search$|^(?:search|go) now$""")
@@ -341,6 +343,7 @@ fun parseCommand(spoken: String, today: LocalDate = LocalDate.now(), now: LocalD
     if (PHONE_HOME.matches(n)) return Action.GoHome
     if (PHONE_READ.matches(n)) return Action.ReadScreen
     if (PHONE_SUBMIT_SEARCH.matches(n)) return Action.SubmitSearch
+    PHONE_PLAY_VIDEO.find(n)?.let { m -> return Action.PlayVideoResult(when (m.groupValues[1]) { "first", "1st" -> 1; "second", "2nd" -> 2; "third", "3rd" -> 3; "fourth", "4th" -> 4; else -> 5 }) }
     PHONE_TAP.find(n)?.let { return Action.TapText(cutCommand(text, it, 1).removePrefix("the ")) }
     PHONE_TYPE.find(n)?.let { return Action.TypeText(cutCommand(text, it, 1)) }
     PHONE_SCROLL.find(n)?.let { return Action.Scroll(it.groupValues[1]) }
@@ -459,6 +462,7 @@ fun confirmation(a: Action): String = when (a) {
     is Action.TapText -> "Tapping ${a.label}, sir."
     is Action.TypeText -> "Typing your text into the focused field, sir."
     Action.SubmitSearch -> "Submitting the visible search, sir."
+    is Action.PlayVideoResult -> "Opening video result ${a.position}, sir."
 }
 
 /** Decides when someone has finished talking, from the loudness of each short frame of sound. */
