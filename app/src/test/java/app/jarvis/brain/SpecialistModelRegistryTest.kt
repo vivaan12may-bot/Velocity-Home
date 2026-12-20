@@ -55,4 +55,17 @@ class SpecialistModelRegistryTest {
             SpecialistModelRegistry.forProfile("unknown")
         }
     }
+    @Test
+    fun everyProfileMapsToItsDedicatedOnlineGatewayModel() {
+        val expected = mapOf(
+            "jarvis" to "google/gemini-3.6-flash",
+            "ultron" to "deepseek/deepseek-v4.1-flash-1214",
+            "friday" to "anthropic/claude-sonnet-5.5",
+            "ava" to "google/gemini-3.5-flash-lite",
+            "edith" to "deepseek/deepseek-v4.1-flash-1017",
+            "vision" to "qwen/qwen3.7-flash"
+        )
+        assertEquals(expected, SpecialistModelRegistry.all().associate { it.profileId to it.onlineModelId })
+    }
+
 }
