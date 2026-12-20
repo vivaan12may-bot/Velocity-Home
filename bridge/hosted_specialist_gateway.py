@@ -80,7 +80,7 @@ class Handler(BaseHTTPRequestHandler):
             prompt = body.get("prompt")
             image = body.get("image_base64")
             mime = body.get("image_mime_type", "image/jpeg")
-            if profile_id not in ONLINE_SPECIALIST_MODELS:
+            if not isinstance(profile_id, str) or profile_id not in ONLINE_SPECIALIST_MODELS:
                 self.respond(400, {"error": "unknown specialist"})
                 return
             if image is not None and profile_id != "vision":
