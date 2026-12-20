@@ -398,8 +398,10 @@ class WatcherService : AccessibilityService() {
                         else main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
                     }
                     "type" -> {
-                        if (typeIntoFocusedField(next.text)) main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 650)
-                        else {
+                        if (typeIntoFocusedField(next.text)) {
+                            phoneTaskToken++
+                            Live.line(ChatLine("jarvis", "positive", "I typed the requested text into the focused field. Please review it; I did not send or submit it."), Store(this).activeChat().id)
+                        } else {
                             phoneTaskToken++
                             Live.line(ChatLine("jarvis", "caution", "I could not identify one safe text field, so I stopped without typing."), Store(this).activeChat().id)
                         }
