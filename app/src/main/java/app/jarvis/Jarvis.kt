@@ -3,6 +3,7 @@ package app.jarvis
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -426,6 +427,25 @@ class Jarvis(context: Context) {
         Action.Listen -> if (VoiceService.current?.dictate() != null) null else "The microphone is off, sir. You can turn it on from the home screen."
         Action.ListenPlan -> if (VoiceService.current?.dictate(plan = true) != null) null else "The microphone is off, sir. You can turn it on from the home screen."
         is Action.OpenApp -> openInstalledApp(a.name)
+        is Action.CallNumber -> try {
+            ctx.startActivity(
+                Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", a.number, null))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            null
+        } catch (_: ActivityNotFoundException) {
+            "I could not find an Android dialler to open, sir."
+        }
+        is Action.MessageNumber -> try {
+            ctx.startActivity(
+                Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", a.number, null))
+                    .putExtra("sms_body", a.message)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            null
+        } catch (_: ActivityNotFoundException) {
+            "I could not find an SMS app to open, sir."
+        }
         Action.ReadScreen -> WatcherService.readVisibleScreen()?.let { "Visible screen text (kept on this device):\n$it" }
             ?: "I cannot read the current screen. Make sure the VELOCITY Accessibility Service is enabled and a screen is open, sir."
         Action.GoBack, Action.GoHome, is Action.Scroll ->
