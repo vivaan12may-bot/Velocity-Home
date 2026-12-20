@@ -235,11 +235,13 @@ class Jarvis(context: Context) {
                     // Automatic dual-brain routing: prefer this profile's exact online model.
                     // If the authenticated bridge/provider is unavailable, use only this profile's
                     // dedicated offline model. A running response is never interrupted by a link change.
+                    val expectedOnlineModel = app.jarvis.brain.SpecialistModelRegistry
+                        .forProfile(profile.id).onlineModelId
                     val onlineReply = if (cfg.specialistGatewayUrl.isNotBlank() && specialistBridge.isUp()) {
                         runCatching {
                             specialistBridge.specialistChat(profile.id, prompt, imageBase64, imageMimeType)
                         }.getOrNull()?.takeIf {
-                            it.text.isNotBlank() && it.modelId.isNotBlank() &&
+                            it.text.isNotBlank() && it.modelId == expectedOnlineModel &&
                                 !it.text.startsWith("ERROR:", ignoreCase = true)
                         }
                     } else null
