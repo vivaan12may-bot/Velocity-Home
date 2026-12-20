@@ -64,13 +64,22 @@ class OfflineModelInstaller(private val modelsDirectory: File) {
                 if (existingBytes > 0L) setRequestProperty("Range", "bytes=$existingBytes-")
             }
             connection.connect()
-            check(connection.url.protocol == "https") { "Model download redirected away from HTTPS" }
+            check(connection.url.protocol == "https" && isApprovedHost(connection.url.host)) {
+                "Model download redirected to an unapproved host"
+            }
 
             val code = connection.responseCode
             check(code == HttpURLConnection.HTTP_OK || code == HttpURLConnection.HTTP_PARTIAL) {
                 "Model server returned HTTP $code"
             }
             val append = existingBytes > 0L && code == HttpURLConnection.HTTP_PARTIAL
+            if (append) {
+                val range = connection.getHeaderField("Content-Range").orEmpty()
+                val rangeStart = Regex("^bytes (\\d+)-").find(range)?.groupValues?.getOrNull(1)?.toLongOrNull()
+                check(rangeStart == existingBytes) { "Model server returned an unexpected resume offset" }
+            }
+            if (!append && partial.exists()) check(partial.delete()) { "Cannot restart partial model download" }
+
             val startingBytes = if (append) existingBytes else 0L
             val responseBytes = connection.contentLengthLong.takeIf { it >= 0L }
             val totalBytes = asset.expectedBytes ?: responseBytes?.let { it + startingBytes }
@@ -78,8 +87,6 @@ class OfflineModelInstaller(private val modelsDirectory: File) {
             check(parent.usableSpace >= (required - startingBytes).coerceAtLeast(0L) + DISK_SAFETY_MARGIN) {
                 "Not enough free storage to install this model"
             }
-
-            if (!append && partial.exists()) check(partial.delete()) { "Cannot restart partial model download" }
 
             connection.inputStream.use { input ->
                 FileOutputStream(partial, append).use { output ->
@@ -150,6 +157,11 @@ class OfflineModelInstaller(private val modelsDirectory: File) {
             }
         }
         return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun isApprovedHost(host: String): Boolean {
+        val normalized = host.lowercase(java.util.Locale.ROOT)
+        return normalized == "huggingface.co" || normalized.endsWith(".huggingface.co") || normalized.endsWith(".hf.co")
     }
 
     private fun isSafeRelativePath(path: String): Boolean {
