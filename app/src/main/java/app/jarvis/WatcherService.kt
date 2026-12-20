@@ -347,6 +347,92 @@ class WatcherService : AccessibilityService() {
         return true
     }
 
+    /** Launches an app, then repeatedly observes its UI and asks the offline brain for one safe next step. */
+    private fun startAppTask(appName: String, goal: String): Boolean {
+        if (appName.isBlank() || appName.length > 80 || goal.isBlank() || goal.length > 700) return false
+        val query = normalize(appName).removeSuffix(" app").trim()
+        val matches = runCatching {
+            packageManager.getInstalledApplications(0).mapNotNull { info ->
+                val launch = packageManager.getLaunchIntentForPackage(info.packageName) ?: return@mapNotNull null
+                val label = packageManager.getApplicationLabel(info).toString()
+                Triple(label, info.packageName, launch)
+            }.filter { (label, _, _) ->
+                val normalized = normalize(label)
+                normalized == query || normalized.startsWith(query) || query.startsWith(normalized)
+            }
+        }.getOrDefault(emptyList())
+        if (matches.size != 1) return false
+        val (label, targetPackage, launch) = matches.single()
+        val token = ++phoneTaskToken
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { startActivity(launch) }.onFailure { return false }
+        main.postDelayed({ continueAppTask(token, targetPackage, label, goal, 0, 0) }, 900)
+        return true
+    }
+
+    private fun continueAppTask(token: Int, targetPackage: String, appLabel: String, goal: String, step: Int, retries: Int) {
+        if (token != phoneTaskToken) return
+        if (step >= 16 || retries >= 24) {
+            phoneTaskToken++
+            Live.line(ChatLine("jarvis", "caution", "I stopped the app task because I could not safely verify the next screen. Nothing was sent or published."), Store(this).activeChat().id)
+            return
+        }
+        val root = rootInActiveWindow
+        if (root?.packageName?.toString() != targetPackage) {
+            main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
+            return
+        }
+        val snapshot = visibleScreenText().orEmpty()
+        if (snapshot.isBlank()) {
+            main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
+            return
+        }
+        val profileId = runCatching { AIProfile.current(this).id }.getOrDefault("jarvis")
+        thread {
+            val next = PhoneIntentInterpreter.nextAppStep(this, profileId, appLabel, goal, snapshot)
+            main.post {
+                if (token != phoneTaskToken) return@post
+                when (next?.action) {
+                    "tap" -> {
+                        if (tapVisibleLabel(next.target)) main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 650)
+                        else main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
+                    }
+                    "type" -> {
+                        if (typeIntoFocusedField(next.text)) {
+                            if (next.purpose == "search") {
+                                main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 650)
+                            } else {
+                                phoneTaskToken++
+                                Live.line(ChatLine("jarvis", "positive", "I typed the requested text into the focused field. Please review it; I did not send or submit it."), Store(this).activeChat().id)
+                            }
+                        } else {
+                            phoneTaskToken++
+                            Live.line(ChatLine("jarvis", "caution", "I could not identify one safe text field, so I stopped without typing."), Store(this).activeChat().id)
+                        }
+                    }
+                    "scroll" -> {
+                        val moved = WatcherService.runPhoneControl(Action.Scroll(next.direction))
+                        if (moved) main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 650)
+                        else phoneTaskToken++
+                    }
+                    "wait" -> main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 650)
+                    "done" -> {
+                        phoneTaskToken++
+                        Live.line(ChatLine("jarvis", "positive", "The requested app task is complete. I did not send or publish anything."), Store(this).activeChat().id)
+                    }
+                    "ask" -> {
+                        phoneTaskToken++
+                        Live.line(ChatLine("jarvis", "caution", next.message), Store(this).activeChat().id)
+                    }
+                    else -> {
+                        phoneTaskToken++
+                        Live.line(ChatLine("jarvis", "caution", "I could not safely plan the next step from this screen. Nothing was sent or published."), Store(this).activeChat().id)
+                    }
+                }
+            }
+        }
+    }
+
     private fun cancelPhoneTask(): Boolean {
         phoneTaskToken++
         return true
@@ -355,7 +441,7 @@ class WatcherService : AccessibilityService() {
     /** Tap one uniquely named visible control; sensitive action labels are deliberately refused. */
     private fun tapVisibleLabel(label: String): Boolean {
         val root = rootInActiveWindow ?: return false
-        val blocked = Regex("""\b(send|delete|remove|buy|purchase|pay|transfer|confirm|share|post|publish|call|place order|subscribe)\b""", RegexOption.IGNORE_CASE)
+        val blocked = Regex("""\b(send|submit|delete|remove|buy|purchase|pay|transfer|confirm|share|post|publish|call|place order|subscribe)\b""", RegexOption.IGNORE_CASE)
         if (blocked.containsMatchIn(label)) return false
         val wanted = normalize(label).trim()
         if (wanted.isBlank()) return false
@@ -364,7 +450,7 @@ class WatcherService : AccessibilityService() {
         queue.add(root)
         while (queue.isNotEmpty()) {
             val node = queue.removeFirst()
-            val words = listOfNotNull(node.text?.toString(), node.contentDescription?.toString()).map { normalize(it).trim() }
+            val words = listOfNotNull(node.text?.toString(), node.contentDescription?.toString(), node.hintText?.toString()).map { normalize(it).trim() }
             if (words.any { it == wanted }) matches.add(node)
             for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
         }
@@ -567,6 +653,7 @@ class WatcherService : AccessibilityService() {
                 Action.SubmitSearch -> service.submitFocusedSearch()
                 is Action.PlayVideoResult -> service.playVisibleVideoResult(action.position)
                 is Action.YouTubeSearchAndPlay -> service.startYoutubeWorkflow(action.query, action.position)
+                is Action.AppTask -> service.startAppTask(action.appName, action.goal)
                 Action.StopPhoneControl -> service.cancelPhoneTask()
                 else -> false
             }

@@ -427,6 +427,7 @@ class Jarvis(context: Context) {
         Action.Listen -> if (VoiceService.current?.dictate() != null) null else "The microphone is off, sir. You can turn it on from the home screen."
         Action.ListenPlan -> if (VoiceService.current?.dictate(plan = true) != null) null else "The microphone is off, sir. You can turn it on from the home screen."
         is Action.OpenApp -> openInstalledApp(a.name)
+        is Action.AppTask -> if (WatcherService.runUiAction(a)) null else "I could not start app control. Enable VELOCITY Accessibility in Android Settings and make sure the app is installed, sir."
         is Action.CallNumber -> try {
             ctx.startActivity(
                 Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", a.number, null))

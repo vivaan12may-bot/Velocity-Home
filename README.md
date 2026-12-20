@@ -120,3 +120,13 @@ Everything stays on your phone and, if you run the bridge, your own PC. The acce
 ## Licence
 
 [MIT](LICENSE)
+
+## Shared app intelligence and accessibility automation
+
+VELOCITY's six AI profiles share one Android app-control engine. A user can request a multi-step task inside an installed app; the engine launches the app, reads the current visible accessibility labels on-device, asks the selected offline specialist for one next step, performs only an allow-listed tap/type/scroll action, and checks the screen again before continuing.
+
+- Enable **VELOCITY Accessibility** in Android Settings before using in-app automation.
+- The planner uses the selected on-device model for screen-aware decisions; visible screen text is not sent to a remote model by this workflow.
+- It stops when the screen cannot be understood, an action is ambiguous, or a safe editable field cannot be verified.
+- It does not send messages, submit forms, publish posts, share content, delete data, purchase items, make calls, transfer money, or change security settings. It can prepare text in a verified field for the user to review.
+- App interfaces and accessibility labels change between versions. This is adaptive automation, not a guarantee that every app or screen is supported. Apps that expose little accessibility information may require dedicated adapters or user guidance.

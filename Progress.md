@@ -1,0 +1,90 @@
+# VELOCITY — Project Progress
+
+Last updated: 2026-12-20
+Repository: https://github.com/vivaan12may-bot/Velocity-Home
+Current branch: `feature/shared-app-intelligence-engine`
+
+## Current task: Shared app intelligence and UI automation
+
+**Goal:** Let all six VELOCITY AI profiles use one shared, screen-aware Android accessibility engine to complete bounded multi-step tasks inside installed apps instead of merely launching the app.
+
+### Existing capability discovered
+- [x] Android AccessibilityService `WatcherService` is already registered in the manifest and has screen-tree access.
+- [x] Existing controls can read visible screen text, tap uniquely labelled controls, type into a uniquely focused non-password field, and scroll.
+- [x] Existing one-shot phone intent interpreter supports opening apps, tapping, typing, and a dedicated YouTube workflow.
+- [x] Accessibility service settings XML already requests window/content/scroll events and gesture support.
+
+### Implemented on this branch
+- [x] Added `Action.AppTask` to represent an app name and user goal.
+- [x] Extended phone intent interpretation to recognise multi-step in-app tasks.
+- [x] Added an offline-only next-step planner that receives the current visible accessibility text and returns one allow-listed action.
+- [x] Added an iterative app workflow to `WatcherService`: launch app, wait for its window, observe screen, plan one action, execute, and re-observe.
+- [x] Included visible hint text when resolving uniquely labelled controls.
+- [x] Added safety boundaries: no sending/submitting, posting/publishing, sharing, deleting, purchases/payments/transfers, calls, credential access, or security-setting changes.
+- [x] Documented the feature and its Android Accessibility requirement in README.
+
+### Verification status
+- [ ] Kotlin compilation and unit tests have not yet run on this branch.
+- [ ] Android debug APK build has not yet passed.
+- [ ] No device test has been performed.
+- [ ] Instagram navigation has not yet been validated against the current Instagram UI/accessibility tree.
+- [ ] Other app compatibility is not yet verified.
+
+### Current implementation constraints / risks
+- The planner uses the currently selected local specialist model, so the required offline model must be installed and usable.
+- Automation depends on app-provided accessibility labels and visible text. Some screens/apps expose incomplete or changing accessibility trees.
+- The current task loop is bounded to 16 successful actions and 24 retries per step.
+- Typing is limited to a uniquely focused, enabled, non-password editable field.
+- The feature deliberately stops before sending or publishing; the user reviews and performs consequential actions.
+- Dedicated app adapters may be needed for screens that do not expose useful accessibility semantics.
+
+### Next actions
+- [ ] Review the branch diff and resolve any Kotlin/API issues.
+- [ ] Add unit tests for action parsing/policy where testable without Android UI.
+- [ ] Open a PR and run Android CI.
+- [ ] Fix all build/test failures and verify a debug APK is produced.
+- [ ] Device-test Instagram: open DMs, find a named conversation, and type a draft without sending.
+- [ ] Test at least one additional app and verify safe stop/recovery behavior.
+- [ ] Update this file after every meaningful implementation, test, workflow, artifact, or merge-state change.
+
+## Related ongoing work
+- Six independent offline wake-word models remain tracked separately in PR #12: https://github.com/vivaan12may-bot/Velocity-Home/pull/12
+- PR #12 must not be merged until six model assets are generated, evaluated, packaged, and Android CI passes.
+- This app-intelligence branch was created from `main` to keep the feature independently reviewable; it does not include the unmerged wake-model PR changes.
+
+## Continuation instructions
+Read this file, inspect the current branch/PR and latest Actions runs, then continue implementation without asking the user to repeat requirements. Keep verified and unverified status distinct. Do not claim universal app compatibility or successful device testing without evidence.
+
+
+### Latest implementation update (2026-12-20)
+- Added PR #13: https://github.com/vivaan12may-bot/Velocity-Home/pull/13 (draft, open, unmerged).
+- Added a shared app-task action and connected it to the existing AccessibilityService.
+- The app workflow now launches a uniquely matched installed app, waits for its active window, observes visible accessibility text, asks the selected local specialist model for one next action, then re-observes after a tap/type/scroll.
+- Added a strict on-device step planner. Visible screen text is not sent to a remote model in this workflow.
+- Added explicit submit-control blocking in addition to send/publish/share/delete/payment/call protections.
+- README and this Progress.md describe the intended behaviour and limitations.
+- No Android CI run, Kotlin compilation, unit test, APK artifact, or phone validation has yet been confirmed for PR #13. Do not call the feature complete.
+
+
+### Latest implementation refinement (2026-12-20)
+- App task text entry now stops immediately after typing and tells the user to review; the engine does not continue to another action after preparing a draft.
+- The intent and step-planning prompts now require exact user-provided message text and forbid inventing a message when none was dictated.
+- The tap policy explicitly blocks visible controls labelled as submit.
+- PR #13 is no longer draft. Android workflow run `50657724421` is in progress; setup, Python regression tests, Java/Android SDK setup, Android package installation, and pinned llama.cpp restoration have passed. Unit tests and debug APK build are currently running.
+- This run was triggered at PR creation; keep checking the actual PR head and ensure the final verification corresponds to the latest code.
+
+
+### CI and safety re-check (2026-12-20)
+- Added a hard stop after successful text entry: VELOCITY reports that the text was prepared and asks the user to review; it does not continue the workflow after typing.
+- Tightened the intent prompts so missing message content is never invented; if no exact message was dictated, the workflow must ask instead of typing.
+- Removed a duplicate `Action.AppTask` branch found during static diff review.
+- Added the explicit submit-label block to the accessibility tap guard.
+- PR #13 latest head: `eefe35dc2dd35df1f8a5b1da081a7f03bb416bb6`; PR is open, ready for review, and unmerged.
+- Android CI runs are being triggered for successive commits. Latest run `50657908360` is queued; earlier runs `50657890362`, `50657870245`, `50657838722`, `50657819486`, and `50657768980` are in progress. The original run `50657724421` is also still in progress at the last poll. Final results must be checked against the latest head, not assumed from an older run.
+
+
+### Workflow sequencing refinement (2026-12-20)
+- Distinguished navigation/search text from final draft text. Search queries can be typed and the workflow can continue to the next visible screen; final draft text stops the workflow for user review.
+- This is necessary for tasks such as searching an inbox for a conversation before entering the final message.
+- Latest code commits: `bf880a7d03b9f42e29c52bf5b8859707493c38b2` (planner distinction) and `bb4fa442135ecf57b0cedae83902279d1349dcfa` (workflow behaviour).
+- Android CI still needs to be rechecked against the latest head; older concurrent runs may not include these newest changes.

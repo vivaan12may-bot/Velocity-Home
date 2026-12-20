@@ -46,6 +46,8 @@ sealed class Action {
     data class SetSchedule(val blocks: List<Block>, val date: String? = null) : Action()
     /** Opens one uniquely matched installed app with a launcher activity. */
     data class OpenApp(val name: String) : Action()
+    /** A bounded, screen-aware task in an installed app; never sends or publishes. */
+    data class AppTask(val appName: String, val goal: String) : Action()
     data object GoBack : Action()
     data object GoHome : Action()
     data class Scroll(val direction: String) : Action()
@@ -500,6 +502,7 @@ fun confirmation(a: Action): String = when (a) {
     Action.PlanTomorrow -> "Let us plan tomorrow, sir."
     is Action.SetSchedule -> "I have written the hourly plan, sir."
     is Action.OpenApp -> "Opening ${a.name}, sir."
+    is Action.AppTask -> "Opening ${a.appName} and working through the requested steps. I will stop before sending or publishing anything."
     is Action.CallNumber -> "Opening the dialler for ${a.number}. Review the number and tap Call yourself, sir."
     is Action.MessageNumber -> "Opening the message composer for ${a.number}. Review the recipient and message, then tap Send yourself, sir."
     is Action.CallContact -> "Finding ${a.name} in your contacts, sir."
