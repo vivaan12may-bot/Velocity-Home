@@ -73,6 +73,19 @@ class OfflineModelInstallerTest {
     }
 
     @Test
+    fun installerRejectsPresentButCorruptedModelFiles() {
+        val root = Files.createTempDirectory("velocity-models-corrupt").toFile()
+        try {
+            val target = root.resolve(OfflineModelCatalog.forProfile("jarvis").model.relativePath)
+            target.parentFile.mkdirs()
+            target.writeText("not a real GGUF model")
+            assertFalse(OfflineModelInstaller(root).isInstalled("jarvis"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun installedBytesExcludesResumablePartialDownloads() {
         val root = Files.createTempDirectory("velocity-models-size").toFile()
         try {
