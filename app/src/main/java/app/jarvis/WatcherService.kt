@@ -433,7 +433,7 @@ class WatcherService : AccessibilityService() {
         if (!node.isEditable || node.isPassword || !node.isFocused) return false
         val hint = listOfNotNull(node.text?.toString(), node.contentDescription?.toString(), node.hintText?.toString()).joinToString(" ").lowercase()
         if ("search" !in hint) return false
-        return node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_IME_ENTER)
+        return node.performAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
     }
 
     private fun clearOverlay() {
