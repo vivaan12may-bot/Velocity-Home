@@ -7,11 +7,20 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 data class Reply(val tone: String, val text: String, val actions: List<Action>)
+data class OnlineBrainReply(val text: String, val modelId: String)
 
 /** Talks to bridge/server.py on the PC over Tailscale. Blocking: call off the main thread. */
-class Bridge(private val base: String) {
+class Bridge(private val base: String, private val requireHttps: Boolean = false) {
+    private fun endpoint(path: String): URL {
+        val url = URL(base + path)
+        require(!requireHttps || url.protocol.equals("https", ignoreCase = true)) {
+            "The hosted specialist gateway must use HTTPS."
+        }
+        return url
+    }
+
     private fun post(path: String, body: String, timeoutMs: Int): String {
-        val c = URL(base + path).openConnection() as HttpURLConnection
+        val c = endpoint(path).openConnection() as HttpURLConnection
         try {
             c.requestMethod = "POST"
             c.doOutput = true
@@ -29,7 +38,7 @@ class Bridge(private val base: String) {
 
     /** True when the bridge answers quickly; Claude itself may still fail on a chat. */
     fun isUp(): Boolean = runCatching {
-        val c = URL("$base/health").openConnection() as HttpURLConnection
+        val c = endpoint("/health").openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 2_000
             c.readTimeout = 2_000
@@ -60,6 +69,24 @@ class Bridge(private val base: String) {
         val body = JSONObject().put("message", message).put("context", context).put("session", session)
         val o = JSONObject(post("/chat", body.toString(), 120_000))
         return Reply(o.getString("tone"), o.getString("text"), actions(o.optJSONArray("actions")))
+    }
+
+    /** Uses the profile's allowlisted online model. The API key never leaves bridge/server.py. */
+    fun specialistChat(
+        profileId: String,
+        prompt: String,
+        imageBase64: String? = null,
+        imageMimeType: String = "image/jpeg"
+    ): OnlineBrainReply {
+        val body = JSONObject()
+            .put("profile_id", profileId)
+            .put("prompt", prompt)
+        if (imageBase64 != null) {
+            body.put("image_base64", imageBase64)
+            body.put("image_mime_type", imageMimeType)
+        }
+        val response = JSONObject(post("/specialist", body.toString(), 95_000))
+        return OnlineBrainReply(response.getString("text"), response.getString("model"))
     }
 
     /** The bridge has already filtered these; anything unknown here is still ignored. */

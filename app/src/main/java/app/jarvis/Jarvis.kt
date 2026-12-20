@@ -22,6 +22,10 @@ object Live {
     val lines = CopyOnWriteArraySet<(ChatLine, String) -> Unit>()
     val tasks = CopyOnWriteArraySet<() -> Unit>()
     val appearance = CopyOnWriteArraySet<() -> Unit>()
+    val brainStatusLines = CopyOnWriteArraySet<(String) -> Unit>()
+
+    @Volatile var brainStatus: String = "BRAIN: WAITING"
+        private set
 
     @Volatile var voice = VoiceState.IDLE
     @Volatile var answer: ((String) -> Boolean)? = null
@@ -34,6 +38,11 @@ object Live {
     fun tasksChanged() = onMain { tasks.forEach { it() } }
     fun appearanceChanged() = onMain {
         appearance.forEach { it() }
+    }
+
+    fun brainStatusChanged(value: String) = onMain {
+        brainStatus = value
+        brainStatusLines.forEach { it(value) }
     }
 }
 
@@ -98,7 +107,14 @@ class Jarvis(context: Context) {
      * Local Qwen3 handles normal conversation.
      * Recognized commands remain deterministic and are never invented by the model.
      */
-    fun ask(message: String, shown: Boolean, onReply: (String, List<Action>) -> Unit = { _, _ -> }, unreachable: () -> Unit) {
+    fun ask(
+        message: String,
+        shown: Boolean,
+        onReply: (String, List<Action>) -> Unit = { _, _ -> },
+        unreachable: () -> Unit,
+        imageBase64: String? = null,
+        imageMimeType: String = "image/jpeg"
+    ) {
         val understanding = InteractionIntelligence.understand(message)
         val request = understanding.cleanedText
         if (request.isBlank()) return
@@ -139,10 +155,27 @@ class Jarvis(context: Context) {
                         Pair("I couldn't save that memory. " + (saved.exceptionOrNull()?.message ?: "Please try again."), emptyList())
                     }
                 } else {
-                    val command = parseHabit(request, store.habits().map { it.name }, store.todayDate)
-                        ?: parseCommand(request, now = LocalDateTime.now())
+                    val selectedProfile = AIProfile.current(ctx)
+                    val delegation = SpecialistDelegationRouter.routeForActiveProfile(
+                        selectedProfile.id,
+                        request,
+                        hasImage = imageBase64 != null
+                    )
+                    val profile = delegation?.let { handoff ->
+                        AIProfile.profiles.firstOrNull { it.id == handoff.profileId }
+                    } ?: selectedProfile
+                    val routingLabel = delegation?.let { "JARVIS → ${profile.name} · " }.orEmpty()
+                    val edithDraft = if (profile.id == "edith" && imageBase64 == null) {
+                        EdithPlanner.parse(request, store.todayDate, LocalDateTime.now(), cfg.times.wakeFrom)
+                    } else null
+                    val command = if (edithDraft == null) {
+                        parseHabit(request, store.habits().map { it.name }, store.todayDate)
+                            ?: parseCommand(request, now = LocalDateTime.now())
+                    } else null
 
-                    if (command != null) {
+                    if (edithDraft != null) {
+                        Pair(EdithPlanner.apply(store, edithDraft), emptyList())
+                    } else if (command != null) {
                     val failure = perform(command)
                     val reply = if (failure == null) confirmation(command) else failure
                     Pair(reply, listOf(command))
@@ -153,7 +186,6 @@ class Jarvis(context: Context) {
                         "$role: ${line.text}"
                     }
 
-                    val profile = AIProfile.current(ctx)
                     val memoryText = runCatching {
                         val memory = AIMemory(ctx)
                         try {
@@ -166,7 +198,12 @@ class Jarvis(context: Context) {
                     }.getOrDefault("")
                     val prompt = buildString {
                         append("<|im_start|>system\n")
-                        append("You are ${profile.name}, the user's currently selected assistant. ${profile.instruction} ")
+                        append(
+                            "You are ${profile.name}, the VELOCITY specialist handling this request" +
+                                if (delegation != null) " on behalf of JARVIS. " else ". "
+                        )
+                        append(profile.instruction)
+                        append(" ")
                         append("Personality: ${InteractionIntelligence.personalityFor(profile.id)} ")
                         append("Conversational cue estimate: ${understanding.mood.name.lowercase(Locale.ROOT)} (confidence ${understanding.confidence}). ")
                         append("Response adaptation: ${understanding.likelyNeeds} ")
@@ -196,16 +233,56 @@ class Jarvis(context: Context) {
                         append("<|im_start|>assistant\n")
                     }
 
-                    val reply = app.jarvis.brain.LocalBrain.generate(
-                        context = ctx,
-                        prompt = prompt,
-                        maxTokens = 128,
-                        temperature = 0.7f,
-                        topP = 0.9f
-                    )
+                    // Direct phone-to-provider inference needs no hosted gateway.
+                    // If credentials, network, provider access or the model are unavailable,
+                    // use only this profile's dedicated offline model.
+                    val onlineClient = OpenRouterDirectClient(ctx)
+                    val onlineReply = if (onlineClient.hasCredential()) {
+                        runCatching {
+                            onlineClient.specialistChat(profile.id, prompt, imageBase64, imageMimeType)
+                        }.getOrNull()?.let { app.jarvis.brain.SpecialistOnlineReplyPolicy.accept(profile.id, it) }
+                    } else null
+
+                    val reply = if (onlineReply != null) {
+                        // Online inference does not need a resident GGUF; release any previously
+                        // loaded offline specialist so online/offline switching does not waste RAM.
+                        app.jarvis.brain.LocalBrain.unload()
+                        Live.brainStatusChanged(routingLabel + "ONLINE · ${onlineReply.modelId}")
+                        onlineReply.text
+                    } else {
+                        val localReply = if (imageBase64 != null && profile.id == "vision") {
+                            app.jarvis.brain.LocalBrain.generateImage(
+                                context = ctx,
+                                prompt = prompt,
+                                profileId = profile.id,
+                                imageData = android.util.Base64.decode(imageBase64, android.util.Base64.DEFAULT),
+                                maxTokens = 128,
+                                temperature = 0.7f,
+                                topP = 0.9f
+                            )
+                        } else {
+                            app.jarvis.brain.LocalBrain.generate(
+                                context = ctx,
+                                prompt = prompt,
+                                profileId = profile.id,
+                                maxTokens = 128,
+                                temperature = 0.7f,
+                                topP = 0.9f
+                            )
+                        }
+                        val localModel = app.jarvis.brain.SpecialistModelRegistry.forProfile(profile.id).relativePath
+                        Live.brainStatusChanged(
+                            if (localReply.startsWith("ERROR:", ignoreCase = true)) {
+                                routingLabel + "OFFLINE · ${profile.name} unavailable"
+                            } else {
+                                routingLabel + "OFFLINE · $localModel"
+                            }
+                        )
+                        localReply
+                    }
 
                     if (reply.startsWith("ERROR:", ignoreCase = true)) {
-                        Pair("My local brain encountered an error: ${reply.removePrefix("ERROR:").trim()}", emptyList())
+                        Pair("My ${if (onlineReply == null) "offline" else "online"} brain encountered an error: ${reply.removePrefix("ERROR:").trim()}", emptyList())
                     } else Pair(reply.trim(), emptyList())
                     }
                 }

@@ -39,9 +39,20 @@ class InteractionIntelligenceTest {
 
     @Test
     fun assignsDistinctPersonalities() {
-        assertTrue(InteractionIntelligence.personalityFor("friday").contains("software engineer"))
-        assertTrue(InteractionIntelligence.personalityFor("ava").contains("Warm"))
-        assertTrue(InteractionIntelligence.personalityFor("vision").contains("Observant"))
+        val expectedPhrases = mapOf(
+            "jarvis" to "measured, polished",
+            "ultron" to "crisp, incisive",
+            "edith" to "structured, composed",
+            "friday" to "technically fluent",
+            "ava" to "warm, lively",
+            "vision" to "observant, exact"
+        )
+        val personalities = expectedPhrases.map { (profile, phrase) ->
+            InteractionIntelligence.personalityFor(profile).also {
+                assertTrue("$profile personality should contain '$phrase'", it.contains(phrase))
+            }
+        }
+        assertEquals(expectedPhrases.size, personalities.toSet().size)
     }
 
     @Test

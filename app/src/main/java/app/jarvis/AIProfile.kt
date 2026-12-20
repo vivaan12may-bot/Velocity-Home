@@ -7,8 +7,8 @@ import java.util.Locale
  * Conversational identities for the VELOCITY AI team.
  *
  * These profiles define personality, task focus and behavioural boundaries.
- * They do not imply that a dedicated specialist model or external tool is
- * already connected; each identity currently uses the shared local brain.
+ * Dedicated online model IDs and offline GGUF assets are resolved separately
+ * by the specialist model registry and inference runtime.
  */
 object AIProfile {
     data class Profile(

@@ -1,0 +1,90 @@
+package app.jarvis
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** Direct phone-to-OpenRouter specialist inference. No intermediate gateway is required. */
+class OpenRouterDirectClient(context: Context) {
+    private val credentials = OpenRouterCredentialStore(context)
+
+    fun hasCredential(): Boolean = credentials.hasCredential()
+
+    fun specialistChat(
+        profileId: String,
+        prompt: String,
+        imageBase64: String? = null,
+        imageMimeType: String = "image/jpeg"
+    ): OnlineBrainReply {
+        val apiKey = credentials.read()
+            ?: throw IllegalStateException("No OpenRouter API key is configured.")
+        val spec = app.jarvis.brain.SpecialistModelRegistry.forProfile(profileId)
+        require(prompt.isNotBlank()) { "The online prompt is empty." }
+
+        val parsedMessages = OpenRouterPromptCodec.parsePrompt(prompt)
+        val messages = JSONArray()
+        parsedMessages.forEach { message ->
+            messages.put(
+                JSONObject()
+                    .put("role", message.role)
+                    .put("content", message.content)
+            )
+        }
+        val requestBody = OpenRouterRequestBuilder.build(
+            profileId = profileId,
+            spec = spec,
+            messages = messages,
+            imageBase64 = imageBase64,
+            imageMimeType = imageMimeType,
+            imagePrompt = OpenRouterPromptCodec.lastUserText(parsedMessages)
+        )
+
+        val connection = URL(OPENROUTER_URL).openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 30_000
+            connection.setRequestProperty("Authorization", "Bearer $apiKey")
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.setRequestProperty("HTTP-Referer", "https://github.com/vivaan12may-bot/Velocity-Home")
+            connection.setRequestProperty("X-Title", "VELOCITY")
+            connection.outputStream.use {
+                it.write(requestBody.toString().toByteArray(Charsets.UTF_8))
+            }
+
+            val status = connection.responseCode
+            if (status !in 200..299) {
+                throw IllegalStateException(
+                    "OpenRouter request failed (HTTP $status). Check the key, model access and provider usage limits."
+                )
+            }
+            val result = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+            val choices = result.optJSONArray("choices")
+                ?: throw IllegalStateException("OpenRouter returned no choices.")
+            if (choices.length() == 0) {
+                throw IllegalStateException("OpenRouter returned an empty response.")
+            }
+            val responseMessage = choices.getJSONObject(0).optJSONObject("message")
+                ?: throw IllegalStateException("OpenRouter returned no message.")
+            val parsedResponse = OpenRouterResponseParser.parse(responseMessage)
+            val responseText = OpenRouterResponseParser.appendSources(parsedResponse)
+            val returnedModel = result.optString("model").trim()
+            if (parsedResponse.text.isBlank()) {
+                throw IllegalStateException("OpenRouter returned no text.")
+            }
+            if (returnedModel.isBlank()) {
+                throw IllegalStateException("OpenRouter did not identify the returned model.")
+            }
+            return OnlineBrainReply(responseText, returnedModel)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private companion object {
+        const val OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+    }
+}

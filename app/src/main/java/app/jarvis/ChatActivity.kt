@@ -2,10 +2,16 @@ package app.jarvis
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ContentValues
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
+import android.util.Base64
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -15,6 +21,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import kotlin.concurrent.thread
 
 class ChatActivity : Activity() {
@@ -37,6 +44,9 @@ class ChatActivity : Activity() {
     private lateinit var tabScroll: HorizontalScrollView
     /** The session on screen; lines going into any other are written there but not shown here. */
     private lateinit var shown: ChatSession
+    private val onBrainStatus: (String) -> Unit = { value ->
+        if (::status.isInitialized) status.text = "$bridgeStatus | $value"
+    }
     private val onLine: (ChatLine, String) -> Unit = { line, session ->
         if (session == shown.id) {
             if (line.tone != null) showTone(line.tone)
@@ -45,8 +55,14 @@ class ChatActivity : Activity() {
         }
     }
     private var online: Boolean? = null
+    private var bridgeStatus = "BRIDGE: CHECKING"
     private var planning = false
     private var planDraft = ""
+    private var pendingImageBase64: String? = null
+    private var pendingImageMimeType = "image/jpeg"
+    private var pendingCameraUri: Uri? = null
+    private var pendingCameraPrompt: String? = null
+    private var imageChip: TextView? = null
     private val main = Handler(Looper.getMainLooper())
     private val poll = object : Runnable {
         override fun run() {
@@ -79,8 +95,11 @@ class ChatActivity : Activity() {
 
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
+        pendingCameraUri = s?.getString(STATE_VISION_CAMERA_URI)?.let { Uri.parse(it) }
+        pendingCameraPrompt = s?.getString(STATE_VISION_CAMERA_PROMPT)
         cfg = Config(this); store = Store(this); bridge = Bridge(cfg.bridgeUrl); jarvis = Jarvis(this)
         Live.lines.add(onLine)
+        Live.brainStatusLines.add(onBrainStatus)
         Live.appearance.add(appearanceChanged)
         paintBars()
         rootView = column().apply {
@@ -242,6 +261,7 @@ class ChatActivity : Activity() {
 
     override fun onDestroy() {
         Live.lines.remove(onLine)
+        Live.brainStatusLines.remove(onBrainStatus)
         Live.appearance.remove(appearanceChanged)
         super.onDestroy()
     }
@@ -249,7 +269,8 @@ class ChatActivity : Activity() {
     private fun setOnline(up: Boolean) {
         if (online == up) return
         online = up
-        status.text = if (up) "LINK: ON // online" else "LINK: OFF // continuing with buttons"
+        bridgeStatus = if (up) "BRIDGE: ON // PC reachable" else "BRIDGE: OFF // local mode"
+        status.text = "$bridgeStatus | ${Live.brainStatus}"
         refreshComposer()
     }
 
@@ -325,21 +346,240 @@ class ChatActivity : Activity() {
     }
 
     private fun showInput() {
-        val input = field("Message").apply {
+        val input = field(if (pendingImageBase64 == null) "Message" else "Ask about the attached image").apply {
             imeOptions = EditorInfo.IME_ACTION_SEND
             setSingleLine()
         }
         fun send() {
-            val m = input.text.toString().trim()
-            if (m.isEmpty()) return
+            val image = pendingImageBase64
+            val mime = pendingImageMimeType
+            val message = input.text.toString().trim().ifEmpty {
+                if (image != null) "Please analyse this image and describe what you observe." else ""
+            }
+            if (message.isEmpty()) return
             input.setText("")
-            ask(m, shown = true)
+            if (image == null && AIProfile.current(this).id == "vision" && isCameraAnalysisRequest(message)) {
+                pendingCameraPrompt = message
+                captureVisionImage()
+                return
+            }
+            pendingImageBase64 = null
+            imageChip?.text = "IMAGE"
+            ask(message, shown = true, imageBase64 = image, imageMimeType = mime)
         }
         input.setOnEditorActionListener { _, _, _ -> send(); true }
         val row = LinearLayout(this)
+        if (AIProfile.current(this).id == "vision") {
+            val camera = TextView(this).apply {
+                text = "CAM"
+                setTextColor(theme().accent)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setPadding(dp(9), dp(10), dp(9), dp(10))
+                background = frame(edge = theme().accent)
+                contentDescription = "Capture a photo for VISION to analyse"
+                setOnClickListener { captureVisionImage() }
+            }
+            row.addView(camera, LinearLayout.LayoutParams(dp(54), -2).apply { rightMargin = dp(5) })
+            val attachImage = TextView(this).apply {
+                text = if (pendingImageBase64 == null) "IMAGE" else "IMAGE ✓"
+                setTextColor(theme().accent)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setPadding(dp(8), dp(10), dp(8), dp(10))
+                background = frame(edge = theme().accent)
+                setOnClickListener { pickVisionImage() }
+            }
+            imageChip = attachImage
+            row.addView(attachImage, LinearLayout.LayoutParams(dp(76), -2).apply { rightMargin = dp(6) })
+        } else {
+            imageChip = null
+        }
         row.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(chip("Send") { send() }, LinearLayout.LayoutParams(dp(72), -2).apply { leftMargin = dp(6) })
         composer.addView(row)
+    }
+
+    private fun isCameraAnalysisRequest(message: String): Boolean {
+        val value = message.lowercase(java.util.Locale.ROOT)
+        return listOf(
+            "look through the camera", "use the camera", "analyse this with the camera",
+            "analyze this with the camera", "what am i looking at", "what is in front of me",
+            "what's in front of me", "what is around me", "look around",
+            "analyse what you see", "analyze what you see", "inspect my surroundings"
+        ).any { it in value }
+    }
+
+    private fun pickVisionImage() {
+        if (AIProfile.current(this).id != "vision") return
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+        }
+        startActivityForResult(intent, PICK_VISION_IMAGE)
+    }
+
+    private fun captureVisionImage() {
+        if (AIProfile.current(this).id != "vision") return
+        val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+        if (intent.resolveActivity(packageManager) == null) {
+            pendingCameraPrompt = null
+            status.text = "CAMERA: NO CAMERA APP AVAILABLE"
+            return
+        }
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "velocity-vision-${System.currentTimeMillis()}.jpg")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/VELOCITY")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val output = runCatching {
+            contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        }.getOrNull()
+        if (output == null) {
+            pendingCameraPrompt = null
+            status.text = "CAMERA: COULD NOT PREPARE PHOTO"
+            return
+        }
+        pendingCameraUri = output
+        intent.putExtra(MediaStore.EXTRA_OUTPUT, output)
+        intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            startActivityForResult(intent, CAPTURE_VISION_IMAGE)
+        } catch (_: android.content.ActivityNotFoundException) {
+            contentResolver.delete(output, null, null)
+            pendingCameraUri = null
+            pendingCameraPrompt = null
+            status.text = "CAMERA: UNAVAILABLE"
+        } catch (_: SecurityException) {
+            contentResolver.delete(output, null, null)
+            pendingCameraUri = null
+            pendingCameraPrompt = null
+            status.text = "CAMERA: PERMISSION DENIED"
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        when (requestCode) {
+            PICK_VISION_IMAGE -> {
+                if (resultCode != RESULT_OK) return
+                val uri = data?.data ?: return
+                status.text = "IMAGE: PROCESSING"
+                thread {
+                    val encoded = runCatching { encodeVisionImage(uri) }.getOrNull()
+                    runOnUiThread { setPendingVisionImage(encoded) }
+                }
+            }
+            CAPTURE_VISION_IMAGE -> {
+                val uri = pendingCameraUri
+                pendingCameraUri = null
+                if (resultCode != RESULT_OK || uri == null) {
+                    uri?.let { contentResolver.delete(it, null, null) }
+                    pendingCameraPrompt = null
+                    status.text = "CAMERA: CAPTURE CANCELLED"
+                    return
+                }
+                status.text = "CAMERA: PROCESSING FULL PHOTO"
+                thread {
+                    val encoded = runCatching { encodeVisionImage(uri) }.getOrNull()
+                    runOnUiThread {
+                        setPendingVisionImage(encoded)
+                        if (encoded == null) {
+                            contentResolver.delete(uri, null, null)
+                            pendingCameraPrompt = null
+                        } else {
+                            runCatching {
+                                contentResolver.update(
+                                    uri,
+                                    ContentValues().apply {
+                                        put(MediaStore.Images.Media.IS_PENDING, 0)
+                                    },
+                                    null,
+                                    null
+                                )
+                            }
+                            val requestedAnalysis = pendingCameraPrompt
+                            pendingCameraPrompt = null
+                            if (requestedAnalysis != null) {
+                                pendingImageBase64 = null
+                                imageChip?.text = "IMAGE"
+                                ask(
+                                    requestedAnalysis,
+                                    shown = true,
+                                    imageBase64 = encoded,
+                                    imageMimeType = "image/jpeg"
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_VISION_CAMERA_URI, pendingCameraUri?.toString())
+        outState.putString(STATE_VISION_CAMERA_PROMPT, pendingCameraPrompt)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun setPendingVisionImage(encoded: String?) {
+        if (encoded == null) {
+            status.text = "VISION: COULD NOT LOAD IMAGE"
+        } else {
+            pendingImageBase64 = encoded
+            pendingImageMimeType = "image/jpeg"
+            imageChip?.text = "IMAGE ✓"
+            status.text = "IMAGE READY // VISION"
+        }
+    }
+
+    private fun encodeVisionImage(uri: Uri): String {
+        val source = ImageDecoder.createSource(contentResolver, uri)
+        val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            val longest = maxOf(info.size.width, info.size.height).coerceAtLeast(1)
+            val scale = minOf(1f, 1280f / longest)
+            decoder.setTargetSize(
+                (info.size.width * scale).coerceAtLeast(1f).toInt(),
+                (info.size.height * scale).coerceAtLeast(1f).toInt()
+            )
+            decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE)
+            decoder.isMutableRequired = false
+        }
+        return try {
+            encodeVisionBitmap(bitmap)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun encodeVisionBitmap(bitmap: Bitmap): String {
+        val longest = maxOf(bitmap.width, bitmap.height).coerceAtLeast(1)
+        val scale = minOf(1f, 1280f / longest)
+        val scaled = if (scale < 1f) {
+            Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * scale).coerceAtLeast(1f).toInt(),
+                (bitmap.height * scale).coerceAtLeast(1f).toInt(),
+                true
+            )
+        } else bitmap
+
+        try {
+            for (quality in listOf(82, 72, 62, 52)) {
+                val bytes = ByteArrayOutputStream().use { output ->
+                    if (!scaled.compress(Bitmap.CompressFormat.JPEG, quality, output)) {
+                        error("Image compression failed")
+                    }
+                    output.toByteArray()
+                }
+                if (bytes.size <= MAX_VISION_IMAGE_BYTES) {
+                    return Base64.encodeToString(bytes, Base64.NO_WRAP)
+                }
+            }
+            error("Image is too large after compression")
+        } finally {
+            if (scaled !== bitmap) scaled.recycle()
+        }
     }
 
     private fun showTone(tone: String) {
@@ -371,12 +611,22 @@ class ChatActivity : Activity() {
         jarvis.say(line)
     }
 
-    private fun ask(message: String, shown: Boolean) {
+    private fun ask(
+        message: String,
+        shown: Boolean,
+        imageBase64: String? = null,
+        imageMimeType: String = "image/jpeg"
+    ) {
         hold()
         val requestedProfile = AIProfile.callCommand(message)
         if (requestedProfile != null) {
             if (shown) say(ChatLine("me", null, message))
             AIProfile.select(this, requestedProfile)
+            if (requestedProfile.id != "vision") {
+                pendingImageBase64 = null
+                imageChip = null
+            }
+            refreshComposer()
             val reply = "${requestedProfile.name} activated. I'm ready."
             say(ChatLine("jarvis", "normal", reply))
             VoiceService.current?.takeIf { shown }?.speak(reply)
@@ -388,7 +638,7 @@ class ChatActivity : Activity() {
         }, unreachable = {
             if (shown) jarvis.offline(message) else say(ChatLine("jarvis", "caution", "I cannot reach the bridge, sir. We can continue with the buttons."))
             setOnline(false)
-        })
+        }, imageBase64 = imageBase64, imageMimeType = imageMimeType)
     }
 
     private fun bubble(line: ChatLine) {
@@ -413,6 +663,11 @@ class ChatActivity : Activity() {
         const val EXTRA_PLAN_TOMORROW = "planTomorrow"
         const val EXTRA_VOICE = "voice"
         const val POLL_MS = 30_000L
+        const val PICK_VISION_IMAGE = 4201
+        const val CAPTURE_VISION_IMAGE = 4202
+        const val MAX_VISION_IMAGE_BYTES = 5 * 1024 * 1024
+        private const val STATE_VISION_CAMERA_URI = "vision_camera_uri"
+        private const val STATE_VISION_CAMERA_PROMPT = "vision_camera_prompt"
         const val PLAN_QUESTION = "What is on for tomorrow, sir? Tell me, or write one task per line. If you like, tell me in a word how today went."
         private val MOOD_CHOICES = listOf(DayMood.PROUD to "Good", DayMood.MIXED to "Mixed", DayMood.DISAPPOINTED to "Bad")
     }
