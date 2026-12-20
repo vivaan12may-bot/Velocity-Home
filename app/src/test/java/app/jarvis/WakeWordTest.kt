@@ -30,6 +30,19 @@ class WakeWordTest {
         return hits
     }
 
+    @Test fun registryEnablesOnlyModelsThatActuallyExist() {
+        val mel = File(assets, "melspectrogram.onnx").readBytes()
+        val embedding = File(assets, "embedding_model.onnx").readBytes()
+        val jarvisModel = File(assets, "jarvis.bin").readBytes()
+
+        val one = WakeWord(mel, embedding, mapOf("jarvis" to jarvisModel))
+        assertEquals(setOf("jarvis"), one.availableNames)
+
+        val none = WakeWord(mel, embedding, emptyMap())
+        assertTrue(none.availableNames.isEmpty())
+        assertNull(none.heardProfile(ShortArray(WakeWord.CHUNK)))
+    }
+
     /** Voices left out of training (bridge/wake/train.py --holdout), so this is how a new user's voice fares. */
     @Test fun hearsVoicesItNeverHeard() {
         val all = clips("heard")
