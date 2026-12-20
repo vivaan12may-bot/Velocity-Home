@@ -227,6 +227,51 @@ object LocalBrain {
         }
     }
 
+    /**
+     * Keeps model installation inside the same lock as inference/model switching.
+     * This prevents a concurrent request from mapping a GGUF while it is replaced.
+     */
+    fun installOfflineModel(
+        context: Context,
+        profileId: String,
+        onProgress: (OfflineModelInstaller.Component, OfflineModelInstaller.Progress) -> Boolean = { _, _ -> true }
+    ): List<File> = synchronized(lock) {
+        releaseLoadedModel()
+        val normalized = profileId.trim().lowercase(java.util.Locale.ROOT)
+        val root = context.applicationContext.getExternalFilesDir("models")
+            ?: File(context.applicationContext.filesDir, "models")
+        val installer = OfflineModelInstaller(root)
+        lastStatus = "INSTALLING: $normalized"
+        try {
+            val installed = mutableListOf(
+                installer.install(normalized, OfflineModelInstaller.Component.MODEL) {
+                    onProgress(OfflineModelInstaller.Component.MODEL, it)
+                }
+            )
+            if (normalized == "vision") {
+                installed += installer.install(normalized, OfflineModelInstaller.Component.PROJECTOR) {
+                    onProgress(OfflineModelInstaller.Component.PROJECTOR, it)
+                }
+            }
+            lastStatus = "INSTALLED: $normalized"
+            installed
+        } catch (error: Exception) {
+            lastStatus = "INSTALL ERROR: ${error.message ?: error.javaClass.simpleName}"
+            throw error
+        }
+    }
+
+    /** Prevents inference from racing with removal of the currently mapped model. */
+    fun removeOfflineModel(context: Context, profileId: String): List<File> = synchronized(lock) {
+        val normalized = profileId.trim().lowercase(java.util.Locale.ROOT)
+        if (loadedProfileId == normalized) releaseLoadedModel()
+        val root = context.applicationContext.getExternalFilesDir("models")
+            ?: File(context.applicationContext.filesDir, "models")
+        val removed = OfflineModelInstaller(root).remove(normalized)
+        if (loadedProfileId == null) lastStatus = "MODEL FILES UPDATED: $normalized"
+        removed
+    }
+
     fun unload(): String = synchronized(lock) {
         try {
             brain?.unload()
