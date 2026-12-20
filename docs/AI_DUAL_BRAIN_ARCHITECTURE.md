@@ -5,7 +5,7 @@ Status: model assignments are a researched shortlist, not proof of runtime integ
 ## Locked product decisions
 
 - All six identities have two distinct model assignments: one online model and one offline model.
-- Automatic mode selection: use the assigned online model when the secured online gateway is reachable; otherwise use that identity's own offline model.
+- Automatic mode selection: call the assigned OpenRouter model directly from the phone when a locally stored credential and network are available; otherwise use that identity's own offline model.
 - When connectivity returns, use the online model for the next request. Do not interrupt a response already in progress.
 - Never silently route one specialist to another specialist's model.
 - Never describe a fallback as the requested specialist model.
@@ -27,29 +27,30 @@ These are initial candidates. Model IDs, API prices, and file sizes can change; 
 
 Online models are distinct model IDs. OpenRouter is a common API gateway, not a shared model: the gateway sends each request to the exact specialist model ID configured above. The chosen online IDs span Google, DeepSeek, Anthropic, and Qwen.
 
-## Why the online gateway needs a backend
+## Direct online API access (no hosted gateway)
 
-OpenRouter's API uses a bearer API key. The key must remain on a trusted server or secret manager; it must not be embedded in the APK, source code, BuildConfig, or a downloadable configuration file.
+OpenRouter exposes an OpenAI-compatible HTTPS API. VELOCITY sends specialist requests directly from the Android app to `https://openrouter.ai/api/v1/chat/completions`; no Render, cloud VM, Docker deployment, public gateway URL, or always-on PC is required for online specialist inference.
 
-The hosted specialist gateway is implemented separately from the optional PC bridge. Android reads `specialistGatewayUrl` from its private app configuration and enforces HTTPS for this hosted inference client. The gateway exposes only authenticated `/health` and `/specialist` routes, applies a six-profile model allowlist, and reads `OPENROUTER_API_KEY` and `JARVIS_TOKEN` from server environment secrets. It does not expose the PC bridge's journal, speech, transcription, or filesystem routes. The optional PC bridge remains independently configured for PC-hosted features.
+The account owner supplies an OpenRouter API key in **Settings → Online AI connection**. The app encrypts the key at rest using AES-GCM with a non-exportable Android Keystore key. The plaintext credential is used only in memory to authenticate the HTTPS request. It is never compiled into the APK, committed to the repository, or sent to this assistant. The key remains a user-held credential, so it should be managed by the account owner, protected with provider-side usage limits, and removed from the device if compromised. Android Keystore protects stored data; it does not make a running app immune to compromise.
 
-The hosted gateway code and automated Python tests are present, and CI #199 passed gateway tests, Android unit tests, debug APK assembly, and artifact upload. The service has not yet been deployed to a public HTTPS host or verified with live provider credentials. Until `specialistGatewayUrl` points to a deployed gateway, Android uses the matching offline model.
+The optional `bridgeUrl` remains separate and is only for legacy PC features such as journal sync, news, speech and transcription. It is not involved in online specialist inference.
 
+## Direct dual-brain request flow
 ## Automatic routing state machine
 
 1. Resolve the selected AI profile and its two model assignments.
-2. Check the configured authenticated HTTPS specialist gateway with a short health/connectivity timeout.
-3. If the gateway is reachable, request that profile's exact allowlisted OpenRouter model.
+2. Check whether a locally stored OpenRouter credential is available.
+3. If a credential is available, send the request directly to that profile's registered OpenRouter model over HTTPS.
 4. If the bridge/provider is unavailable or the request fails, use that profile's offline model.
 5. If the offline model is missing or cannot load, return a clear unavailable message. Do not use another AI's weights.
-6. The gateway response includes the model ID and online mode; Android validates that the returned model ID exactly matches the selected specialist's registered online model. Blank, error, or mismatched replies trigger that same specialist's offline fallback.
-7. A later request checks the gateway again and returns to the online brain when healthy. A successful online response unloads any previously resident offline model to release RAM.
+6. The OpenRouter response includes the model ID; Android validates that it exactly matches the selected specialist's registered online model. Blank, error, or mismatched replies trigger that same specialist's offline fallback.
+7. A later request attempts direct online inference again when a credential is configured and the network is available. A successful online response unloads any previously resident offline model to release RAM.
 
 Do not automatically retry a failed or timed-out generation on a second model if the first request may still be processing; avoid duplicate responses and duplicate billing. Do not switch mid-response.
 
 ## Image input
 
-VISION has both a chat image picker and an explicit camera-capture action. The IMAGE control lets the user select a saved image; CAM opens the phone's camera app with an app-created MediaStore output URI so the camera can save the full captured photo rather than only returning a low-resolution preview thumbnail. An explicit VISION request such as "look through the camera" or "what is in front of me" launches the same user-visible capture flow and automatically submits the captured photo with that question. Android scales and compresses either source to JPEG (maximum 5 MB), then forwards it only through the authenticated specialist gateway to the dedicated Qwen vision model. The gateway validates the profile, MIME type and payload size before adding an image data URL to the OpenRouter request. Camera capture is user-triggered; it does not keep the camera running in the background. This first camera integration is capture-and-analyse, not continuous live-video streaming. The online camera/image path still needs a live API-key/device test.
+VISION has both a chat image picker and an explicit camera-capture action. The IMAGE control lets the user select a saved image; CAM opens the phone's camera app with an app-created MediaStore output URI so the camera can save the full captured photo rather than only returning a low-resolution preview thumbnail. An explicit VISION request such as "look through the camera" or "what is in front of me" launches the same user-visible capture flow and automatically submits the captured photo with that question. Android scales and compresses either source to JPEG (maximum 5 MB), then forwards it directly over HTTPS to the dedicated Qwen vision model. The Android client validates the VISION-only image path and supported MIME types before constructing the OpenRouter image request. Camera capture is user-triggered; it does not keep the camera running in the background. This first camera integration is capture-and-analyse, not continuous live-video streaming. The online camera/image path still needs a live API-key/device test.
 
 VISION offline requires both the SmolVLM GGUF and its matching mmproj file, plus llama.cpp's `libmtmd` integration and a JNI API that accepts image data. The native JNI path now loads the matching projector, uses the pinned llama.cpp `libmtmd` helpers to tokenize/evaluate an image, and generates a response from the same local VISION model. CMake enables and links `mtmd`. This code path is implemented but remains unverified until the Android build and a device test pass.
 
@@ -77,10 +78,10 @@ These are metered API services, not a promise of free use. Add per-profile spend
 
 1. [x] Assign six unique online model IDs and six unique offline model paths in the registry.
 2. [x] Remove silent cross-specialist offline fallback. Missing local weights now report unavailable.
-3. [x] Implement authenticated PC bridge endpoint with server-side OpenRouter key and allowlisted per-profile model routing.
+3. [x] Implement direct Android-to-OpenRouter inference with encrypted on-device credential storage and registered per-profile model routing.
 4. [x] Implement online-first automatic selection with offline fallback at request boundaries.
-5. [ ] Configure the OpenRouter key on the user's PC and verify live calls for all six model IDs.
-6. [ ] Deploy a hosted HTTPS gateway so online inference does not require the PC to remain on.
+5. [ ] Have the account owner configure an OpenRouter key on the phone and verify live calls for all six model IDs.
+6. [x] Remove the hosted gateway as a runtime requirement; direct online inference does not require the PC to remain on.
 7. [x] Add ULTRON's OpenRouter web-search server tool and append returned source links.
 8. [ ] Verify EDITH's new deterministic schedule planner, which uses the existing offline schedule parser and writes validated blocks to the schedule store.
 9. [x] Add online VISION image picker and camera capture, shared compression, validation and model forwarding (live provider/device test pending).
