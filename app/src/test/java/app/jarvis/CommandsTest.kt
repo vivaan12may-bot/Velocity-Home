@@ -31,6 +31,16 @@ class CommandsTest {
         assertNull("ordinary conversation is not an app command", parseCommand("I want to open up about my day"))
     }
 
+    @Test fun basicPhoneNavigationCommands() {
+        assertEquals(Action.GoBack, parseCommand("go back"))
+        assertEquals(Action.GoBack, parseCommand("Jarvis, back please"))
+        assertEquals(Action.GoHome, parseCommand("go home"))
+        assertEquals(Action.GoHome, parseCommand("home screen"))
+        assertEquals(Action.Scroll("up"), parseCommand("scroll up"))
+        assertEquals(Action.Scroll("down"), parseCommand("swipe down please"))
+        assertNull("ordinary discussion is not navigation", parseCommand("I went back yesterday"))
+    }
+
     @Test fun tasks() {
         assertEquals(Action.AddTodo("buy milk"), parseCommand("Jarvis add buy milk"))
         assertEquals(Action.AddTodo("buy milk"), parseCommand("add buy milk to the list"))
