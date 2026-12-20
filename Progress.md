@@ -22,10 +22,10 @@ Active branch: `feature/six-profile-wake-model-runtime`
 ### Latest execution status
 - Follow-up code commit `b5b8ce95a8ec83c697c7ea9aeb8010629b978bd5`: added six-attempt exponential-backoff retries and per-profile minimum-data checks for TTS generation.
 - Progress tracker created in commit `9a09ee03321b8f1cf654a829aa2e97a9a444c47c`.
-- Training workflow run **50654781427**: **FAILED** during synthetic generation, before training. Edge TTS could not synthesize one clip (`OK Jarvis`, voice `en-IN-PrabhatNeural`) after three retries. No model artifacts were produced by this run.
-- Android workflow run **50654781339**: **IN PROGRESS** at the last check. Python syntax and legacy regression steps passed; Android SDK setup completed; unit tests/debug APK build was running.
+- Training workflow run **50654781427**: **FAILED** during synthetic generation, before training. Edge TTS could not synthesize one clip (`OK Jarvis`, voice `en-IN-PrabhatNeural`) after three retries. No model artifacts were produced by this run. Follow-up run **50655081385** is **IN PROGRESS** on the retry/backoff fix; setup is running and synthesis/training are pending.
+- Android workflow run **50654781339**: **IN PROGRESS** at the last check. New-head Android run **50655081365** is **QUEUED**. Python syntax and legacy regression steps passed; Android SDK setup completed; unit tests/debug APK build was running.
 - Earlier Android run **50654584148**: also reached the unit-test/debug-APK build step; it was not yet confirmed complete at the last check.
-- PR #12 head at last check: `9a09ee03321b8f1cf654a829aa2e97a9a444c47c` (includes the synthesis retry fix and this progress file). PR is open and unmerged.
+- PR #12 head at last check: `7b3ddd392865224f9714e320b57a82709873fafe` (includes the synthesis retry fix and the updated progress tracker). PR is open and unmerged.
 - Existing packaged wake asset known to exist: `jarvis.bin`. The other five trained assets have not yet been generated and verified.
 
 ### Current fixes / next actions
