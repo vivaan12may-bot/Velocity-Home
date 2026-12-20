@@ -10,13 +10,15 @@ import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import BoundedSemaphore
 
-from server import MAX_IMAGE_BYTES, ONLINE_SPECIALIST_MODELS, openrouter_specialist
+from server import ONLINE_SPECIALIST_MODELS, openrouter_specialist
 
 HOST = os.environ.get("VELOCITY_GATEWAY_HOST", "0.0.0.0")
 PORT = int(os.environ.get("PORT", os.environ.get("VELOCITY_GATEWAY_PORT", "8787")))
 TOKEN = os.environ.get("JARVIS_TOKEN", "").strip()
 MAX_BODY = 8 * 1024 * 1024
+MAX_PROMPT_CHARS = 200_000
 REQUEST_SLOTS = BoundedSemaphore(4)
+ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -76,16 +78,28 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 self.respond(400, {"error": "invalid request"})
                 return
+
             profile_id = body.get("profile_id")
             prompt = body.get("prompt")
             image = body.get("image_base64")
             mime = body.get("image_mime_type", "image/jpeg")
+
             if not isinstance(profile_id, str) or profile_id not in ONLINE_SPECIALIST_MODELS:
                 self.respond(400, {"error": "unknown specialist"})
+                return
+            if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > MAX_PROMPT_CHARS:
+                self.respond(400, {"error": "invalid prompt"})
                 return
             if image is not None and profile_id != "vision":
                 self.respond(400, {"error": "image input is reserved for VISION"})
                 return
+            if image is not None and not isinstance(image, str):
+                self.respond(400, {"error": "invalid image input"})
+                return
+            if not isinstance(mime, str) or mime not in ALLOWED_IMAGE_TYPES:
+                self.respond(400, {"error": "unsupported image type"})
+                return
+
             try:
                 result = openrouter_specialist(profile_id, prompt, image, mime)
             except ValueError as error:
