@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.file.Files
 
 class OfflineModelInstallerTest {
     @Test
@@ -22,6 +23,7 @@ class OfflineModelInstallerTest {
                 assertTrue(asset.sha256.matches(Regex("[a-f0-9]{64}")))
                 assertFalse(asset.relativePath.startsWith("/"))
                 assertFalse(asset.relativePath.split('/').contains(".."))
+                assertTrue(asset.expectedBytes == null || asset.expectedBytes > 0L)
             }
         }
     }
@@ -42,7 +44,8 @@ class OfflineModelInstallerTest {
 
     @Test
     fun installerRejectsUnknownProfilesAndMissingProjectors() {
-        val installer = OfflineModelInstaller(java.io.File("build/test-models"))
+        val root = Files.createTempDirectory("velocity-models-test").toFile()
+        val installer = OfflineModelInstaller(root)
         try {
             installer.install("unknown")
             throw AssertionError("Unknown profile should be rejected")
@@ -52,6 +55,34 @@ class OfflineModelInstallerTest {
             installer.install("jarvis", OfflineModelInstaller.Component.PROJECTOR)
             throw AssertionError("Text-only profile should not have a projector")
         } catch (_: IllegalArgumentException) {
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun installerReportsMissingModelsAsNotInstalled() {
+        val root = Files.createTempDirectory("velocity-models-missing").toFile()
+        try {
+            val installer = OfflineModelInstaller(root)
+            assertFalse(installer.isInstalled("jarvis"))
+            assertFalse(installer.isInstalled("vision", OfflineModelInstaller.Component.PROJECTOR))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun installedBytesExcludesResumablePartialDownloads() {
+        val root = Files.createTempDirectory("velocity-models-size").toFile()
+        try {
+            root.resolve("installed.gguf").writeBytes(ByteArray(123))
+            root.resolve("pending.gguf.part").writeBytes(ByteArray(456))
+            root.resolve("vision").mkdirs()
+            root.resolve("vision/projector.gguf").writeBytes(ByteArray(77))
+            assertEquals(200L, OfflineModelInstaller(root).installedBytes())
+        } finally {
+            root.deleteRecursively()
         }
     }
 }
