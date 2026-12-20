@@ -55,20 +55,25 @@ class OfflineModelInstaller(private val modelsDirectory: File) {
         val partial = File(parent, target.name + ".part")
         var connection: HttpURLConnection? = null
         try {
-            val existingBytes = partial.takeIf { it.isFile }?.length() ?: 0L
-            connection = (URL(asset.downloadUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "VELOCITY-OfflineModelInstaller/1.0")
-                if (existingBytes > 0L) setRequestProperty("Range", "bytes=$existingBytes-")
-            }
+            var existingBytes = partial.takeIf { it.isFile }?.length() ?: 0L
+            connection = openConnection(asset.downloadUrl, existingBytes.takeIf { it > 0L })
             connection.connect()
-            check(connection.url.protocol == "https" && isApprovedHost(connection.url.host)) {
-                "Model download redirected to an unapproved host"
+            checkApprovedConnection(connection)
+
+            var code = connection.responseCode
+            // A stale or overlong partial can point beyond the server's current
+            // object. Restart once without Range instead of leaving the install stuck at HTTP 416.
+            if (code == 416 && existingBytes > 0L) {
+                connection.disconnect()
+                connection = null
+                check(partial.delete()) { "Cannot reset an expired partial model download" }
+                existingBytes = 0L
+                connection = openConnection(asset.downloadUrl, null)
+                connection.connect()
+                checkApprovedConnection(connection)
+                code = connection.responseCode
             }
 
-            val code = connection.responseCode
             check(code == HttpURLConnection.HTTP_OK || code == HttpURLConnection.HTTP_PARTIAL) {
                 "Model server returned HTTP $code"
             }
@@ -127,6 +132,21 @@ class OfflineModelInstaller(private val modelsDirectory: File) {
             return target
         } finally {
             connection?.disconnect()
+        }
+    }
+
+    private fun openConnection(url: String, rangeStart: Long?): HttpURLConnection =
+        (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "VELOCITY-OfflineModelInstaller/1.0")
+            rangeStart?.let { setRequestProperty("Range", "bytes=$it-") }
+        }
+
+    private fun checkApprovedConnection(connection: HttpURLConnection) {
+        check(connection.url.protocol == "https" && isApprovedHost(connection.url.host)) {
+            "Model download redirected to an unapproved host"
         }
     }
 
