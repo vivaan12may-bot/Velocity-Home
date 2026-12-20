@@ -58,8 +58,8 @@ class OpenRouterDirectClient(context: Context) {
         try {
             connection.requestMethod = "POST"
             connection.doOutput = true
-            connection.connectTimeout = 8_000
-            connection.readTimeout = 90_000
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 30_000
             connection.setRequestProperty("Authorization", "Bearer $apiKey")
             connection.setRequestProperty("Content-Type", "application/json")
             connection.setRequestProperty("HTTP-Referer", "https://github.com/vivaan12may-bot/Velocity-Home")
