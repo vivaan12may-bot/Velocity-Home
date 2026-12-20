@@ -23,14 +23,14 @@ class OfflineModelInstaller(private val modelsDirectory: File) {
         private const val READ_TIMEOUT_MS = 30_000
         private const val BUFFER_SIZE = 64 * 1024
         private const val DISK_SAFETY_MARGIN = 64L * 1024L * 1024L
+        private val globalInstallLock = Any()
     }
 
-    @Synchronized
     fun install(
         profileId: String,
         component: Component = Component.MODEL,
         onProgress: (Progress) -> Boolean = { true }
-    ): File {
+    ): File = synchronized(globalInstallLock) {
         val profile = profileId.trim().lowercase(java.util.Locale.ROOT)
         val registered = OfflineModelCatalog.forProfile(profile)
         val asset = when (component) {
