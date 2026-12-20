@@ -130,6 +130,25 @@ class OfflineModelInstaller(private val modelsDirectory: File) {
         }
     }
 
+    /** Removes only the registered specialist files while serialised with installs and verification. */
+    fun remove(profileId: String): List<File> = synchronized(globalInstallLock) {
+        val assets = OfflineModelCatalog.forProfile(profileId)
+        val registered = buildList {
+            add(assets.model)
+            assets.projector?.let { add(it) }
+        }
+        val files = registered.flatMap { asset ->
+            require(isSafeRelativePath(asset.relativePath)) { "Unsafe model path" }
+            val target = File(modelsDirectory, asset.relativePath)
+            listOf(target, File(target.parentFile, target.name + ".part"))
+        }
+        val failures = files.filter { it.exists() && !it.delete() }
+        check(failures.isEmpty()) {
+            "Could not remove model files: ${failures.joinToString { it.name }}"
+        }
+        files.filterNot { it.exists() }
+    }
+
     fun isInstalled(profileId: String, component: Component = Component.MODEL): Boolean =
         synchronized(globalInstallLock) {
             val assets = OfflineModelCatalog.forProfile(profileId)
