@@ -394,22 +394,28 @@ class WatcherService : AccessibilityService() {
             }.lowercase()
             if ("views" in label && ("ago" in label || "streamed" in label || "premiered" in label)) {
                 var card: android.view.accessibility.AccessibilityNodeInfo? = node
-                repeat(8) {
-                    val current = card ?: return@repeat
+                var depth = 0
+                while (card != null && depth < 8) {
+                    val current = card
                     if (current.isClickable && current.isEnabled) {
-                        val rect = android.graphics.Rect(); current.getBoundsInScreen(rect)
+                        val rect = android.graphics.Rect()
+                        current.getBoundsInScreen(rect)
                         if (rect.width() > 0 && rect.height() > 0) candidates["${rect.top}:${rect.left}:${rect.bottom}:${rect.right}"] = current
-                        return@repeat
+                        break
                     }
                     card = current.parent
+                    depth++
                 }
             }
             for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
         }
-        val ordered = candidates.values.sortedBy { node -> android.graphics.Rect().also(node::getBoundsInScreen).top }
+        val ordered = candidates.values.sortedBy { node ->
+            val rect = android.graphics.Rect()
+            node.getBoundsInScreen(rect)
+            rect.top
+        }
         return ordered.getOrNull(position - 1)?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) ?: false
     }
-
     /** Types only into the currently focused editable, non-password field. */
     private fun typeIntoFocusedField(value: String): Boolean {
         if (value.length > 500) return false
