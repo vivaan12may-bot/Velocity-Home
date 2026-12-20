@@ -426,6 +426,9 @@ class Jarvis(context: Context) {
         Action.GoBack, Action.GoHome, is Action.Scroll ->
             if (WatcherService.runPhoneControl(a)) null
             else "Phone navigation is unavailable. Enable VELOCITY's Accessibility Service in Android Settings, then try again, sir."
+        is Action.TapText, is Action.TypeText, Action.SubmitSearch ->
+            if (WatcherService.runUiAction(a)) null
+            else "I could not safely find that control or focused field. Check the visible screen and try a more exact command, sir."
         is Action.SetSchedule -> {
             val date = a.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: store.todayDate
             if (date.isBefore(store.todayDate)) "$date is in the past, sir; I did not plan it." else {
