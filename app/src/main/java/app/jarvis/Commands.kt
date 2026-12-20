@@ -59,6 +59,8 @@ sealed class Action {
     data class YouTubeSearchAndPlay(val query: String, val position: Int) : Action()
     data class CallNumber(val number: String) : Action()
     data class MessageNumber(val number: String, val message: String) : Action()
+    data class CallContact(val name: String) : Action()
+    data class MessageContact(val name: String, val message: String) : Action()
     data object StopPhoneControl : Action()
 }
 
@@ -90,6 +92,8 @@ private val PHONE_YOUTUBE_WORKFLOW = Regex("""^(?:open )?youtube and search (?:f
 private val PHONE_STOP = Regex("""^(?:stop|cancel) (?:the )?(?:phone control|phone task|current phone task|automation)$""")
 private val PHONE_CALL_NUMBER = Regex("""^(?:call|phone|dial)\s+([+\d][\d\s().-]{5,24})$""")
 private val PHONE_MESSAGE_NUMBER = Regex("""^(?:text|message|send a message to)\s+([+\d][\d\s().-]{5,24})\s+(?:saying|with message|message)\s+(.+)$""")
+private val PHONE_CALL_CONTACT = Regex("""^(?:call|phone|dial)\s+([a-z][a-z0-9 .'-]{0,79})$""")
+private val PHONE_MESSAGE_CONTACT = Regex("""^(?:text|message|send a message to)\s+([a-z][a-z0-9 .'-]{0,79}?)\s+(?:saying|with message|message)\s+(.+)$""")
 private val PHONE_PLAY_VIDEO = Regex("""^(?:play|open|tap) (?:the )?(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th) (?:video|result)$""")
 private val PHONE_TAP_AND_TYPE = Regex("""^(?:tap|click|press) (?:on )?(?:the )?(.+?) and (?:type|enter|write)(?: text)?(?:\s+|:\s*)(.+)$""")
 private val PHONE_TAP = Regex("""^(?:tap|click|press) (?:on )?(?:the )?(.+)$""")
@@ -361,6 +365,15 @@ fun parseCommand(spoken: String, today: LocalDate = LocalDate.now(), now: LocalD
         val message = cutCommand(text, m, 2)
         if (digits in 7..15 && number.count { it == '+' } <= 1 && (!number.contains('+') || number.startsWith('+')) && message.isNotBlank() && message.length <= 1000) return Action.MessageNumber(number, message)
     }
+    PHONE_MESSAGE_CONTACT.find(n)?.let { m ->
+        val name = cutCommand(text, m, 1).trim().trim('\'', '"')
+        val message = cutCommand(text, m, 2)
+        if (name.isNotBlank() && name.length <= 80 && message.isNotBlank() && message.length <= 1000) return Action.MessageContact(name, message)
+    }
+    PHONE_CALL_CONTACT.find(n)?.let { m ->
+        val name = cutCommand(text, m, 1).trim().trim('\'', '"')
+        if (name.isNotBlank() && name.length <= 80 && normalize(name) !in setOf("jarvis", "ultron", "friday", "edith", "ava", "vision")) return Action.CallContact(name)
+    }
     if (PHONE_BACK.matches(n)) return Action.GoBack
     if (PHONE_HOME.matches(n)) return Action.GoHome
     if (PHONE_READ.matches(n)) return Action.ReadScreen
@@ -489,6 +502,8 @@ fun confirmation(a: Action): String = when (a) {
     is Action.OpenApp -> "Opening ${a.name}, sir."
     is Action.CallNumber -> "Opening the dialler for ${a.number}. Review the number and tap Call yourself, sir."
     is Action.MessageNumber -> "Opening the message composer for ${a.number}. Review the recipient and message, then tap Send yourself, sir."
+    is Action.CallContact -> "Finding ${a.name} in your contacts, sir."
+    is Action.MessageContact -> "Finding ${a.name} in your contacts and preparing your message, sir."
     Action.GoBack -> "Going back, sir."
     Action.GoHome -> "Returning to the home screen, sir."
     is Action.Scroll -> "Scrolling ${a.direction}, sir."
