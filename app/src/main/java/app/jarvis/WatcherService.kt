@@ -2,6 +2,7 @@ package app.jarvis
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.Looper
@@ -30,6 +31,7 @@ class WatcherService : AccessibilityService() {
     private val isAppCache = HashMap<String, Boolean>()
 
     override fun onServiceConnected() {
+        active = this
         cfg = Config(this)
         store = Store(this)
         store.purgeUnloggedActivity()
@@ -295,6 +297,7 @@ class WatcherService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        if (active === this) active = null
         main.removeCallbacksAndMessages(null)
         clearOverlay()
         super.onDestroy()
@@ -303,6 +306,29 @@ class WatcherService : AccessibilityService() {
     companion object {
         // Shared by service instances: a rebind must never stack a second cover on the first.
         private var overlay: View? = null
+        @Volatile private var active: WatcherService? = null
+
+        /** User-invoked navigation only; Android still owns protected/system UI boundaries. */
+        fun runPhoneControl(action: Action): Boolean {
+            val service = active ?: return false
+            return when (action) {
+                Action.GoBack -> service.performGlobalAction(GLOBAL_ACTION_BACK)
+                Action.GoHome -> service.performGlobalAction(GLOBAL_ACTION_HOME)
+                is Action.Scroll -> {
+                    val metrics = service.resources.displayMetrics
+                    val x = metrics.widthPixels * 0.5f
+                    val startY = if (action.direction == "down") metrics.heightPixels * 0.35f else metrics.heightPixels * 0.75f
+                    val endY = if (action.direction == "down") metrics.heightPixels * 0.75f else metrics.heightPixels * 0.35f
+                    val path = Path().apply { moveTo(x, startY); lineTo(x, endY) }
+                    service.dispatchGesture(
+                        android.accessibilityservice.GestureDescription.Builder()
+                            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 350))
+                            .build(), null, null,
+                    )
+                }
+                else -> false
+            }
+        }
 
         const val TICK_MS = 5_000L
         const val BLOCK_MS = 4_000L
