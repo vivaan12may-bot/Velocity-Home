@@ -30,7 +30,7 @@ class NativeTestActivity : Activity() {
             setPadding(28, 28, 28, 28)
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.rgb(12, 16, 24))
-            text = "VELOCITY SPECIALIST BRAIN BENCHMARK\\n\\nPreparing tests..."
+            text = "VELOCITY SPECIALIST BRAIN BENCHMARK\n\nPreparing tests..."
         }
 
         val chooseVisionImage = Button(this).apply {
@@ -78,7 +78,7 @@ class NativeTestActivity : Activity() {
                         appendLine("RESULT: ${if (item.succeeded) "COMPLETED" else "FAILED"}")
                         appendLine("OUTPUT PREVIEW:")
                         appendLine(item.outputPreview.ifBlank { "(no output)" })
-                        appendLine("\\n----------------------------------------\\n")
+                        appendLine("\n----------------------------------------\n")
                     }
 
                     appendLine("Benchmark run finished.")
@@ -91,7 +91,7 @@ class NativeTestActivity : Activity() {
 
             runOnUiThread {
                 output.text = result.getOrElse { error ->
-                    "VELOCITY SPECIALIST BRAIN BENCHMARK\\n\\nFAILED\\n\\n" +
+                    "VELOCITY SPECIALIST BRAIN BENCHMARK\n\nFAILED\n\n" +
                         "${error.javaClass.simpleName}: ${error.message}"
                 }
             }
@@ -104,13 +104,13 @@ class NativeTestActivity : Activity() {
         if (requestCode != REQUEST_VISION_IMAGE || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
 
-        output.text = "OFFLINE VISION IMAGE TEST\\n\\nPreparing image..."
+        output.text = "OFFLINE VISION IMAGE TEST\n\nPreparing image..."
         Thread {
             val result = runCatching {
                 val imageBytes = encodeVisionImage(uri)
-                val prompt = "<|im_start|>system\\nYou are VISION, a visual understanding assistant. Describe only what is visibly supported by the image.\\n<|im_end|>\\n" +
-                    "<|im_start|>user\\nDescribe the main objects, scene and any clearly readable text in this image.\\n<|im_end|>\\n" +
-                    "<|im_start|>assistant\\n"
+                val prompt = "<|im_start|>system\nYou are VISION, a visual understanding assistant. Describe only what is visibly supported by the image.\n<|im_end|>\n" +
+                    "<|im_start|>user\nDescribe the main objects, scene and any clearly readable text in this image.\n<|im_end|>\n" +
+                    "<|im_start|>assistant\n"
 
                 val response = LocalBrain.generateImage(
                     context = applicationContext,
@@ -130,7 +130,7 @@ class NativeTestActivity : Activity() {
                     appendLine(response)
                 }
             }.getOrElse { error ->
-                "OFFLINE VISION IMAGE TEST\\n\\nFAILED\\n\\n${error.javaClass.simpleName}: ${error.message}"
+                "OFFLINE VISION IMAGE TEST\n\nFAILED\n\n${error.javaClass.simpleName}: ${error.message}"
             }
 
             runOnUiThread { output.text = result }
