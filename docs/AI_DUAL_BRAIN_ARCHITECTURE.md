@@ -1,6 +1,6 @@
 # VELOCITY Dual-Brain Architecture and Model Matrix
 
-Status: model assignments are a researched shortlist, not proof of runtime integration or benchmark approval. No model weights or API credentials are downloaded or committed by this document.
+Status: six-specialist runtime implementation is present on the feature branch and the latest CI build is green. Live provider access, target-phone verification, and local-model benchmarking remain pending. No model weights or API credentials are downloaded or committed by this document.
 
 ## Locked product decisions
 
@@ -52,7 +52,7 @@ Do not automatically retry a failed or timed-out generation on a second model if
 
 VISION has both a chat image picker and an explicit camera-capture action. The IMAGE control lets the user select a saved image; CAM opens the phone's camera app with an app-created MediaStore output URI so the camera can save the full captured photo rather than only returning a low-resolution preview thumbnail. An explicit VISION request such as "look through the camera" or "what is in front of me" launches the same user-visible capture flow and automatically submits the captured photo with that question. Android scales and compresses either source to JPEG (maximum 5 MB), then forwards it directly over HTTPS to the dedicated Qwen vision model. The Android client validates the VISION-only image path and supported MIME types before constructing the OpenRouter image request. Camera capture is user-triggered; it does not keep the camera running in the background. This first camera integration is capture-and-analyse, not continuous live-video streaming. The online camera/image path still needs a live API-key/device test.
 
-VISION offline requires both the SmolVLM GGUF and its matching mmproj file, plus llama.cpp's `libmtmd` integration and a JNI API that accepts image data. The native JNI path now loads the matching projector, uses the pinned llama.cpp `libmtmd` helpers to tokenize/evaluate an image, and generates a response from the same local VISION model. CMake enables and links `mtmd`. This code path is implemented but remains unverified until the Android build and a device test pass.
+VISION offline requires both the SmolVLM GGUF and its matching mmproj file, plus llama.cpp's `libmtmd` integration and a JNI API that accepts image data. The native JNI path now loads the matching projector, uses the pinned llama.cpp `libmtmd` helpers to tokenize/evaluate an image, and generates a response from the same local VISION model. CMake enables and links `mtmd`. This code path is implemented and compiles in CI, but real-device projector loading and image inference remain unverified.
 
 The other five offline models are text-only. They cannot analyse image attachments just because the profile prompt asks them to.
 
@@ -72,7 +72,7 @@ Indicative OpenRouter list prices seen during model research (USD per million to
 - DeepSeek V4.1 Flash 1017: $0.036 input / $0.50 output.
 - Qwen3.7 Flash: $0.03 input / $0.13 output.
 
-These are metered API services, not a promise of free use. Add per-profile spending limits, request/token caps, and an explicit visible usage/cost indicator before enabling cloud calls. No API key or paid service is configured by this commit.
+These are metered API services, not a promise of free use. The settings dialog warns that the account owner must configure strict provider-side usage limits before saving a key. VELOCITY does not yet implement an in-app per-profile spend cap or usage/cost dashboard; treat that as a release-readiness gap and do not enable online calls until the account owner has configured provider-side limits. No API key or paid service is configured in source control.
 
 ## Implementation stages
 
@@ -83,11 +83,11 @@ These are metered API services, not a promise of free use. Add per-profile spend
 5. [ ] Have the account owner configure an OpenRouter key on the phone and verify live calls for all six model IDs.
 6. [x] Remove the hosted gateway as a runtime requirement; direct online inference does not require the PC to remain on.
 7. [x] Add ULTRON's OpenRouter web-search server tool and append returned source links.
-8. [ ] Verify EDITH's new deterministic schedule planner, which uses the existing offline schedule parser and writes validated blocks to the schedule store.
+8. [x] Implement EDITH's deterministic schedule planner using the existing offline schedule parser and validated schedule-store writes; real-device behaviour remains part of final phone verification.
 9. [x] Add online VISION image picker and camera capture, shared compression, validation and model forwarding (live provider/device test pending).
-10. [ ] Build and device-test offline VISION `libmtmd` + projector loading + JNI image input.
-11. [ ] Run the complete CI suite after the direct-API implementation, including Android unit tests and debug APK build.
-12. [ ] Run the final combined phone test, including online/offline switching and VISION image paths.
+10. [x] Implement and compile offline VISION `libmtmd` + projector loading + JNI image input; target-phone inference test remains pending.
+11. [x] Latest CI #50615285581 passed on commit `b3a94a9eaa047b95a109dd7cc51bee13f85a6104`, including Python regression tests, Android unit tests, debug APK build, and artifact upload.
+12. [ ] Run the final combined phone test, including live provider requests, online/offline switching, credential storage, offline model installation/loading/removal, memory separation, and online/offline VISION image paths.
 13. [ ] Benchmark all local candidates on the OPPO; promote none until quality, memory, latency, stability, and storage gates pass.
 
 
