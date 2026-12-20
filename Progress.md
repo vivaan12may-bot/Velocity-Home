@@ -64,3 +64,11 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Added explicit submit-control blocking in addition to send/publish/share/delete/payment/call protections.
 - README and this Progress.md describe the intended behaviour and limitations.
 - No Android CI run, Kotlin compilation, unit test, APK artifact, or phone validation has yet been confirmed for PR #13. Do not call the feature complete.
+
+
+### Latest implementation refinement (2026-12-20)
+- App task text entry now stops immediately after typing and tells the user to review; the engine does not continue to another action after preparing a draft.
+- The intent and step-planning prompts now require exact user-provided message text and forbid inventing a message when none was dictated.
+- The tap policy explicitly blocks visible controls labelled as submit.
+- PR #13 is no longer draft. Android workflow run `50657724421` is in progress; setup, Python regression tests, Java/Android SDK setup, Android package installation, and pinned llama.cpp restoration have passed. Unit tests and debug APK build are currently running.
+- This run was triggered at PR creation; keep checking the actual PR head and ensure the final verification corresponds to the latest code.
