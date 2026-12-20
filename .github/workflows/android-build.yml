@@ -27,7 +27,7 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Test online specialist gateway
+      - name: Run legacy gateway regression tests (not used by Android runtime)
         run: python -m unittest discover -s bridge -p 'test_*.py'
 
       - name: Set up Java 21
