@@ -81,3 +81,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Added the explicit submit-label block to the accessibility tap guard.
 - PR #13 latest head: `eefe35dc2dd35df1f8a5b1da081a7f03bb416bb6`; PR is open, ready for review, and unmerged.
 - Android CI runs are being triggered for successive commits. Latest run `50657908360` is queued; earlier runs `50657890362`, `50657870245`, `50657838722`, `50657819486`, and `50657768980` are in progress. The original run `50657724421` is also still in progress at the last poll. Final results must be checked against the latest head, not assumed from an older run.
+
+
+### Workflow sequencing refinement (2026-12-20)
+- Distinguished navigation/search text from final draft text. Search queries can be typed and the workflow can continue to the next visible screen; final draft text stops the workflow for user review.
+- This is necessary for tasks such as searching an inbox for a conversation before entering the final message.
+- Latest code commits: `bf880a7d03b9f42e29c52bf5b8859707493c38b2` (planner distinction) and `bb4fa442135ecf57b0cedae83902279d1349dcfa` (workflow behaviour).
+- Android CI still needs to be rechecked against the latest head; older concurrent runs may not include these newest changes.
