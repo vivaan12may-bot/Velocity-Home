@@ -1,11 +1,14 @@
 package app.jarvis
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.EditText
+import android.text.InputType
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -60,6 +63,15 @@ class JarvisSettingsActivity : Activity() {
             startActivity(Intent(this, OfflineModelsActivity::class.java))
         })
 
+        val credentialStore = OpenRouterCredentialStore(this)
+        body.addView(row(
+            "Online AI connection",
+            if (credentialStore.hasCredential()) "OpenRouter key saved securely on this device" else "Add an account-owner-managed OpenRouter key for online specialists",
+            cyan
+        ) {
+            showOpenRouterKeyDialog()
+        })
+
         body.addView(section("ACTIVE ASSISTANT").apply { setPadding(0, dp(24), 0, dp(10)) })
         body.addView(TextView(this).apply {
             text = "Choose which assistant profile JARVIS uses for voice and chat."
@@ -101,6 +113,42 @@ class JarvisSettingsActivity : Activity() {
             setPadding(0, dp(18), 0, dp(12))
         })
         body.addView(row("BACK TO HOME", "Return to VELOCITY launcher", textColor) { finish() })
+    }
+
+    private fun showOpenRouterKeyDialog() {
+        val field = EditText(this).apply {
+            hint = "OpenRouter API key"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Configure online AI")
+            .setMessage("The key is encrypted with Android Keystore and stored on this device. Do not share it in chat or commit it to source control.")
+            .setView(field)
+            .setPositiveButton("Save", null)
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Remove key", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                runCatching { OpenRouterCredentialStore(this).save(field.text.toString()) }
+                    .onSuccess {
+                        Toast.makeText(this, "Online AI key saved securely", Toast.LENGTH_SHORT).show()
+                        dialog.dismiss()
+                        render()
+                    }
+                    .onFailure {
+                        field.error = it.message ?: "Could not save the key"
+                    }
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                OpenRouterCredentialStore(this).clear()
+                Toast.makeText(this, "Online AI key removed", Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+                render()
+            }
+        }
+        dialog.show()
     }
 
     private fun section(label: String) = TextView(this).apply {
