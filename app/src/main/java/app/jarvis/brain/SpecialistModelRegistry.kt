@@ -5,8 +5,8 @@ import java.util.Locale
 /**
  * Distinct model assignments for every VELOCITY AI identity.
  *
- * Online model IDs are routed through the secured online gateway; credentials
- * must never be embedded in the Android application.
+ * Online model IDs are called directly from the phone through OpenRouter; credentials
+ * are supplied by the account owner and protected with Android Keystore.
  *
  * Offline GGUF files are installed separately under Context.getExternalFilesDir("models").
  * A missing specialist model is an explicit unavailable state, never a silent
