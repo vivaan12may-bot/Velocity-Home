@@ -431,6 +431,7 @@ fun confirmation(a: Action): String = when (a) {
     Action.PlanTomorrow -> "Let us plan tomorrow, sir."
     is Action.SetSchedule -> "I have written the hourly plan, sir."
     is Action.OpenApp -> "Opening ${a.name}, sir."
+    is Action.OpenApp -> "Opening ${a.name}, sir."
 }
 
 /** Decides when someone has finished talking, from the loudness of each short frame of sound. */
