@@ -43,8 +43,6 @@ class Config(ctx: Context) {
     val allowedUrls = strings("morningAllowedUrls").toSet()
     /** Optional PC bridge for journal, news, speech and other PC-hosted features. */
     val bridgeUrl: String = j.optString("bridgeUrl")
-    /** Hosted specialist inference endpoint; older configs fall back to bridgeUrl. */
-    val specialistGatewayUrl: String = j.optString("specialistGatewayUrl", bridgeUrl)
 
     init { CURRENCY = j.optString("currency", "$") }
 }
