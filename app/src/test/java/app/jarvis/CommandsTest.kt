@@ -24,6 +24,13 @@ class CommandsTest {
         assertNull("no such hour", parseCommand("set an alarm for 27 tomorrow"))
     }
 
+    @Test fun phoneAppLaunchCommands() {
+        assertEquals(Action.OpenApp("YouTube"), parseCommand("open YouTube"))
+        assertEquals(Action.OpenApp("Google Maps"), parseCommand("Jarvis, launch Google Maps app."))
+        assertEquals(Action.OpenApp("Settings"), parseCommand("please switch to Settings"))
+        assertNull("ordinary conversation is not an app command", parseCommand("I want to open up about my day"))
+    }
+
     @Test fun tasks() {
         assertEquals(Action.AddTodo("buy milk"), parseCommand("Jarvis add buy milk"))
         assertEquals(Action.AddTodo("buy milk"), parseCommand("add buy milk to the list"))
