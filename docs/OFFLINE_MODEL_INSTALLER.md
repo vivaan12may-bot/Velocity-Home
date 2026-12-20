@@ -15,7 +15,8 @@ If that Android-specific directory is unavailable, both components use the app's
 ## Safety and storage behavior
 
 - One model component is downloaded at a time across installer instances.
-- Installed specialist files can be removed individually from the same library screen to reclaim phone storage; removal releases the native model first.
+- LocalBrain serializes model installation, removal, loading, and inference under its model lock, so a request cannot map a GGUF while it is being replaced or deleted.
+- Installed specialist files can be removed individually from the same library screen to reclaim phone storage; only the selected specialist is unloaded before its files are removed.
 - Downloads use HTTPS Hugging Face sources recorded in `OfflineModelCatalog`.
 - A download is written to a sibling `.part` file. HTTP range requests resume a partial download when the server supports them.
 - The installer checks the SHA-256 digest before moving a completed file into its final model path. LocalBrain checks the registered digest again before loading a model or projector, and serializes verification against active downloads.
@@ -24,6 +25,7 @@ If that Android-specific directory is unavailable, both components use the app's
 - A 64 MiB free-space margin is reserved in addition to the remaining expected download size.
 - VISION installs its GGUF and matching multimodal projector as separate components.
 - LocalBrain continues to load one model at a time. The installer does not preload models.
+- Model maintenance operations are routed through LocalBrain so they share the same lock as inference; the installer also serializes file verification, installation, and removal across instances.
 
 The app shows approximate download sizes. Actual free space and the server's content length are checked during installation. Users should keep additional free storage available for Android, temporary files, and other apps.
 
