@@ -51,7 +51,6 @@ class Jarvis(context: Context) {
     private val cfg = Config(ctx)
     private val store = Store(ctx)
     private val bridge = Bridge(cfg.bridgeUrl)
-    private val specialistBridge = Bridge(cfg.specialistGatewayUrl, requireHttps = true)
     private val main = Handler(Looper.getMainLooper())
 
     private var alarmsFreeAt = 0L
@@ -234,12 +233,13 @@ class Jarvis(context: Context) {
                         append("<|im_start|>assistant\n")
                     }
 
-                    // Automatic dual-brain routing: prefer this profile's exact online model.
-                    // If the authenticated bridge/provider is unavailable, use only this profile's
-                    // dedicated offline model. A running response is never interrupted by a link change.
-                    val onlineReply = if (cfg.specialistGatewayUrl.isNotBlank() && specialistBridge.isUp()) {
+                    // Direct phone-to-provider inference needs no hosted gateway.
+                    // If credentials, network, provider access or the model are unavailable,
+                    // use only this profile's dedicated offline model.
+                    val onlineClient = OpenRouterDirectClient(ctx)
+                    val onlineReply = if (onlineClient.hasCredential()) {
                         runCatching {
-                            specialistBridge.specialistChat(profile.id, prompt, imageBase64, imageMimeType)
+                            onlineClient.specialistChat(profile.id, prompt, imageBase64, imageMimeType)
                         }.getOrNull()?.let { app.jarvis.brain.SpecialistOnlineReplyPolicy.accept(profile.id, it) }
                     } else null
 
