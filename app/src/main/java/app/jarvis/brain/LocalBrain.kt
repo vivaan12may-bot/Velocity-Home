@@ -46,6 +46,7 @@ object LocalBrain {
         val file: File?,
         val profileId: String,
         val projectorFile: File? = null,
+        val modelRoot: File,
         val unavailableReason: String? = null
     )
 
@@ -59,6 +60,7 @@ object LocalBrain {
             return ResolvedModel(
                 file = null,
                 profileId = spec.profileId,
+                modelRoot = root,
                 unavailableReason = "The dedicated offline model for ${spec.displayName} is not installed: ${specialist.absolutePath}"
             )
         }
@@ -70,11 +72,12 @@ object LocalBrain {
             return ResolvedModel(
                 file = null,
                 profileId = spec.profileId,
-                unavailableReason = "VISION's matching multimodal projector is not installed."
+                modelRoot = root,
+                unavailableReason = "VISION matching multimodal projector is not installed."
             )
         }
 
-        return ResolvedModel(specialist, spec.profileId, projectorFile = projector)
+        return ResolvedModel(specialist, spec.profileId, projectorFile = projector, modelRoot = root)
     }
 
     private fun ensureLoaded(context: Context, profileId: String): String? {
@@ -91,6 +94,20 @@ object LocalBrain {
             loadedProfileId = resolved.profileId
             lastStatus = "READY"
             return null
+        }
+
+        // Verify exact registered bytes once whenever a new file is loaded.
+        // Avoid hashing multi-gigabyte model files on every generation request.
+        val installer = OfflineModelInstaller(resolved.modelRoot)
+        if (!installer.isInstalled(profileId, OfflineModelInstaller.Component.MODEL)) {
+            lastStatus = "UNAVAILABLE: ${resolved.profileId} model failed SHA-256 verification."
+            return "ERROR: ${resolved.profileId} offline model failed SHA-256 verification. Reinstall it from Settings → Offline model library."
+        }
+        if (resolved.projectorFile != null &&
+            !installer.isInstalled(profileId, OfflineModelInstaller.Component.PROJECTOR)
+        ) {
+            lastStatus = "UNAVAILABLE: VISION projector failed SHA-256 verification."
+            return "ERROR: VISION projector failed SHA-256 verification. Reinstall VISION from Settings → Offline model library."
         }
 
         loading = true
