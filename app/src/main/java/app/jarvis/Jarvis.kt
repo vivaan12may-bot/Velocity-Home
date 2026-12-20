@@ -51,7 +51,7 @@ class Jarvis(context: Context) {
     private val cfg = Config(ctx)
     private val store = Store(ctx)
     private val bridge = Bridge(cfg.bridgeUrl)
-    private val specialistBridge = Bridge(cfg.specialistGatewayUrl)
+    private val specialistBridge = Bridge(cfg.specialistGatewayUrl, requireHttps = true)
     private val main = Handler(Looper.getMainLooper())
 
     private var alarmsFreeAt = 0L
