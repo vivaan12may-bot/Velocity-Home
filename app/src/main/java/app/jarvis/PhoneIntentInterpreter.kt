@@ -131,7 +131,7 @@ internal object PhoneIntentInterpreter {
         }
     }
 
-    data class AppStep(val action: String, val target: String = "", val text: String = "", val direction: String = "", val message: String = "")
+    data class AppStep(val action: String, val target: String = "", val text: String = "", val direction: String = "", val message: String = "", val purpose: String = "")
 
     /** Plans one next action from the current accessibility snapshot. Screen content stays on-device. */
     fun nextAppStep(context: Context, profileId: String, appName: String, goal: String, screen: String): AppStep? {
@@ -139,10 +139,10 @@ internal object PhoneIntentInterpreter {
         val prompt = buildString {
             append("<|im_start|>system\n")
             append("You are VELOCITY's Android app-navigation controller. Choose exactly one next action based only on the visible accessibility text. ")
-            append("Return one JSON object: tap with label; type with text; scroll with direction up/down; wait; done; or ask with message. ")
+            append("Return one JSON object: tap with label; type with text and purpose search/draft; scroll with direction up/down; wait; done; or ask with message. ")
             append("Never invent a button or screen element. Use exact visible labels. If a control is ambiguous, use ask. ")
-            append("Type only text explicitly requested by the user's goal, and only after the screen shows the intended editable field. ")
-            append("If the goal asks for a message but contains no exact message content, do not type anything; return ask. ")
+            append("Type only text explicitly requested by the user's goal, and only after the screen shows the intended editable field. Mark purpose search for a search/filter query used to navigate; mark purpose draft for the final message or text the user wants prepared. ")
+            append("if the goal asks for a message but contains no exact message content, do not type anything; return ask. After a draft is typed, the controller will stop for user review. ")
             append("Never send, submit, post, publish, share, delete, purchase, pay, transfer, call, change security settings, or access credentials. ")
             append("Do not read or repeat unrelated private content. If the goal is complete without a prohibited action, return done. ")
             append("If you cannot safely proceed, return ask with a short explanation.\n")
@@ -163,7 +163,7 @@ internal object PhoneIntentInterpreter {
         val json = runCatching { JSONObject(raw.substring(start, end + 1)) }.getOrNull() ?: return null
         return when (json.optString("action").trim().lowercase()) {
             "tap" -> json.optString("label").trim().takeIf { it.isNotBlank() && it.length <= 100 }?.let { AppStep("tap", target = it) }
-            "type" -> json.optString("text").takeIf { it.isNotBlank() && it.length <= 500 }?.let { AppStep("type", text = it) }
+            "type" -> json.optString("text").takeIf { it.isNotBlank() && it.length <= 500 }?.let { AppStep("type", text = it, purpose = json.optString("purpose").trim().lowercase().takeIf { p -> p == "search" || p == "draft" } ?: "draft") }
             "scroll" -> json.optString("direction").trim().lowercase().takeIf { it == "up" || it == "down" }?.let { AppStep("scroll", direction = it) }
             "wait" -> AppStep("wait")
             "done" -> AppStep("done")
