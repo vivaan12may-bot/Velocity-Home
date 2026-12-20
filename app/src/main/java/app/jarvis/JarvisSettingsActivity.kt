@@ -6,12 +6,11 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
 import android.provider.Settings
-import android.view.Gravity
-import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import app.jarvis.brain.OfflineModelsActivity
 
 /** JARVIS's own settings hub. System access pages are opened only from their matching controls. */
 class JarvisSettingsActivity : Activity() {
@@ -20,7 +19,7 @@ class JarvisSettingsActivity : Activity() {
     private val cyan = Color.rgb(110, 220, 255)
     private val textColor = Color.rgb(225, 237, 255)
     private val muted = Color.rgb(135, 158, 190)
-    private val profiles = listOf(AIProfile.JARVIS, AIProfile.ULTRON, AIProfile.FRIDAY, AIProfile.EDITH)
+    private val profiles = AIProfile.profiles
     private lateinit var body: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,7 +42,7 @@ class JarvisSettingsActivity : Activity() {
     private fun render() {
         body.removeAllViews()
         body.addView(TextView(this).apply {
-            text = "JARVIS"
+            text = "VELOCITY"
             setTextColor(cyan)
             textSize = 26f
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
@@ -55,7 +54,13 @@ class JarvisSettingsActivity : Activity() {
             letterSpacing = 0.18f
             setPadding(0, dp(2), 0, dp(22))
         })
-        body.addView(section("ACTIVE ASSISTANT"))
+
+        body.addView(section("AI MODELS"))
+        body.addView(row("Offline model library", "Install and verify specialist models on demand", cyan) {
+            startActivity(Intent(this, OfflineModelsActivity::class.java))
+        })
+
+        body.addView(section("ACTIVE ASSISTANT").apply { setPadding(0, dp(24), 0, dp(10)) })
         body.addView(TextView(this).apply {
             text = "Choose which assistant profile JARVIS uses for voice and chat."
             setTextColor(muted)
@@ -70,6 +75,7 @@ class JarvisSettingsActivity : Activity() {
                 render()
             })
         }
+
         body.addView(section("ACCESS & PERMISSIONS").apply { setPadding(0, dp(24), 0, dp(10)) })
         body.addView(row("Notification access", "Manage muted app notifications", cyan) {
             openSystem(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
@@ -83,6 +89,7 @@ class JarvisSettingsActivity : Activity() {
         body.addView(row("App permissions", "Microphone and other permissions", cyan) {
             openSystem(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName")
         })
+
         body.addView(section("JARVIS").apply { setPadding(0, dp(24), 0, dp(10)) })
         body.addView(row("About this app", "Version and Android app details", cyan) {
             openSystem(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName")
@@ -93,7 +100,7 @@ class JarvisSettingsActivity : Activity() {
             textSize = 11f
             setPadding(0, dp(18), 0, dp(12))
         })
-        body.addView(row("BACK TO HOME", "Return to JARVIS launcher", textColor) { finish() })
+        body.addView(row("BACK TO HOME", "Return to VELOCITY launcher", textColor) { finish() })
     }
 
     private fun section(label: String) = TextView(this).apply {
