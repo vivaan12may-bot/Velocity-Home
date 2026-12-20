@@ -171,6 +171,7 @@ class Jarvis(context: Context) {
                     val command = if (edithDraft == null) {
                         parseHabit(request, store.habits().map { it.name }, store.todayDate)
                             ?: parseCommand(request, now = LocalDateTime.now())
+                            ?: PhoneIntentInterpreter.interpret(ctx, profile.id, request)
                     } else null
 
                     if (edithDraft != null) {
