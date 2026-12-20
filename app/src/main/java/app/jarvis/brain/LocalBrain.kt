@@ -111,6 +111,7 @@ object LocalBrain {
         }
 
         loading = true
+        var candidate: NativeBrain? = null
         try {
             brain?.unload()
             brain = null
@@ -118,9 +119,9 @@ object LocalBrain {
             loadedProjectorPath = null
             loadedProfileId = null
 
-            val next = NativeBrain()
+            candidate = NativeBrain()
             val spec = SpecialistModelRegistry.forProfile(profileId)
-            val result = next.loadModel(
+            val result = candidate.loadModel(
                 modelPath = modelFile.absolutePath,
                 contextSize = spec.contextSize,
                 threads = spec.threads,
@@ -129,17 +130,21 @@ object LocalBrain {
 
             if (result.startsWith("ERROR", ignoreCase = true)) {
                 lastStatus = result
-                next.unload()
+                runCatching { candidate?.unload() }
+                candidate = null
                 return result
             }
 
-            brain = next
+            brain = candidate
+            candidate = null
             loadedModelPath = modelFile.absolutePath
             loadedProjectorPath = projectorPath
             loadedProfileId = resolved.profileId
             lastStatus = "READY"
             return null
         } catch (e: Exception) {
+            runCatching { candidate?.unload() }
+            candidate = null
             val error = "ERROR: ${e.javaClass.simpleName}: ${e.message}"
             lastStatus = error
             return error
