@@ -238,7 +238,10 @@ class Jarvis(context: Context) {
                     val onlineReply = if (cfg.specialistGatewayUrl.isNotBlank() && specialistBridge.isUp()) {
                         runCatching {
                             specialistBridge.specialistChat(profile.id, prompt, imageBase64, imageMimeType)
-                        }.getOrNull()
+                        }.getOrNull()?.takeIf {
+                            it.text.isNotBlank() && it.modelId.isNotBlank() &&
+                                !it.text.startsWith("ERROR:", ignoreCase = true)
+                        }
                     } else null
 
                     val reply = if (onlineReply != null) {
