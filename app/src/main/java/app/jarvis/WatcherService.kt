@@ -445,7 +445,7 @@ class WatcherService : AccessibilityService() {
      */
     private fun tapAndType(label: String, value: String): Boolean {
         val target = normalize(label).trim()
-        val sensitiveTarget = Regex("""\\b(send|submit|post|publish|buy|purchase|delete|remove|call|share|pay|transfer|confirm)\\b""").containsMatchIn(target)
+        val sensitiveTarget = Regex("""\b(send|submit|post|publish|buy|purchase|delete|remove|call|share|pay|transfer|confirm)\b""").containsMatchIn(target)
         if (target.isBlank() || sensitiveTarget || value.isBlank() || value.length > 500 || !tapVisibleLabel(label)) return false
         val root = rootInActiveWindow ?: return false
         val node = focusedEditableField(root) ?: return false
