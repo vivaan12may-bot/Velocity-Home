@@ -338,6 +338,37 @@ class WatcherService : AccessibilityService() {
         return false
     }
 
+    /** Opens an indexed visible YouTube result only when video-card metadata can be identified. */
+    private fun playVisibleVideoResult(position: Int): Boolean {
+        if (position !in 1..5) return false
+        val root = rootInActiveWindow?.takeIf { it.packageName?.toString() == YOUTUBE } ?: return false
+        val candidates = mutableMapOf<String, android.view.accessibility.AccessibilityNodeInfo>()
+        val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty()) {
+            val node = queue.removeFirst()
+            val label = buildString {
+                node.text?.toString()?.let { append(it).append(" ") }
+                node.contentDescription?.toString()?.let { append(it) }
+            }.lowercase()
+            if ("views" in label && ("ago" in label || "streamed" in label || "premiered" in label)) {
+                var card: android.view.accessibility.AccessibilityNodeInfo? = node
+                repeat(8) {
+                    val current = card ?: return@repeat
+                    if (current.isClickable && current.isEnabled) {
+                        val rect = android.graphics.Rect(); current.getBoundsInScreen(rect)
+                        if (rect.width() > 0 && rect.height() > 0) candidates["${rect.top}:${rect.left}:${rect.bottom}:${rect.right}"] = current
+                        return@repeat
+                    }
+                    card = current.parent
+                }
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
+        }
+        val ordered = candidates.values.sortedBy { node -> android.graphics.Rect().also(node::getBoundsInScreen).top }
+        return ordered.getOrNull(position - 1)?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) ?: false
+    }
+
     /** Types only into the currently focused editable, non-password field. */
     private fun typeIntoFocusedField(value: String): Boolean {
         if (value.length > 500) return false
@@ -392,6 +423,7 @@ class WatcherService : AccessibilityService() {
                 is Action.TapText -> service.tapVisibleLabel(action.label)
                 is Action.TypeText -> service.typeIntoFocusedField(action.text)
                 Action.SubmitSearch -> service.submitYoutubeSearch()
+                is Action.PlayVideoResult -> service.playVisibleVideoResult(action.position)
                 else -> false
             }
             if (Looper.myLooper() == Looper.getMainLooper()) return execute()
