@@ -1,0 +1,161 @@
+package app.jarvis.brain
+
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
+/**
+ * Explicit, single-file-at-a-time offline model installer.
+ *
+ * Downloads are resumable, written to a .part file, SHA-256 verified, and only
+ * then atomically moved into LocalBrain's model directory. No model is fetched
+ * automatically at app startup or when switching specialists.
+ */
+class OfflineModelInstaller(private val modelsDirectory: File) {
+    enum class Component { MODEL, PROJECTOR }
+
+    data class Progress(val downloadedBytes: Long, val totalBytes: Long?)
+
+    companion object {
+        private const val CONNECT_TIMEOUT_MS = 15_000
+        private const val READ_TIMEOUT_MS = 30_000
+        private const val BUFFER_SIZE = 64 * 1024
+        private const val DISK_SAFETY_MARGIN = 64L * 1024L * 1024L
+    }
+
+    @Synchronized
+    fun install(
+        profileId: String,
+        component: Component = Component.MODEL,
+        onProgress: (Progress) -> Boolean = { true }
+    ): File {
+        val profile = profileId.trim().lowercase(java.util.Locale.ROOT)
+        val registered = OfflineModelCatalog.forProfile(profile)
+        val asset = when (component) {
+            Component.MODEL -> registered.model
+            Component.PROJECTOR -> registered.projector
+                ?: throw IllegalArgumentException("$profile has no projector asset")
+        }
+        require(isSafeRelativePath(asset.relativePath)) { "Unsafe model path" }
+        require(asset.downloadUrl.startsWith("https://huggingface.co/")) {
+            "Only approved HTTPS model sources are allowed"
+        }
+        require(asset.sha256.matches(Regex("[a-fA-F0-9]{64}"))) { "Invalid SHA-256" }
+
+        val target = File(modelsDirectory, asset.relativePath)
+        val parent = target.parentFile ?: throw IllegalStateException("Model target has no parent")
+        check(parent.mkdirs() || parent.isDirectory) { "Cannot create model directory" }
+
+        if (target.isFile && target.length() > 0L &&
+            sha256(target).equals(asset.sha256, ignoreCase = true)
+        ) return target
+
+        val partial = File(parent, target.name + ".part")
+        var connection: HttpURLConnection? = null
+        try {
+            val existingBytes = partial.takeIf { it.isFile }?.length() ?: 0L
+            connection = (URL(asset.downloadUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = READ_TIMEOUT_MS
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "VELOCITY-OfflineModelInstaller/1.0")
+                if (existingBytes > 0L) setRequestProperty("Range", "bytes=$existingBytes-")
+            }
+            connection.connect()
+            check(connection.url.protocol == "https") { "Model download redirected away from HTTPS" }
+
+            val code = connection.responseCode
+            check(code == HttpURLConnection.HTTP_OK || code == HttpURLConnection.HTTP_PARTIAL) {
+                "Model server returned HTTP $code"
+            }
+            val append = existingBytes > 0L && code == HttpURLConnection.HTTP_PARTIAL
+            val startingBytes = if (append) existingBytes else 0L
+            val responseBytes = connection.contentLengthLong.takeIf { it >= 0L }
+            val totalBytes = asset.expectedBytes ?: responseBytes?.let { it + startingBytes }
+            val required = totalBytes ?: DISK_SAFETY_MARGIN
+            check(parent.usableSpace >= (required - startingBytes).coerceAtLeast(0L) + DISK_SAFETY_MARGIN) {
+                "Not enough free storage to install this model"
+            }
+
+            if (!append && partial.exists()) check(partial.delete()) { "Cannot restart partial model download" }
+
+            connection.inputStream.use { input ->
+                FileOutputStream(partial, append).use { output ->
+                    val buffer = ByteArray(BUFFER_SIZE)
+                    var downloaded = startingBytes
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        downloaded += count
+                        if (!onProgress(Progress(downloaded, totalBytes))) {
+                            throw InterruptedException("Model download cancelled")
+                        }
+                    }
+                    output.fd.sync()
+                }
+            }
+
+            if (asset.expectedBytes != null) {
+                check(partial.length() == asset.expectedBytes) {
+                    "Downloaded model size does not match the verified manifest"
+                }
+            }
+            check(sha256(partial).equals(asset.sha256, ignoreCase = true)) {
+                "Model SHA-256 verification failed; the partial file was rejected"
+            }
+
+            try {
+                java.nio.file.Files.move(
+                    partial.toPath(),
+                    target.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            } catch (_: Exception) {
+                check(partial.renameTo(target)) { "Could not move verified model into place" }
+            }
+            return target
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    fun isInstalled(profileId: String, component: Component = Component.MODEL): Boolean {
+        val assets = OfflineModelCatalog.forProfile(profileId)
+        val asset = when (component) {
+            Component.MODEL -> assets.model
+            Component.PROJECTOR -> assets.projector ?: return false
+        }
+        if (!isSafeRelativePath(asset.relativePath)) return false
+        val file = File(modelsDirectory, asset.relativePath)
+        return file.isFile && file.length() > 0L &&
+            runCatching { sha256(file).equals(asset.sha256, ignoreCase = true) }.getOrDefault(false)
+    }
+
+    fun installedBytes(): Long =
+        modelsDirectory.walkTopDown().filter { it.isFile && !it.name.endsWith(".part") }
+            .sumOf { it.length() }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(BUFFER_SIZE)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun isSafeRelativePath(path: String): Boolean {
+        if (path.isBlank() || path.startsWith("/") || path.startsWith("\\")) return false
+        val parts = path.replace('\\', '/').split('/')
+        return parts.all { it.isNotBlank() && it != "." && it != ".." } &&
+            !path.contains(':')
+    }
+}
