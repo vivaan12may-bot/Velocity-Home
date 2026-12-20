@@ -85,8 +85,10 @@ These are metered API services, not a promise of free use. Add per-profile spend
 8. [ ] Verify EDITH's new deterministic schedule planner, which uses the existing offline schedule parser and writes validated blocks to the schedule store.
 9. [x] Add online VISION image picker and camera capture, shared compression, validation and model forwarding (live provider/device test pending).
 10. [ ] Build and device-test offline VISION `libmtmd` + projector loading + JNI image input.
-11. [ ] Run Python gateway tests, Android unit tests, debug APK build, and device tests.
-12. [ ] Benchmark all local candidates on the OPPO; promote none until quality, memory, latency, stability, and storage gates pass.
+11. [x] Run Python gateway tests, Android unit tests, and debug APK build (CI #199 passed on `228834a66b80121acbb334a062560e3b0839b76e`).
+12. [ ] Run the final combined phone test, including online/offline switching and VISION image paths.
+13. [ ] Benchmark all local candidates on the OPPO; promote none until quality, memory, latency, stability, and storage gates pass.
+
 
 ## Research references
 
