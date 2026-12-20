@@ -444,7 +444,9 @@ class WatcherService : AccessibilityService() {
      * typing still requires one uniquely focused editable, enabled, non-password field.
      */
     private fun tapAndType(label: String, value: String): Boolean {
-        if (value.isBlank() || value.length > 500 || !tapVisibleLabel(label)) return false
+        val target = normalize(label).trim()
+        val sensitiveTarget = Regex("""\\b(send|submit|post|publish|buy|purchase|delete|remove|call|share|pay|transfer|confirm)\\b""").containsMatchIn(target)
+        if (target.isBlank() || sensitiveTarget || value.isBlank() || value.length > 500 || !tapVisibleLabel(label)) return false
         val root = rootInActiveWindow ?: return false
         val node = focusedEditableField(root) ?: return false
         val args = android.os.Bundle().apply {
