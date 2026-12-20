@@ -28,7 +28,7 @@ internal object PhoneIntentInterpreter {
             append("For a clearly directed phone operation, use one of these actions: ")
             append("open_app with name; back; home; scroll with direction up/down; read_screen; ")
             append("tap with visible_label; tap_type with visible_label and text when the user explicitly asks to tap then type; type with text; submit_search; ")
-            append("youtube_search_play with query and position 1..5; stop. ")
+            append("youtube_search_play with query and position 1..5; stop; call_contact with contact_name; message_contact with contact_name and message. ")
             append("For clear requests to call or text a named person, use call_contact or message_contact. Lookup stays local and opens the native dialler or SMS composer; never call or send directly. ")
             append("For a clear request to hand work to another VELOCITY AI, use delegate with profile_id and reason. ")
             append("Valid profile_id values: jarvis, ultron, friday, edith, ava, vision. ")
