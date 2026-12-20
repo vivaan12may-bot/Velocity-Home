@@ -246,6 +246,9 @@ class Jarvis(context: Context) {
                     } else null
 
                     val reply = if (onlineReply != null) {
+                        // Online inference does not need a resident GGUF; release any previously
+                        // loaded offline specialist so online/offline switching does not waste RAM.
+                        app.jarvis.brain.LocalBrain.unload()
                         Live.brainStatusChanged(routingLabel + "ONLINE · ${onlineReply.modelId}")
                         onlineReply.text
                     } else {
