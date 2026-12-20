@@ -209,6 +209,8 @@ class OfflineModelsActivity : Activity() {
         worker = Thread {
             val installer = OfflineModelInstaller(modelRoot)
             try {
+                // Release any mmap/native handle before replacing a model file on disk.
+                LocalBrain.unload()
                 installer.install(profileId, OfflineModelInstaller.Component.MODEL) { progress ->
                     val keepGoing = !cancelRequested.get()
                     runOnUiThread {
