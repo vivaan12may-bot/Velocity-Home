@@ -14,6 +14,8 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import kotlin.concurrent.thread
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class WatcherService : AccessibilityService() {
     private val main = Handler(Looper.getMainLooper())
@@ -311,7 +313,7 @@ class WatcherService : AccessibilityService() {
         /** User-invoked navigation only; Android still owns protected/system UI boundaries. */
         fun runPhoneControl(action: Action): Boolean {
             val service = active ?: return false
-            return when (action) {
+            fun execute(): Boolean = when (action) {
                 Action.GoBack -> service.performGlobalAction(GLOBAL_ACTION_BACK)
                 Action.GoHome -> service.performGlobalAction(GLOBAL_ACTION_HOME)
                 is Action.Scroll -> {
@@ -328,6 +330,11 @@ class WatcherService : AccessibilityService() {
                 }
                 else -> false
             }
+            if (Looper.myLooper() == Looper.getMainLooper()) return execute()
+            val latch = CountDownLatch(1)
+            var accepted = false
+            service.main.post { accepted = execute(); latch.countDown() }
+            return runCatching { latch.await(2, TimeUnit.SECONDS) && accepted }.getOrDefault(false)
         }
 
         const val TICK_MS = 5_000L
