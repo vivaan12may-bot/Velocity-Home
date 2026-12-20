@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import android.util.Base64
 import android.util.TypedValue
 import android.view.Gravity
@@ -359,6 +360,16 @@ class ChatActivity : Activity() {
         input.setOnEditorActionListener { _, _, _ -> send(); true }
         val row = LinearLayout(this)
         if (AIProfile.current(this).id == "vision") {
+            val camera = TextView(this).apply {
+                text = "CAM"
+                setTextColor(theme().accent)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setPadding(dp(9), dp(10), dp(9), dp(10))
+                background = frame(edge = theme().accent)
+                contentDescription = "Capture a photo for VISION to analyse"
+                setOnClickListener { captureVisionImage() }
+            }
+            row.addView(camera, LinearLayout.LayoutParams(dp(54), -2).apply { rightMargin = dp(5) })
             val attachImage = TextView(this).apply {
                 text = if (pendingImageBase64 == null) "IMAGE" else "IMAGE ✓"
                 setTextColor(theme().accent)
@@ -386,23 +397,55 @@ class ChatActivity : Activity() {
         startActivityForResult(intent, PICK_VISION_IMAGE)
     }
 
+    private fun captureVisionImage() {
+        if (AIProfile.current(this).id != "vision") return
+        val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+        if (intent.resolveActivity(packageManager) == null) {
+            status.text = "CAMERA: NO CAMERA APP AVAILABLE"
+            return
+        }
+        try {
+            startActivityForResult(intent, CAPTURE_VISION_IMAGE)
+        } catch (_: android.content.ActivityNotFoundException) {
+            status.text = "CAMERA: UNAVAILABLE"
+        }
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != PICK_VISION_IMAGE || resultCode != RESULT_OK) return
-        val uri = data?.data ?: return
-        status.text = "IMAGE: PROCESSING"
-        thread {
-            val encoded = runCatching { encodeVisionImage(uri) }.getOrNull()
-            runOnUiThread {
-                if (encoded == null) {
-                    status.text = "IMAGE: COULD NOT LOAD"
-                } else {
-                    pendingImageBase64 = encoded
-                    pendingImageMimeType = "image/jpeg"
-                    imageChip?.text = "IMAGE ✓"
-                    status.text = "IMAGE READY // VISION"
+        if (resultCode != RESULT_OK) return
+        when (requestCode) {
+            PICK_VISION_IMAGE -> {
+                val uri = data?.data ?: return
+                status.text = "IMAGE: PROCESSING"
+                thread {
+                    val encoded = runCatching { encodeVisionImage(uri) }.getOrNull()
+                    runOnUiThread { setPendingVisionImage(encoded) }
                 }
             }
+            CAPTURE_VISION_IMAGE -> {
+                val bitmap = data?.extras?.get("data") as? Bitmap
+                if (bitmap == null) {
+                    status.text = "CAMERA: NO IMAGE RETURNED"
+                    return
+                }
+                status.text = "CAMERA: PROCESSING"
+                thread {
+                    val encoded = runCatching { encodeVisionBitmap(bitmap) }.getOrNull()
+                    runOnUiThread { setPendingVisionImage(encoded) }
+                }
+            }
+        }
+    }
+
+    private fun setPendingVisionImage(encoded: String?) {
+        if (encoded == null) {
+            status.text = "VISION: COULD NOT LOAD IMAGE"
+        } else {
+            pendingImageBase64 = encoded
+            pendingImageMimeType = "image/jpeg"
+            imageChip?.text = "IMAGE ✓"
+            status.text = "IMAGE READY // VISION"
         }
     }
 
@@ -418,8 +461,22 @@ class ChatActivity : Activity() {
             decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE)
             decoder.isMutableRequired = false
         }
+        return encodeVisionBitmap(bitmap)
+    }
+
+    private fun encodeVisionBitmap(bitmap: Bitmap): String {
+        val longest = maxOf(bitmap.width, bitmap.height).coerceAtLeast(1)
+        val scale = minOf(1f, 1280f / longest)
+        val scaled = if (scale < 1f) {
+            Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * scale).coerceAtLeast(1f).toInt(),
+                (bitmap.height * scale).coerceAtLeast(1f).toInt(),
+                true
+            )
+        } else bitmap
         val bytes = ByteArrayOutputStream().use { output ->
-            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)) {
+            if (!scaled.compress(Bitmap.CompressFormat.JPEG, 82, output)) {
                 error("Image compression failed")
             }
             output.toByteArray()
@@ -510,6 +567,7 @@ class ChatActivity : Activity() {
         const val EXTRA_VOICE = "voice"
         const val POLL_MS = 30_000L
         const val PICK_VISION_IMAGE = 4201
+        const val CAPTURE_VISION_IMAGE = 4202
         const val MAX_VISION_IMAGE_BYTES = 5 * 1024 * 1024
         const val PLAN_QUESTION = "What is on for tomorrow, sir? Tell me, or write one task per line. If you like, tell me in a word how today went."
         private val MOOD_CHOICES = listOf(DayMood.PROUD to "Good", DayMood.MIXED to "Mixed", DayMood.DISAPPOINTED to "Bad")
