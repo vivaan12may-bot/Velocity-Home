@@ -37,6 +37,8 @@ class CommandsTest {
         assertEquals(Action.GoHome, parseCommand("go home"))
         assertEquals(Action.GoHome, parseCommand("home screen"))
         assertEquals(Action.TapText("Search"), parseCommand("tap Search"))
+        assertEquals(Action.TapAndType("Search bar", "Avengers Endgame"), parseCommand("tap the Search bar and type Avengers Endgame"))
+        assertEquals(Action.TapAndType("Email", "hello@example.com"), parseCommand("click Email and enter hello@example.com"))
         assertEquals(Action.TapText("third video"), parseCommand("click the third video"))
         assertEquals(Action.TypeText("Avengers"), parseCommand("type Avengers"))
         assertEquals(Action.TypeText("hello world"), parseCommand("enter text hello world"))

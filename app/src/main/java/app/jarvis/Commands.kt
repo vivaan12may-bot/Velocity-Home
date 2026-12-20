@@ -51,6 +51,8 @@ sealed class Action {
     data class Scroll(val direction: String) : Action()
     data object ReadScreen : Action()
     data class TapText(val label: String) : Action()
+    /** Taps one explicitly named visible control, then types only if that tap focuses one safe field. */
+    data class TapAndType(val label: String, val text: String) : Action()
     data class TypeText(val text: String) : Action()
     data object SubmitSearch : Action()
     data class PlayVideoResult(val position: Int) : Action()
@@ -85,6 +87,7 @@ private val PHONE_HOME = Regex("""^(?:go\s+)?home(?:\s+please)?$|^(?:return\s+to
 private val PHONE_YOUTUBE_WORKFLOW = Regex("""^(?:open )?youtube and search (?:for )?(.+?) and play (?:the )?(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th) video$""")
 private val PHONE_STOP = Regex("""^(?:stop|cancel) (?:the )?(?:phone control|phone task|current phone task|automation)$""")
 private val PHONE_PLAY_VIDEO = Regex("""^(?:play|open|tap) (?:the )?(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th) (?:video|result)$""")
+private val PHONE_TAP_AND_TYPE = Regex("""^(?:tap|click|press) (?:on )?(?:the )?(.+?) and (?:type|enter|write)(?: text)?(?:\s+|:\s*)(.+)$""")
 private val PHONE_TAP = Regex("""^(?:tap|click|press) (?:on )?(?:the )?(.+)$""")
 private val PHONE_TYPE = Regex("""^(?:type|enter|write)(?:\s+text)?(?:\s+|:\s*)(.+)$""")
 private val PHONE_SUBMIT_SEARCH = Regex("""^(?:submit|run) (?:the )?search$|^(?:search|go) now$""")
@@ -353,6 +356,11 @@ fun parseCommand(spoken: String, today: LocalDate = LocalDate.now(), now: LocalD
         return Action.YouTubeSearchAndPlay(cutCommand(text, m, 1), position)
     }
     PHONE_PLAY_VIDEO.find(n)?.let { m -> return Action.PlayVideoResult(when (m.groupValues[1]) { "first", "1st" -> 1; "second", "2nd" -> 2; "third", "3rd" -> 3; "fourth", "4th" -> 4; else -> 5 }) }
+    PHONE_TAP_AND_TYPE.find(n)?.let { m ->
+        val label = cutCommand(text, m, 1).removePrefix("the ")
+        val value = cutCommand(text, m, 2)
+        if (label.isNotBlank() && label.length <= 100 && value.isNotBlank() && value.length <= 500) return Action.TapAndType(label, value)
+    }
     PHONE_TAP.find(n)?.let { return Action.TapText(cutCommand(text, it, 1).removePrefix("the ")) }
     PHONE_TYPE.find(n)?.let { return Action.TypeText(cutCommand(text, it, 1)) }
     PHONE_SCROLL.find(n)?.let { return Action.Scroll(it.groupValues[1]) }
@@ -469,6 +477,7 @@ fun confirmation(a: Action): String = when (a) {
     is Action.Scroll -> "Scrolling ${a.direction}, sir."
     Action.ReadScreen -> "Reading only the visible screen locally, sir."
     is Action.TapText -> "Tapping ${a.label}, sir."
+    is Action.TapAndType -> "Tapping ${a.label} and typing into its focused field, sir."
     is Action.TypeText -> "Typing your text into the focused field, sir."
     Action.SubmitSearch -> "Submitting the visible search, sir."
     is Action.PlayVideoResult -> "Opening video result ${a.position}, sir."

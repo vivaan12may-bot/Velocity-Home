@@ -439,6 +439,22 @@ class WatcherService : AccessibilityService() {
         return matches.singleOrNull()
     }
 
+    /**
+     * A combined command explicitly authorizes tapping the named control. After the tap,
+     * typing still requires one uniquely focused editable, enabled, non-password field.
+     */
+    private fun tapAndType(label: String, value: String): Boolean {
+        val target = normalize(label).trim()
+        val sensitiveTarget = Regex("""\b(send|submit|post|publish|buy|purchase|delete|remove|call|share|pay|transfer|confirm)\b""").containsMatchIn(target)
+        if (target.isBlank() || sensitiveTarget || value.isBlank() || value.length > 500 || !tapVisibleLabel(label)) return false
+        val root = rootInActiveWindow ?: return false
+        val node = focusedEditableField(root) ?: return false
+        val args = android.os.Bundle().apply {
+            putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+        }
+        return node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
+
     /** Types only into the field the user has already focused, in any supported app. */
     private fun typeIntoFocusedField(value: String): Boolean {
         if (value.isBlank() || value.length > 500) return false
@@ -546,6 +562,7 @@ class WatcherService : AccessibilityService() {
             val service = active ?: return false
             fun execute(): Boolean = when (action) {
                 is Action.TapText -> service.tapVisibleLabel(action.label)
+                is Action.TapAndType -> service.tapAndType(action.label, action.text)
                 is Action.TypeText -> service.typeIntoFocusedField(action.text)
                 Action.SubmitSearch -> service.submitFocusedSearch()
                 is Action.PlayVideoResult -> service.playVisibleVideoResult(action.position)
