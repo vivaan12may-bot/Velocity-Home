@@ -25,7 +25,7 @@ These are initial candidates. Model IDs, API prices, and file sizes can change; 
 | EDITH | `deepseek/deepseek-v4.1-flash-1017` | `edith/gemma-3-1b-it-Q4_K_M.gguf` | ~806 MB candidate | Planning and reasoning |
 | VISION | `qwen/qwen3.7-flash` | `vision/SmolVLM-500M-Instruct-Q8_0.gguf` + `vision/mmproj-SmolVLM-500M-Instruct-Q8_0.gguf` | 437 MB + 109 MB | Image and visual understanding |
 
-Online models are distinct model IDs. OpenRouter is a common API gateway, not a shared model: the gateway sends each request to the exact specialist model ID configured above. The chosen online IDs span Google, DeepSeek, Anthropic, and Qwen.
+Online models are distinct model IDs. OpenRouter provides one API endpoint for the selected model IDs; it is not a shared model. The chosen online IDs span Google, DeepSeek, Anthropic, and Qwen.
 
 ## Direct online API access (no hosted gateway)
 
@@ -86,7 +86,7 @@ These are metered API services, not a promise of free use. Add per-profile spend
 8. [ ] Verify EDITH's new deterministic schedule planner, which uses the existing offline schedule parser and writes validated blocks to the schedule store.
 9. [x] Add online VISION image picker and camera capture, shared compression, validation and model forwarding (live provider/device test pending).
 10. [ ] Build and device-test offline VISION `libmtmd` + projector loading + JNI image input.
-11. [x] Run Python gateway tests, Android unit tests, and debug APK build (CI #199 passed on `228834a66b80121acbb334a062560e3b0839b76e`).
+11. [ ] Run the complete CI suite after the direct-API implementation, including Android unit tests and debug APK build.
 12. [ ] Run the final combined phone test, including online/offline switching and VISION image paths.
 13. [ ] Benchmark all local candidates on the OPPO; promote none until quality, memory, latency, stability, and storage gates pass.
 
