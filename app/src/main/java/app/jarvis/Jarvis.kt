@@ -156,8 +156,15 @@ class Jarvis(context: Context) {
                         Pair("I couldn't save that memory. " + (saved.exceptionOrNull()?.message ?: "Please try again."), emptyList())
                     }
                 } else {
-                    val activeProfile = AIProfile.current(ctx)
-                    val edithDraft = if (activeProfile.id == "edith") {
+                    val selectedProfile = AIProfile.current(ctx)
+                    val delegation = if (selectedProfile.id == "jarvis") {
+                        SpecialistDelegationRouter.route(request, hasImage = imageBase64 != null)
+                    } else null
+                    val profile = delegation?.let { handoff ->
+                        AIProfile.profiles.firstOrNull { it.id == handoff.profileId }
+                    } ?: selectedProfile
+                    val routingLabel = delegation?.let { "JARVIS → ${profile.name} · " }.orEmpty()
+                    val edithDraft = if (profile.id == "edith" && imageBase64 == null) {
                         EdithPlanner.parse(request, store.todayDate, LocalDateTime.now(), cfg.times.wakeFrom)
                     } else null
                     val command = if (edithDraft == null) {
@@ -177,15 +184,6 @@ class Jarvis(context: Context) {
                         val role = if (line.who == "me" || line.who == "user") "user" else "assistant"
                         "$role: ${line.text}"
                     }
-
-                    val selectedProfile = AIProfile.current(ctx)
-                    val delegation = if (selectedProfile.id == "jarvis") {
-                        SpecialistDelegationRouter.route(request, hasImage = imageBase64 != null)
-                    } else null
-                    val profile = delegation?.let { handoff ->
-                        AIProfile.profiles.firstOrNull { it.id == handoff.profileId }
-                    } ?: selectedProfile
-                    val routingLabel = delegation?.let { "JARVIS → ${profile.name} · " }.orEmpty()
 
                     val memoryText = runCatching {
                         val memory = AIMemory(ctx)
