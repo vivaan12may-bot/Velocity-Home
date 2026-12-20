@@ -21,7 +21,7 @@ object SpecialistDelegationRouter {
             "debug", "debugging", "fix this code", "code review", "refactor",
             "kotlin", "java code", "python code", "javascript", "typescript",
             "compile error", "stack trace", "gradle", "android code", "api endpoint",
-            "unit test", "software architecture", "programming"
+            "unit test", "software architecture"
         ),
         "ultron" to listOf(
             "research", "research this", "find sources", "verify this claim",
