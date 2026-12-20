@@ -61,6 +61,7 @@ class ChatActivity : Activity() {
     private var pendingImageBase64: String? = null
     private var pendingImageMimeType = "image/jpeg"
     private var pendingCameraUri: Uri? = null
+    private var pendingCameraPrompt: String? = null
     private var imageChip: TextView? = null
     private val main = Handler(Looper.getMainLooper())
     private val poll = object : Runnable {
@@ -355,6 +356,11 @@ class ChatActivity : Activity() {
             }
             if (message.isEmpty()) return
             input.setText("")
+            if (image == null && AIProfile.current(this).id == "vision" && isCameraAnalysisRequest(message)) {
+                pendingCameraPrompt = message
+                captureVisionImage()
+                return
+            }
             pendingImageBase64 = null
             imageChip?.text = "IMAGE"
             ask(message, shown = true, imageBase64 = image, imageMimeType = mime)
@@ -390,6 +396,15 @@ class ChatActivity : Activity() {
         composer.addView(row)
     }
 
+    private fun isCameraAnalysisRequest(message: String): Boolean {
+        val value = message.lowercase(java.util.Locale.ROOT)
+        return listOf(
+            "camera", "what am i looking at", "what is in front of me",
+            "what's in front of me", "what is around me", "look around",
+            "analyse what you see", "analyze what you see", "inspect my surroundings"
+        ).any { it in value }
+    }
+
     private fun pickVisionImage() {
         if (AIProfile.current(this).id != "vision") return
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -403,6 +418,7 @@ class ChatActivity : Activity() {
         if (AIProfile.current(this).id != "vision") return
         val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
         if (intent.resolveActivity(packageManager) == null) {
+            pendingCameraPrompt = null
             status.text = "CAMERA: NO CAMERA APP AVAILABLE"
             return
         }
@@ -415,6 +431,7 @@ class ChatActivity : Activity() {
             contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
         }.getOrNull()
         if (output == null) {
+            pendingCameraPrompt = null
             status.text = "CAMERA: COULD NOT PREPARE PHOTO"
             return
         }
@@ -426,10 +443,12 @@ class ChatActivity : Activity() {
         } catch (_: android.content.ActivityNotFoundException) {
             contentResolver.delete(output, null, null)
             pendingCameraUri = null
+            pendingCameraPrompt = null
             status.text = "CAMERA: UNAVAILABLE"
         } catch (_: SecurityException) {
             contentResolver.delete(output, null, null)
             pendingCameraUri = null
+            pendingCameraPrompt = null
             status.text = "CAMERA: PERMISSION DENIED"
         }
     }
@@ -451,6 +470,7 @@ class ChatActivity : Activity() {
                 pendingCameraUri = null
                 if (resultCode != RESULT_OK || uri == null) {
                     uri?.let { contentResolver.delete(it, null, null) }
+                    pendingCameraPrompt = null
                     status.text = "CAMERA: CAPTURE CANCELLED"
                     return
                 }
@@ -459,7 +479,23 @@ class ChatActivity : Activity() {
                     val encoded = runCatching { encodeVisionImage(uri) }.getOrNull()
                     runOnUiThread {
                         setPendingVisionImage(encoded)
-                        if (encoded == null) contentResolver.delete(uri, null, null)
+                        if (encoded == null) {
+                            contentResolver.delete(uri, null, null)
+                            pendingCameraPrompt = null
+                        } else {
+                            val requestedAnalysis = pendingCameraPrompt
+                            pendingCameraPrompt = null
+                            if (requestedAnalysis != null) {
+                                pendingImageBase64 = null
+                                imageChip?.text = "IMAGE"
+                                ask(
+                                    requestedAnalysis,
+                                    shown = true,
+                                    imageBase64 = encoded,
+                                    imageMimeType = "image/jpeg"
+                                )
+                            }
+                        }
                     }
                 }
             }
