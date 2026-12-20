@@ -292,7 +292,7 @@ class Jarvis(context: Context) {
 
             main.post {
                 val line = ChatLine("jarvis", "normal", result.first)
-                say(line, session)
+                if (result.second.any { it == Action.ReadScreen }) Live.line(line, session) else say(line, session)
                 onReply(line.text, result.second)
             }
         }
@@ -308,7 +308,7 @@ class Jarvis(context: Context) {
             failure != null -> ChatLine("jarvis", "caution", failure)
             else -> ChatLine("jarvis", "positive", confirmation(a))
         }
-        say(line)
+        if (a == Action.ReadScreen) Live.line(line, store.activeChat().id) else say(line)
         return line.text to a
     }
 
