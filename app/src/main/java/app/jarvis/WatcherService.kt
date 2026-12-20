@@ -321,13 +321,6 @@ class WatcherService : AccessibilityService() {
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         startActivity(launch)
         fun valid() = token == phoneTaskToken
-        fun findSearch(attempt: Int) {
-            if (!valid() || attempt >= 20) return
-            if (rootInActiveWindow?.packageName?.toString() == YOUTUBE &&
-                (tapVisibleLabel("Search") || tapVisibleLabel("Search YouTube"))) {
-                main.postDelayed({ typeQuery(0) }, 450)
-            } else main.postDelayed({ findSearch(attempt + 1) }, 400)
-        }
         fun findResults(attempt: Int) {
             if (!valid() || attempt >= 30) return
             if (playVisibleVideoResult(position)) return
@@ -342,6 +335,13 @@ class WatcherService : AccessibilityService() {
             if (!valid() || attempt >= 12) return
             if (typeIntoFocusedField(query)) main.postDelayed({ submit(0) }, 250)
             else main.postDelayed({ typeQuery(attempt + 1) }, 300)
+        }
+        fun findSearch(attempt: Int) {
+            if (!valid() || attempt >= 20) return
+            if (rootInActiveWindow?.packageName?.toString() == YOUTUBE &&
+                (tapVisibleLabel("Search") || tapVisibleLabel("Search YouTube"))) {
+                main.postDelayed({ typeQuery(0) }, 450)
+            } else main.postDelayed({ findSearch(attempt + 1) }, 400)
         }
         main.postDelayed({ findSearch(0) }, 900)
         return true
