@@ -420,6 +420,7 @@ class Jarvis(context: Context) {
         }
         Action.Listen -> if (VoiceService.current?.dictate() != null) null else "The microphone is off, sir. You can turn it on from the home screen."
         Action.ListenPlan -> if (VoiceService.current?.dictate(plan = true) != null) null else "The microphone is off, sir. You can turn it on from the home screen."
+        is Action.OpenApp -> openInstalledApp(a.name)
         is Action.SetSchedule -> {
             val date = a.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: store.todayDate
             if (date.isBefore(store.todayDate)) "$date is in the past, sir; I did not plan it." else {
@@ -521,6 +522,50 @@ class Jarvis(context: Context) {
         val failure = act(all.first { it.text == hit })
         if (failure == null) Live.tasksChanged()
         return failure
+    }
+
+    /** Opens only a uniquely identified app with a launcher activity; never guesses between matches. */
+    private fun openInstalledApp(requested: String): String? {
+        val query = normalize(requested).removeSuffix(" app").trim()
+        if (query.isBlank()) return "Which app should I open, sir?"
+        val matches = runCatching {
+            ctx.packageManager.getInstalledApplications(0)
+                .mapNotNull { info ->
+                    val launch = ctx.packageManager.getLaunchIntentForPackage(info.packageName) ?: return@mapNotNull null
+                    val label = ctx.packageManager.getApplicationLabel(info).toString()
+                    Triple(label, info.packageName, launch)
+                }
+                .filter { (label, _, _) -> normalize(label) == query }
+        }.getOrDefault(emptyList())
+        val chosen = when {
+            matches.size == 1 -> matches.single()
+            matches.size > 1 -> return "I found more than one app named $requested, sir. Please choose the exact app."
+            else -> {
+                val partial = runCatching {
+                    ctx.packageManager.getInstalledApplications(0)
+                        .mapNotNull { info ->
+                            val launch = ctx.packageManager.getLaunchIntentForPackage(info.packageName) ?: return@mapNotNull null
+                            val label = ctx.packageManager.getApplicationLabel(info).toString()
+                            Triple(label, info.packageName, launch)
+                        }
+                        .filter { (label, _, _) ->
+                            val name = normalize(label)
+                            name.startsWith(query) || query.startsWith(name)
+                        }
+                }.getOrDefault(emptyList())
+                if (partial.size == 1) partial.single()
+                else if (partial.isEmpty()) return "I couldn't find an installed app named $requested, sir."
+                else return "Several apps match $requested, sir. Please give me the full app name."
+            }
+        }
+        return try {
+            ctx.startActivity(chosen.third.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            null
+        } catch (_: ActivityNotFoundException) {
+            "Android could not open ${chosen.first}, sir."
+        } catch (_: SecurityException) {
+            "Android did not allow ${chosen.first} to open, sir."
+        }
     }
 
     private fun setAlarm(a: Action.SetAlarm): String? {
