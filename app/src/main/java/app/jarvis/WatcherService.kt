@@ -332,8 +332,8 @@ class WatcherService : AccessibilityService() {
             else main.postDelayed({ submit(attempt + 1) }, 300)
         }
         fun typeQuery(attempt: Int) {
-            if (!valid() || attempt >= 12) return
-            if (typeIntoFocusedField(query)) main.postDelayed({ submit(0) }, 250)
+            if (!valid() || attempt >= 20) return
+            if (typeIntoYoutubeSearch(query)) main.postDelayed({ submit(0) }, 300)
             else main.postDelayed({ typeQuery(attempt + 1) }, 300)
         }
         fun findSearch(attempt: Int) {
@@ -426,13 +426,57 @@ class WatcherService : AccessibilityService() {
         return node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
 
-    /** Submit only a focused YouTube search field, never an arbitrary message or form. */
+    /**
+     * YouTube's search overlay does not consistently expose its EditText through findFocus().
+     * Resolve only an editable, enabled, non-password field inside YouTube. Prefer a field
+     * explicitly labelled as search; otherwise accept a sole editable field on the search UI.
+     */
+    private fun youtubeSearchField(): android.view.accessibility.AccessibilityNodeInfo? {
+        val root = rootInActiveWindow?.takeIf { it.packageName?.toString() == YOUTUBE } ?: return null
+        val focused = root.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT)
+        if (focused != null && focused.isEditable && !focused.isPassword && focused.isEnabled) return focused
+
+        val editable = mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
+        val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty() && editable.size < 8) {
+            val node = queue.removeFirst()
+            if (node.isEditable && !node.isPassword && node.isEnabled) editable.add(node)
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
+        }
+        val searchFields = editable.filter { node ->
+            val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString(), node.hintText?.toString())
+                .joinToString(" ").lowercase()
+            "search" in label
+        }
+        return when {
+            searchFields.size == 1 -> searchFields.single()
+            searchFields.size > 1 -> null
+            editable.size == 1 -> editable.single()
+            else -> null
+        }
+    }
+
+    /** Focus and type only into an unambiguous editable field on YouTube's search UI. */
+    private fun typeIntoYoutubeSearch(value: String): Boolean {
+        if (value.isBlank() || value.length > 120) return false
+        val node = youtubeSearchField() ?: return false
+        if (!node.isFocused) {
+            node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_FOCUS)
+            node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+        }
+        val args = android.os.Bundle().apply {
+            putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+        }
+        return node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
+
+    /** Submit only the resolved YouTube search field, never an arbitrary message or form. */
     private fun submitYoutubeSearch(): Boolean {
-        val root = rootInActiveWindow?.takeIf { it.packageName?.toString() == YOUTUBE } ?: return false
-        val node = root.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
-        if (!node.isEditable || node.isPassword || !node.isFocused) return false
-        val hint = listOfNotNull(node.text?.toString(), node.contentDescription?.toString(), node.hintText?.toString()).joinToString(" ").lowercase()
-        if ("search" !in hint) return false
+        val node = youtubeSearchField() ?: return false
+        val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString(), node.hintText?.toString())
+            .joinToString(" ").lowercase()
+        if ("search" !in label && !node.isFocused) return false
         return node.performAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
     }
 
