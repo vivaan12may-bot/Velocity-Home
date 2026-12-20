@@ -57,8 +57,14 @@ object SpecialistModelRegistry {
         )
     ).associateBy { it.profileId }
 
-    fun forProfile(profileId: String): ModelSpec =
-        specs[profileId.trim().lowercase(Locale.ROOT)] ?: specs.getValue("jarvis")
+    /**
+     * Resolves only registered identities. Unknown IDs are programmer/configuration
+     * errors and must never silently receive JARVIS's model assignment.
+     */
+    fun forProfile(profileId: String): ModelSpec {
+        val id = profileId.trim().lowercase(Locale.ROOT)
+        return specs[id] ?: throw IllegalArgumentException("Unknown VELOCITY AI profile: $profileId")
+    }
 
     fun all(): List<ModelSpec> = specs.values.toList()
 }
