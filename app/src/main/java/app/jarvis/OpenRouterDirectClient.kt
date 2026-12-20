@@ -29,18 +29,23 @@ class OpenRouterDirectClient(context: Context) {
             "Unsupported image type."
         }
 
-        val message = JSONObject()
-        if (imageBase64 == null) {
-            message.put("content", prompt)
-        } else {
-            message.put("content", JSONArray()
-                .put(JSONObject().put("type", "text").put("text", prompt))
+        val messages = promptMessages(prompt)
+        if (imageBase64 != null) {
+            val imageContent = JSONArray()
+                .put(JSONObject().put("type", "text").put("text", lastUserText(messages)))
                 .put(JSONObject().put("type", "image_url").put(
                     "image_url",
                     JSONObject().put("url", "data:$imageMimeType;base64,$imageBase64")
-                )))
+                ))
+            val lastUser = (messages.length() - 1 downTo 0)
+                .firstOrNull { messages.getJSONObject(it).optString("role") == "user" }
+            if (lastUser == null) {
+                messages.put(JSONObject().put("role", "user").put("content", imageContent))
+            } else {
+                messages.getJSONObject(lastUser).put("content", imageContent)
+            }
         }
-        val messages = JSONArray().put(JSONObject().put("role", "user").put("content", message.get("content")))
+
         val requestBody = JSONObject()
             .put("model", spec.onlineModelId)
             .put("messages", messages)
@@ -94,6 +99,31 @@ class OpenRouterDirectClient(context: Context) {
         } finally {
             connection.disconnect()
         }
+    }
+
+    /** Convert the app's existing role-tagged prompt into real API chat messages. */
+    private fun promptMessages(prompt: String): JSONArray {
+        val pattern = Regex("<\\|im_start\\|>(system|user|assistant)\\n(.*?)<\\|im_end\\|>", setOf(RegexOption.DOT_MATCHES_ALL))
+        val messages = JSONArray()
+        pattern.findAll(prompt).forEach { match ->
+            messages.put(
+                JSONObject()
+                    .put("role", match.groupValues[1])
+                    .put("content", match.groupValues[2].trim())
+            )
+        }
+        if (messages.length() == 0) {
+            messages.put(JSONObject().put("role", "user").put("content", prompt))
+        }
+        return messages
+    }
+
+    private fun lastUserText(messages: JSONArray): String {
+        for (index in messages.length() - 1 downTo 0) {
+            val item = messages.getJSONObject(index)
+            if (item.optString("role") == "user") return item.optString("content")
+        }
+        return "Please analyse the supplied image."
     }
 
     private companion object {
