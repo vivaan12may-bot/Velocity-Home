@@ -10,5 +10,6 @@
   "morningAllowedPackages": ["com.whatsapp"],
   "morningAllowedPackagePrefixes": [],
   "morningAllowedUrls": [],
-  "bridgeUrl": ""
+  "bridgeUrl": "",
+  "specialistGatewayUrl": ""
 }
