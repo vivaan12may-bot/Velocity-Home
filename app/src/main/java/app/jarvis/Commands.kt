@@ -314,7 +314,7 @@ private val CAPTURE = Regex(
 
 /** The fixed sentences that work with the PC off. Anything else needs Claude and gets null. */
 private fun cutCommand(text: String, match: MatchResult, group: Int): String =
-    text.substring(match.groups[group]!!.range).trim().removeSuffix(" app").trim()
+    text.substring(match.groups[group]!!.range).trim().replace(Regex("\\s+app$", RegexOption.IGNORE_CASE), "").trim()
 
 fun parseCommand(spoken: String, today: LocalDate = LocalDate.now(), now: LocalDateTime? = null): Action? {
     val text = withoutWakeWord(spoken).trimEnd('.', '!', '?', ',', ' ')
@@ -430,6 +430,7 @@ fun confirmation(a: Action): String = when (a) {
     Action.Listen, Action.ListenPlan -> "Listening, sir."
     Action.PlanTomorrow -> "Let us plan tomorrow, sir."
     is Action.SetSchedule -> "I have written the hourly plan, sir."
+    is Action.OpenApp -> "Opening ${a.name}, sir."
 }
 
 /** Decides when someone has finished talking, from the loudness of each short frame of sound. */
