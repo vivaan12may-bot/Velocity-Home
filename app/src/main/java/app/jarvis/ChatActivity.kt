@@ -427,6 +427,7 @@ class ChatActivity : Activity() {
             put(MediaStore.Images.Media.DISPLAY_NAME, "velocity-vision-${System.currentTimeMillis()}.jpg")
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
             put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/VELOCITY")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         val output = runCatching {
             contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
@@ -484,6 +485,16 @@ class ChatActivity : Activity() {
                             contentResolver.delete(uri, null, null)
                             pendingCameraPrompt = null
                         } else {
+                            runCatching {
+                                contentResolver.update(
+                                    uri,
+                                    ContentValues().apply {
+                                        put(MediaStore.Images.Media.IS_PENDING, 0)
+                                    },
+                                    null,
+                                    null
+                                )
+                            }
                             val requestedAnalysis = pendingCameraPrompt
                             pendingCameraPrompt = null
                             if (requestedAnalysis != null) {
