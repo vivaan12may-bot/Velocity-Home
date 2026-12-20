@@ -66,8 +66,8 @@ The EDITH Gemma GGUF candidate comes from a community GGUF conversion rather tha
 
 Indicative OpenRouter list prices seen during model research (USD per million tokens, before any provider-specific changes):
 - Gemini 3.6 Flash: $0.75 input / $3.75 output.
-- DeepSeek V4.1 Flash 1214: $0.034 input / $0.75 output.
-- Claude Sonnet 5.5: $5 input / $25 output.
+- DeepSeek V4.1 Flash 1214: $0.034 input / $0.60 output (standard listing).
+- Claude Sonnet 5.5: $2 input / $10 output (standard listing).
 - Gemini 3.5 Flash Lite: $0.30 input / $2.50 output.
 - DeepSeek V4.1 Flash 1017: $0.036 input / $0.50 output.
 - Qwen3.7 Flash: $0.03 input / $0.13 output.
@@ -98,7 +98,7 @@ These are metered API services, not a promise of free use. Add per-profile spend
 - Gemini 3.5 Flash Lite: https://openrouter.ai/google/gemini-3.5-flash-lite
 - DeepSeek V4.1 Flash 1214: https://openrouter.ai/deepseek/deepseek-v4.1-flash-1214
 - DeepSeek V4.1 Flash 1017: https://openrouter.ai/deepseek/deepseek-v4.1-flash-1017
-- Claude Sonnet 4.5: https://openrouter.ai/anthropic/claude-sonnet-5.5
+- Claude Sonnet 5.5: https://openrouter.ai/anthropic/claude-sonnet-5.5
 - Qwen3.7 Flash: https://openrouter.ai/qwen/qwen3.7-flash
 - Qwen3-1.7B GGUF: https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF
 - Qwen2.5-Coder-1.5B GGUF: https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF
