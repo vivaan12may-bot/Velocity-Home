@@ -22,21 +22,37 @@ class OpenRouterDirectClient(context: Context) {
             ?: throw IllegalStateException("No OpenRouter API key is configured.")
         val spec = app.jarvis.brain.SpecialistModelRegistry.forProfile(profileId)
         require(prompt.isNotBlank()) { "The online prompt is empty." }
-        require(imageBase64 == null || spec.modality == app.jarvis.brain.SpecialistModelRegistry.Modality.VISION) {
-            "Only VISION can send image input."
-        }
-        require(imageMimeType in setOf("image/jpeg", "image/png", "image/webp")) {
-            "Unsupported image type."
+        OpenRouterPromptCodec.validateImageInput(
+            profileId = profileId,
+            imageBase64 = imageBase64,
+            imageMimeType = imageMimeType
+        )
+
+        val parsedMessages = OpenRouterPromptCodec.parsePrompt(prompt)
+        val messages = JSONArray()
+        parsedMessages.forEach { message ->
+            messages.put(
+                JSONObject()
+                    .put("role", message.role)
+                    .put("content", message.content)
+            )
         }
 
-        val messages = promptMessages(prompt)
         if (imageBase64 != null) {
             val imageContent = JSONArray()
-                .put(JSONObject().put("type", "text").put("text", lastUserText(messages)))
-                .put(JSONObject().put("type", "image_url").put(
-                    "image_url",
-                    JSONObject().put("url", "data:$imageMimeType;base64,$imageBase64")
-                ))
+                .put(
+                    JSONObject()
+                        .put("type", "text")
+                        .put("text", OpenRouterPromptCodec.lastUserText(parsedMessages))
+                )
+                .put(
+                    JSONObject()
+                        .put("type", "image_url")
+                        .put(
+                            "image_url",
+                            JSONObject().put("url", "data:$imageMimeType;base64,$imageBase64")
+                        )
+                )
             val lastUser = (messages.length() - 1 downTo 0)
                 .firstOrNull { messages.getJSONObject(it).optString("role") == "user" }
             if (lastUser == null) {
@@ -52,14 +68,17 @@ class OpenRouterDirectClient(context: Context) {
             .put("max_tokens", 1200)
             .put("temperature", 0.7)
         if (profileId == "ultron") {
-            requestBody.put("tools", JSONArray().put(
-                JSONObject()
-                    .put("type", "openrouter:web_search")
-                    .put("parameters", JSONObject().put("max_total_results", 5))
-            ))
+            requestBody.put(
+                "tools",
+                JSONArray().put(
+                    JSONObject()
+                        .put("type", "openrouter:web_search")
+                        .put("parameters", JSONObject().put("max_total_results", 5))
+                )
+            )
         }
 
-        val connection = (URL(OPENROUTER_URL).openConnection() as HttpURLConnection)
+        val connection = URL(OPENROUTER_URL).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"
             connection.doOutput = true
@@ -69,16 +88,22 @@ class OpenRouterDirectClient(context: Context) {
             connection.setRequestProperty("Content-Type", "application/json")
             connection.setRequestProperty("HTTP-Referer", "https://github.com/vivaan12may-bot/Velocity-Home")
             connection.setRequestProperty("X-Title", "VELOCITY")
-            connection.outputStream.use { it.write(requestBody.toString().toByteArray(Charsets.UTF_8)) }
+            connection.outputStream.use {
+                it.write(requestBody.toString().toByteArray(Charsets.UTF_8))
+            }
 
             val status = connection.responseCode
             if (status !in 200..299) {
-                throw IllegalStateException("OpenRouter request failed (HTTP $status). Check the key, model access and provider usage limits.")
+                throw IllegalStateException(
+                    "OpenRouter request failed (HTTP $status). Check the key, model access and provider usage limits."
+                )
             }
             val result = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
             val choices = result.optJSONArray("choices")
                 ?: throw IllegalStateException("OpenRouter returned no choices.")
-            if (choices.length() == 0) throw IllegalStateException("OpenRouter returned an empty response.")
+            if (choices.length() == 0) {
+                throw IllegalStateException("OpenRouter returned an empty response.")
+            }
             val responseMessage = choices.getJSONObject(0).optJSONObject("message")
                 ?: throw IllegalStateException("OpenRouter returned no message.")
             val contentValue = responseMessage.opt("content")
@@ -94,36 +119,13 @@ class OpenRouterDirectClient(context: Context) {
             }.trim()
             val returnedModel = result.optString("model").trim()
             if (text.isBlank()) throw IllegalStateException("OpenRouter returned no text.")
-            if (returnedModel.isBlank()) throw IllegalStateException("OpenRouter did not identify the returned model.")
+            if (returnedModel.isBlank()) {
+                throw IllegalStateException("OpenRouter did not identify the returned model.")
+            }
             return OnlineBrainReply(text, returnedModel)
         } finally {
             connection.disconnect()
         }
-    }
-
-    /** Convert the app's existing role-tagged prompt into real API chat messages. */
-    private fun promptMessages(prompt: String): JSONArray {
-        val pattern = Regex("<\\|im_start\\|>(system|user|assistant)\\n(.*?)<\\|im_end\\|>", setOf(RegexOption.DOT_MATCHES_ALL))
-        val messages = JSONArray()
-        pattern.findAll(prompt).forEach { match ->
-            messages.put(
-                JSONObject()
-                    .put("role", match.groupValues[1])
-                    .put("content", match.groupValues[2].trim())
-            )
-        }
-        if (messages.length() == 0) {
-            messages.put(JSONObject().put("role", "user").put("content", prompt))
-        }
-        return messages
-    }
-
-    private fun lastUserText(messages: JSONArray): String {
-        for (index in messages.length() - 1 downTo 0) {
-            val item = messages.getJSONObject(index)
-            if (item.optString("role") == "user") return item.optString("content")
-        }
-        return "Please analyse the supplied image."
     }
 
     private companion object {
