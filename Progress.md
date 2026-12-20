@@ -72,3 +72,12 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - The tap policy explicitly blocks visible controls labelled as submit.
 - PR #13 is no longer draft. Android workflow run `50657724421` is in progress; setup, Python regression tests, Java/Android SDK setup, Android package installation, and pinned llama.cpp restoration have passed. Unit tests and debug APK build are currently running.
 - This run was triggered at PR creation; keep checking the actual PR head and ensure the final verification corresponds to the latest code.
+
+
+### CI and safety re-check (2026-12-20)
+- Added a hard stop after successful text entry: VELOCITY reports that the text was prepared and asks the user to review; it does not continue the workflow after typing.
+- Tightened the intent prompts so missing message content is never invented; if no exact message was dictated, the workflow must ask instead of typing.
+- Removed a duplicate `Action.AppTask` branch found during static diff review.
+- Added the explicit submit-label block to the accessibility tap guard.
+- PR #13 latest head: `eefe35dc2dd35df1f8a5b1da081a7f03bb416bb6`; PR is open, ready for review, and unmerged.
+- Android CI runs are being triggered for successive commits. Latest run `50657908360` is queued; earlier runs `50657890362`, `50657870245`, `50657838722`, `50657819486`, and `50657768980` are in progress. The original run `50657724421` is also still in progress at the last poll. Final results must be checked against the latest head, not assumed from an older run.
