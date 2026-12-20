@@ -130,17 +130,18 @@ class OfflineModelInstaller(private val modelsDirectory: File) {
         }
     }
 
-    fun isInstalled(profileId: String, component: Component = Component.MODEL): Boolean {
-        val assets = OfflineModelCatalog.forProfile(profileId)
-        val asset = when (component) {
-            Component.MODEL -> assets.model
-            Component.PROJECTOR -> assets.projector ?: return false
+    fun isInstalled(profileId: String, component: Component = Component.MODEL): Boolean =
+        synchronized(globalInstallLock) {
+            val assets = OfflineModelCatalog.forProfile(profileId)
+            val asset = when (component) {
+                Component.MODEL -> assets.model
+                Component.PROJECTOR -> assets.projector ?: return@synchronized false
+            }
+            if (!isSafeRelativePath(asset.relativePath)) return@synchronized false
+            val file = File(modelsDirectory, asset.relativePath)
+            file.isFile && file.length() > 0L &&
+                runCatching { sha256(file).equals(asset.sha256, ignoreCase = true) }.getOrDefault(false)
         }
-        if (!isSafeRelativePath(asset.relativePath)) return false
-        val file = File(modelsDirectory, asset.relativePath)
-        return file.isFile && file.length() > 0L &&
-            runCatching { sha256(file).equals(asset.sha256, ignoreCase = true) }.getOrDefault(false)
-    }
 
     fun installedBytes(): Long =
         modelsDirectory.walkTopDown().filter { it.isFile && !it.name.endsWith(".part") }
