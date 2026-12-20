@@ -108,6 +108,10 @@ class Handler(BaseHTTPRequestHandler):
             except RuntimeError as error:
                 self.respond(502, {"error": str(error)})
                 return
+            except Exception:
+                # Keep unexpected provider/client-library details out of the phone response.
+                self.respond(502, {"error": "online provider failed"})
+                return
             self.respond(200, result)
         finally:
             REQUEST_SLOTS.release()
