@@ -49,6 +49,7 @@ sealed class Action {
     data object GoBack : Action()
     data object GoHome : Action()
     data class Scroll(val direction: String) : Action()
+    data object ReadScreen : Action()
 }
 
 // Everything below is matched against normalize()d text (lower case, same length as what was said),
@@ -75,6 +76,7 @@ private val TASK_WORDS = Regex("""^(?:the|my|that|this)\s+|\s+(?:task|to-?do|ite
 /** "let's plan tomorrow", "plan for tomorrow", "plan my tomorrow". */
 private val PHONE_BACK = Regex("""^(?:go\s+)?back(?:\s+please)?$""")
 private val PHONE_HOME = Regex("""^(?:go\s+)?home(?:\s+please)?$|^(?:return\s+to\s+the\s+)?home\s+screen$""")
+private val PHONE_READ = Regex("""^(?:read|describe) (?:the )?(?:current )?screen$|^what is on screen$|^what am i looking at$""")
 private val PHONE_SCROLL = Regex("""^(?:scroll|swipe)\s+(up|down)(?:\s+(?:a\s+bit|please))?$""")
 private val OPEN_APP = Regex("""^(?:please\s+)?(?:open|launch|start|switch\s+to)\s+(?:the\s+)?(.+?)(?:\s+app)?$""")
 private val PLAN_TOMORROW = Regex("""\bplan\s+(?:for\s+|out\s+|my\s+)?tomorrow\b|\btomorrow's\s+plan\b""")
@@ -331,6 +333,7 @@ fun parseCommand(spoken: String, today: LocalDate = LocalDate.now(), now: LocalD
     if (PLAN_TOMORROW.containsMatchIn(n)) return Action.PlanTomorrow
     if (PHONE_BACK.matches(n)) return Action.GoBack
     if (PHONE_HOME.matches(n)) return Action.GoHome
+    if (PHONE_READ.matches(n)) return Action.ReadScreen
     PHONE_SCROLL.find(n)?.let { return Action.Scroll(it.groupValues[1]) }
     OPEN_APP.find(n)?.let { m -> return Action.OpenApp(cutCommand(text, m, 1)) }
     CAPTURE.find(text)?.let { m ->
@@ -443,6 +446,7 @@ fun confirmation(a: Action): String = when (a) {
     Action.GoBack -> "Going back, sir."
     Action.GoHome -> "Returning to the home screen, sir."
     is Action.Scroll -> "Scrolling ${a.direction}, sir."
+    Action.ReadScreen -> "Reading only the visible screen locally, sir."
 }
 
 /** Decides when someone has finished talking, from the loudness of each short frame of sound. */
