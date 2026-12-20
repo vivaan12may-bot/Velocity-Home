@@ -123,11 +123,11 @@ class OfflineModelsActivity : Activity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(13), dp(14), dp(13))
-            background = android.graphics.drawable.GradientDrawable().apply {
+            setBackground(android.graphics.drawable.GradientDrawable().apply {
                 setColor(panel)
                 cornerRadius = dp(10).toFloat()
                 setStroke(dp(1), Color.argb(75, Color.red(profile.color), Color.green(profile.color), Color.blue(profile.color)))
-            }
+            })
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = dp(10)
             }
