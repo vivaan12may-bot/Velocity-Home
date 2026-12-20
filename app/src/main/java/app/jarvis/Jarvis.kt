@@ -421,6 +421,8 @@ class Jarvis(context: Context) {
         Action.Listen -> if (VoiceService.current?.dictate() != null) null else "The microphone is off, sir. You can turn it on from the home screen."
         Action.ListenPlan -> if (VoiceService.current?.dictate(plan = true) != null) null else "The microphone is off, sir. You can turn it on from the home screen."
         is Action.OpenApp -> openInstalledApp(a.name)
+        Action.ReadScreen -> WatcherService.readVisibleScreen()?.let { "Visible screen text (kept on this device):\\n$it" }
+            ?: "I cannot read the current screen. Make sure the VELOCITY Accessibility Service is enabled and a screen is open, sir."
         Action.GoBack, Action.GoHome, is Action.Scroll ->
             if (WatcherService.runPhoneControl(a)) null
             else "Phone navigation is unavailable. Enable VELOCITY's Accessibility Service in Android Settings, then try again, sir."
