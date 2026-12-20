@@ -49,7 +49,7 @@ Do not automatically retry a failed or timed-out generation on a second model if
 
 ## Image input
 
-VISION now has a chat image picker. Android decodes and scales a selected image, compresses it to JPEG (maximum 5 MB), and forwards it only through the authenticated bridge to the dedicated Qwen vision model. The bridge validates the profile, MIME type and payload size before adding an image data URL to the OpenRouter request. This online path still needs a live API-key/device test.
+VISION has both a chat image picker and an explicit camera-capture action. The IMAGE control lets the user select a saved image; CAM opens the phone's camera app and returns a captured-photo thumbnail to the chat. Android scales and compresses either source to JPEG (maximum 5 MB), then forwards it only through the authenticated specialist gateway to the dedicated Qwen vision model. The gateway validates the profile, MIME type and payload size before adding an image data URL to the OpenRouter request. Camera capture is user-triggered; it does not keep the camera running in the background. This first camera integration is capture-and-analyse, not continuous live-video streaming. The online camera/image path still needs a live API-key/device test.
 
 VISION offline requires both the SmolVLM GGUF and its matching mmproj file, plus llama.cpp's `libmtmd` integration and a JNI API that accepts image data. The native JNI path now loads the matching projector, uses the pinned llama.cpp `libmtmd` helpers to tokenize/evaluate an image, and generates a response from the same local VISION model. CMake enables and links `mtmd`. This code path is implemented but remains unverified until the Android build and a device test pass.
 
@@ -83,7 +83,7 @@ These are metered API services, not a promise of free use. Add per-profile spend
 6. [ ] Deploy a hosted HTTPS gateway so online inference does not require the PC to remain on.
 7. [x] Add ULTRON's OpenRouter web-search server tool and append returned source links.
 8. [ ] Verify EDITH's new deterministic schedule planner, which uses the existing offline schedule parser and writes validated blocks to the schedule store.
-9. [x] Add online VISION image picker, compression, validation and model forwarding (live provider/device test pending).
+9. [x] Add online VISION image picker and camera capture, shared compression, validation and model forwarding (live provider/device test pending).
 10. [ ] Build and device-test offline VISION `libmtmd` + projector loading + JNI image input.
 11. [ ] Run Python gateway tests, Android unit tests, debug APK build, and device tests.
 12. [ ] Benchmark all local candidates on the OPPO; promote none until quality, memory, latency, stability, and storage gates pass.
