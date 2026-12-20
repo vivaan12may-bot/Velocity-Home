@@ -293,6 +293,24 @@ class WatcherService : AccessibilityService() {
 
     override fun onInterrupt() {}
 
+    /** Reads only visible, non-editable, non-password accessibility text after an explicit chat command. */
+    private fun visibleScreenText(): String? {
+        val root = rootInActiveWindow ?: return null
+        val lines = LinkedHashSet<String>()
+        val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty() && lines.sumOf { it.length } < 2_500) {
+            val node = queue.removeFirst()
+            val className = node.className?.toString().orEmpty()
+            if (!node.isPassword && !node.isEditable && !className.endsWith("EditText")) {
+                node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let(lines::add)
+                node.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let(lines::add)
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
+        }
+        return lines.joinToString("\n").take(2_500).ifBlank { null }
+    }
+
     private fun clearOverlay() {
         overlay?.let { getSystemService(WindowManager::class.java).removeView(it) }
         overlay = null
@@ -309,6 +327,16 @@ class WatcherService : AccessibilityService() {
         // Shared by service instances: a rebind must never stack a second cover on the first.
         private var overlay: View? = null
         @Volatile private var active: WatcherService? = null
+
+        /** Screen text stays on-device and is returned only after an explicit user command. */
+        fun readVisibleScreen(): String? {
+            val service = active ?: return null
+            if (Looper.myLooper() == Looper.getMainLooper()) return service.visibleScreenText()
+            val latch = CountDownLatch(1)
+            var result: String? = null
+            service.main.post { result = service.visibleScreenText(); latch.countDown() }
+            return runCatching { if (latch.await(2, TimeUnit.SECONDS)) result else null }.getOrNull()
+        }
 
         /** User-invoked navigation only; Android still owns protected/system UI boundaries. */
         fun runPhoneControl(action: Action): Boolean {
