@@ -110,6 +110,17 @@ class HostedGatewayHttpTests(unittest.TestCase):
         self.assertEqual("unsupported image type", body["error"])
         call.assert_not_called()
 
+    def test_unexpected_provider_exception_returns_generic_gateway_error(self):
+        with patch.object(gateway, "TOKEN", "test-token"), patch.object(
+            gateway, "openrouter_specialist", side_effect=OSError("private internal detail")
+        ):
+            status, body = self.request(
+                "POST", "/specialist",
+                {"profile_id": "jarvis", "prompt": "Hello."}
+            )
+        self.assertEqual(502, status)
+        self.assertEqual({"error": "online provider failed"}, body)
+
 
 if __name__ == "__main__":
     unittest.main()
