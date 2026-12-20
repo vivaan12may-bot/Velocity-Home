@@ -46,4 +46,20 @@ class SpecialistDelegationRouterTest {
     fun equalSpecialistSignalsDoNotForceDelegation() {
         assertNull(SpecialistDelegationRouter.route("Teach me Kotlin code and create a roadmap"))
     }
+    @Test
+    fun manualSpecialistSelectionTakesPriorityOverAutomaticRouting() {
+        assertNull(SpecialistDelegationRouter.routeForActiveProfile("friday", "Please research this and find sources"))
+        assertNull(SpecialistDelegationRouter.routeForActiveProfile("ultron", "Write code and debug this"))
+        assertNull(SpecialistDelegationRouter.routeForActiveProfile("vision", "What is in this picture?", hasImage = true))
+    }
+
+    @Test
+    fun automaticRoutingRunsOnlyWhileJarvisIsSelected() {
+        assertEquals(
+            "friday",
+            SpecialistDelegationRouter.routeForActiveProfile("jarvis", "Please debug this Kotlin code")?.profileId
+        )
+        assertNull(SpecialistDelegationRouter.routeForActiveProfile("ava", "Teach me this concept"))
+    }
+
 }
