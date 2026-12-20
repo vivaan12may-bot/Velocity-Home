@@ -157,9 +157,11 @@ class Jarvis(context: Context) {
                     }
                 } else {
                     val selectedProfile = AIProfile.current(ctx)
-                    val delegation = if (selectedProfile.id == "jarvis") {
-                        SpecialistDelegationRouter.route(request, hasImage = imageBase64 != null)
-                    } else null
+                    val delegation = SpecialistDelegationRouter.routeForActiveProfile(
+                        selectedProfile.id,
+                        request,
+                        hasImage = imageBase64 != null
+                    )
                     val profile = delegation?.let { handoff ->
                         AIProfile.profiles.firstOrNull { it.id == handoff.profileId }
                     } ?: selectedProfile
@@ -240,10 +242,7 @@ class Jarvis(context: Context) {
                     val onlineReply = if (cfg.specialistGatewayUrl.isNotBlank() && specialistBridge.isUp()) {
                         runCatching {
                             specialistBridge.specialistChat(profile.id, prompt, imageBase64, imageMimeType)
-                        }.getOrNull()?.takeIf {
-                            it.text.isNotBlank() && it.modelId == expectedOnlineModel &&
-                                !it.text.startsWith("ERROR:", ignoreCase = true)
-                        }
+                        }.getOrNull()?.let { app.jarvis.brain.SpecialistOnlineReplyPolicy.accept(profile.id, it) }
                     } else null
 
                     val reply = if (onlineReply != null) {
