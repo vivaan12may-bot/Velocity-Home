@@ -31,19 +31,19 @@ Online models are distinct model IDs. OpenRouter is a common API gateway, not a 
 
 OpenRouter's API uses a bearer API key. The key must remain on a trusted server or secret manager; it must not be embedded in the APK, source code, BuildConfig, or a downloadable configuration file.
 
-The authenticated PC bridge now has a separate `/specialist` endpoint that routes an allowlisted profile ID to its exact OpenRouter model. The Android chat path tries that endpoint first and falls back to that profile's offline model if the bridge/provider is unavailable. The API key is read only from the bridge process environment (`OPENROUTER_API_KEY`) and is never sent to Android.
+The hosted specialist gateway is implemented separately from the optional PC bridge. Android reads `specialistGatewayUrl` from its private app configuration and enforces HTTPS for this hosted inference client. The gateway exposes only authenticated `/health` and `/specialist` routes, applies a six-profile model allowlist, and reads `OPENROUTER_API_KEY` and `JARVIS_TOKEN` from server environment secrets. It does not expose the PC bridge's journal, speech, transcription, or filesystem routes. The optional PC bridge remains independently configured for PC-hosted features.
 
-Current limitation: this first online gateway is the existing PC bridge over the configured private network. The PC must be running and reachable for online inference. When it is off or unreachable, Android falls back to its local specialist model. A hosted HTTPS gateway is still required for phone-only cloud inference independent of the PC.
+The hosted gateway code and automated Python tests are present, and CI #199 passed gateway tests, Android unit tests, debug APK assembly, and artifact upload. The service has not yet been deployed to a public HTTPS host or verified with live provider credentials. Until `specialistGatewayUrl` points to a deployed gateway, Android uses the matching offline model.
 
 ## Automatic routing state machine
 
 1. Resolve the selected AI profile and its two model assignments.
-2. Check the authenticated PC bridge with a short health/connectivity timeout.
-3. If the bridge is reachable, request that profile's exact allowlisted OpenRouter model.
+2. Check the configured authenticated HTTPS specialist gateway with a short health/connectivity timeout.
+3. If the gateway is reachable, request that profile's exact allowlisted OpenRouter model.
 4. If the bridge/provider is unavailable or the request fails, use that profile's offline model.
 5. If the offline model is missing or cannot load, return a clear unavailable message. Do not use another AI's weights.
-6. The bridge response includes the model ID and online mode; Android currently consumes the text response. Android checks the bridge for every new chat request, so a restored connection returns the next request to the online brain.
-7. A later request checks the bridge again and returns to the online brain when healthy.
+6. The gateway response includes the model ID and online mode; Android validates that the returned model ID exactly matches the selected specialist's registered online model. Blank, error, or mismatched replies trigger that same specialist's offline fallback.
+7. A later request checks the gateway again and returns to the online brain when healthy. A successful online response unloads any previously resident offline model to release RAM.
 
 Do not automatically retry a failed or timed-out generation on a second model if the first request may still be processing; avoid duplicate responses and duplicate billing. Do not switch mid-response.
 
