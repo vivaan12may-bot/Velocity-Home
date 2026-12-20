@@ -24,10 +24,13 @@ git-ignored.
 ## Train all six models
 
 ```bash
-uv run --with numpy --with onnxruntime --with soundfile --with edge-tts python bridge/wake/train_all.py clips app/src/main/assets/wake app/src/main/assets/wake
+uv run --with numpy --with onnxruntime --with soundfile python bridge/wake/train_all.py clips app/src/main/assets/wake app/src/main/assets/wake
 ```
 
 Each profile is trained independently by `train.py` and writes its own `<profile>.bin`.
+By default, the final two synthetic voice IDs are held out from fitting and used for a
+basic cross-voice report. Review the held-out wake recall and false-clip rates printed
+for each profile; a successful training process alone is not a quality pass.
 Do not copy one model under another profile's name. The six binary models are expected to
 have the same architecture and byte size, but different learned weights.
 
