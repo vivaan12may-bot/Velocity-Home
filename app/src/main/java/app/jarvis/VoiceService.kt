@@ -249,8 +249,9 @@ class VoiceService : Service() {
         var sinceFlagCheck = 0
         var collecting = false
 
-        // A short read is rare and only costs one moment of listening.
-        fun spotted(n: Int) = n == FRAME && wakeWord?.heard(frame) == true
+        // Wake-word classifiers return the exact profile name; no model means no automatic wake.
+        fun spottedProfile(n: Int): String? =
+            if (n == FRAME) wakeWord?.heardProfile(frame) else null
 
         fun beginDictation() {
             dictation = File(cacheDir, "dictation.pcm").outputStream().buffered()
@@ -346,7 +347,18 @@ class VoiceService : Service() {
             when (mode) {
                 Mode.WAKE -> when {
                     asked == Request.DICTATE -> beginDictation()
-                    asked == Request.LISTEN || spotted(n) -> beginCommand()
+                    asked == Request.LISTEN -> beginCommand()
+                    else -> {
+                        val profileId = spottedProfile(n)
+                        if (profileId != null) {
+                            val profile = AIProfile.profiles.firstOrNull { it.id == profileId }
+                            if (profile != null) {
+                                AIProfile.select(this, profile)
+                                Log.i(TAG, "Wake word activated profile: $profileId")
+                                beginCommand()
+                            }
+                        }
+                    }
                 }
                 Mode.COMMAND -> {
                     command.write(bytes, 0, n * 2)
@@ -359,7 +371,7 @@ class VoiceService : Service() {
                     dictation?.write(bytes, 0, n * 2)
                     dictated += n * 2
                     // His name ends it, so "tamam Jarvis" works hands-free.
-                    if (spotted(n) || asked == Request.STOP || dictated >= DICTATION_MAX_BYTES) endDictation()
+                    if (spottedProfile(n) != null || asked == Request.STOP || dictated >= DICTATION_MAX_BYTES) endDictation()
                 }
                 Mode.PAUSED, Mode.RECOGNIZER, Mode.CALL_PHRASE -> {}
             }

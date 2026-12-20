@@ -8,7 +8,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 
-/** The classifier trained by bridge/wake/train.py; its layout must match that file's Net. */
+/** The compact classifier trained by bridge/wake/train.py. */
 class WakeNet(raw: FloatArray) {
     private val w1 = raw.copyOfRange(0, INPUT * HIDDEN)
     private val b1 = raw.copyOfRange(INPUT * HIDDEN, INPUT * HIDDEN + HIDDEN)
@@ -22,9 +22,8 @@ class WakeNet(raw: FloatArray) {
     init { require(raw.size == outStart + HIDDEN + 1) { "wake model has ${raw.size} weights" } }
 
     private fun layer(x: FloatArray, w: FloatArray, b: FloatArray): FloatArray {
-        val n = x.size
         val out = b.copyOf()
-        for (i in 0 until n) {
+        for (i in x.indices) {
             val v = x[i]
             if (v == 0f) continue
             val row = i * HIDDEN
@@ -34,12 +33,11 @@ class WakeNet(raw: FloatArray) {
         return out
     }
 
-    /** How sure it is, 0 to 1, that the [WINDOW] x [FEATURES] numbers in x end with his name. */
     fun score(x: FloatArray): Float {
         val h = layer(layer(x, w1, b1), w2, b2)
         var z = b3
         for (j in 0 until HIDDEN) z += h[j] * w3[j]
-        return 1f / (1f + Math.exp(-z.toDouble().coerceIn(-30.0, 30.0)).toFloat())
+        return (1.0 / (1.0 + Math.exp(-z.toDouble().coerceIn(-30.0, 30.0)))).toFloat()
     }
 
     companion object {
@@ -47,50 +45,80 @@ class WakeNet(raw: FloatArray) {
         const val FEATURES = 96
         const val INPUT = WINDOW * FEATURES
         const val HIDDEN = 64
+        const val MODEL_BYTES = (INPUT * HIDDEN + HIDDEN + HIDDEN * HIDDEN + HIDDEN + HIDDEN + 1) * 4
     }
 }
 
 /**
- * Listens for "Jarvis" in 80 ms pieces of sound: sound becomes a spectrogram, that becomes speech
- * features, and the last moments of those go to [WakeNet]. All on the phone.
+ * One local feature extractor shared by independently trained wake-name classifiers.
+ * Only model files actually present in assets are enabled; no model is copied or relabelled.
  */
-class WakeWord(melModelFile: ByteArray, embedModelFile: ByteArray, netFile: ByteArray) {
+class WakeWord(
+    melModelFile: ByteArray,
+    embedModelFile: ByteArray,
+    modelFiles: Map<String, ByteArray>
+) {
     private val env = OrtEnvironment.getEnvironment()
     private val options = OrtSession.SessionOptions().apply { setIntraOpNumThreads(1) }
     private val melModel = env.createSession(melModelFile, options)
     private val embedModel = env.createSession(embedModelFile, options)
-    private val net = WakeNet(FloatArray(netFile.size / 4).also { ByteBuffer.wrap(netFile).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(it) })
+    private val nets = modelFiles.mapValues { (_, bytes) ->
+        require(bytes.size == WakeNet.MODEL_BYTES) { "Invalid wake model size: ${bytes.size}" }
+        WakeNet(FloatArray(bytes.size / 4).also {
+            ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(it)
+        })
+    }
     private val melInput = melModel.inputNames.first()
     private val embedInput = embedModel.inputNames.first()
     private val samples = FloatArray(CHUNK + OVERLAP)
     private val mels = ArrayDeque<FloatArray>()
     private val features = ArrayDeque<FloatArray>()
-    private var strong = 0
+    private val strong = mutableMapOf<String, Int>()
+
+    /** Backwards-compatible constructor for the existing Jarvis model and tests. */
+    constructor(melModelFile: ByteArray, embedModelFile: ByteArray, netFile: ByteArray) :
+        this(melModelFile, embedModelFile, mapOf("jarvis" to netFile))
+
+    val availableNames: Set<String> get() = nets.keys
 
     fun reset() {
         samples.fill(0f)
         mels.clear()
         features.clear()
-        strong = 0
+        strong.clear()
     }
 
-    /** Takes exactly [CHUNK] samples; true when his name was just said. */
-    fun heard(chunk: ShortArray): Boolean {
+    /** Returns the profile ID whose independently trained detector fired, or null. */
+    fun heardProfile(chunk: ShortArray): String? {
+        if (nets.isEmpty()) return null
         System.arraycopy(samples, CHUNK, samples, 0, OVERLAP)
         for (i in 0 until CHUNK) samples[OVERLAP + i] = chunk[i].toFloat()
         spectrogram()
-        if (mels.size < MEL_WINDOW) return false
+        if (mels.size < MEL_WINDOW) return null
         while (mels.size > MEL_WINDOW) mels.removeFirst()
         features.addLast(embedding())
-        if (features.size < WakeNet.WINDOW) return false
+        if (features.size < WakeNet.WINDOW) return null
         while (features.size > WakeNet.WINDOW) features.removeFirst()
         val x = FloatArray(WakeNet.INPUT)
         features.forEachIndexed { i, f -> System.arraycopy(f, 0, x, i * WakeNet.FEATURES, WakeNet.FEATURES) }
-        strong = if (net.score(x) >= THRESHOLD) strong + 1 else 0
-        if (strong < CONSECUTIVE) return false
+
+        // Require a unique winner. If two names score over threshold together, fail closed.
+        val fired = nets.mapNotNull { (name, net) ->
+            val count = if (net.score(x) >= THRESHOLD) (strong[name] ?: 0) + 1 else 0
+            strong[name] = count
+            name.takeIf { count >= CONSECUTIVE }
+        }
+        if (fired.size != 1) {
+            if (fired.isNotEmpty()) reset()
+            return null
+        }
+        val result = fired.single()
         reset()
-        return true
+        return result
     }
+
+    /** Existing call sites can continue treating wake detection as a Boolean. */
+    fun heard(chunk: ShortArray): Boolean = heardProfile(chunk) != null
 
     private fun spectrogram() {
         OnnxTensor.createTensor(env, FloatBuffer.wrap(samples), longArrayOf(1, samples.size.toLong())).use { input ->
@@ -119,9 +147,14 @@ class WakeWord(melModelFile: ByteArray, embedModelFile: ByteArray, netFile: Byte
     }
 
     companion object {
+        private val PROFILE_IDS = listOf("jarvis", "ultron", "friday", "edith", "ava", "vision")
+
         fun from(assets: AssetManager): WakeWord {
             fun file(name: String) = assets.open("wake/$name").use { it.readBytes() }
-            return WakeWord(file("melspectrogram.onnx"), file("embedding_model.onnx"), file("jarvis.bin"))
+            val models = PROFILE_IDS.mapNotNull { id ->
+                runCatching { id to file("$id.bin") }.getOrNull()
+            }.toMap()
+            return WakeWord(file("melspectrogram.onnx"), file("embedding_model.onnx"), models)
         }
 
         const val CHUNK = 1_280

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Synthesizes training clips for the wake word with edge-tts. Usage: generate.py OUT_DIR"""
+"""Generate independent synthetic wake-word datasets for all VELOCITY profiles.
+
+Usage: generate.py OUT_DIR
+Creates OUT_DIR/<profile>/{pos,neg}; no personal recordings are required.
+"""
 import asyncio
 import random
 import subprocess
@@ -9,72 +13,92 @@ from pathlib import Path
 import edge_tts
 
 OUT = Path(sys.argv[1])
-# The name as English speakers say it, alone and with the usual openers.
-NAMES = ["Jarvis", "Jarvis!", "Jarvis?", "Hey Jarvis", "Hey, Jarvis", "Okay Jarvis", "OK Jarvis", "Hi Jarvis", "Jarvis.", "Yo Jarvis"]
-# Sounds close to the name, which must not wake him: this is what makes the model careful.
-NEAR = ["Davis", "Travis", "Harvey", "Jarvie", "service", "nervous", "Charles", "jars", "carvings", "Marvin", "harvest", "Jervis",
-        "Mavis", "Paris", "Jarred", "jargon", "Garvey", "Jarrett", "Avis", "Jasper", "carve this", "starve us", "far bliss",
-        "hey Davis", "okay Travis", "hey service", "how's this", "Jarvis Street", "artist", "garlic", "Jacob", "Jordan", "jealous"]
+PROFILES = {
+    "jarvis": ("Jarvis", ["Davis", "Travis", "Harvey", "service", "nervous", "Jervis", "Marvis"]),
+    "ultron": ("Ultron", ["Altron", "alter on", "ultra", "electron", "old Ron", "Walter"]),
+    "friday": ("Friday", ["Freddy", "fry day", "Freida", "Thursday", "Saturday"]),
+    "edith": ("EDITH", ["Edit", "Eddie", "Eden", "Aedith", "edit this"]),
+    "ava": ("AVA", ["Eva", "have a", "ever", "alpha", "other", "over"]),
+    "vision": ("Vision", ["mission", "version", "visions", "fission", "decision"]),
+}
+OPENERS = ["{name}", "{name}!", "{name}?", "Hey {name}", "Hey, {name}", "Okay {name}", "OK {name}", "Hi {name}", "Hello {name}", "Yo {name}"]
 SPEECH = [
-    "I went to the market this morning and then came back home to read for a while.", "The meeting has been moved to three o'clock, please prepare accordingly.",
-    "Harvest season is over and the service was excellent at the restaurant.", "James and Jerry went to Paris with Davis last year.",
-    "Turn on the lights, play some music and tell me the weather.", "That movie was really good, especially the ending.",
-    "I need to finish the report before Friday, otherwise my manager will be upset.", "Can you pass me the salt and the pepper, please?",
-    "My phone keeps buzzing with notifications all day long.", "We should go for a walk after dinner if it doesn't rain.",
-    "Travis said the service at the garage was surprisingly fast.", "Set a timer for ten minutes and remind me to check the oven.",
-    "The kids are playing in the garden, I'll call them in soon.", "I can't decide what to do this weekend, maybe a hike.",
-    "Marvin is nervous about the interview on Tuesday.", "Add milk and eggs to the shopping list, and some coffee too.",
+    "I went to the market this morning and came back home to read for a while.",
+    "The meeting has been moved to three o'clock, please prepare accordingly.",
+    "Turn on the lights, play some music and tell me the weather.",
+    "That movie was really good, especially the ending.",
+    "Can you pass me the salt and pepper, please?",
+    "My phone keeps buzzing with notifications all day long.",
+    "We should go for a walk after dinner if it doesn't rain.",
+    "Set a timer for ten minutes and remind me to check the oven.",
+    "I cannot decide what to do this weekend, maybe a hike.",
+    "Please remember to finish the report before tomorrow morning.",
 ]
 PROSODY = [("+0%", "+0Hz"), ("-20%", "+0Hz"), ("+15%", "+0Hz"), ("+0%", "-25Hz"), ("+0%", "+25Hz"), ("-15%", "-15Hz"), ("+10%", "+15Hz")]
 
-
-async def one(sem, text, voice, rate, pitch, kind, idx):
-    wav = OUT / kind / f"{voice}__{idx:05d}.wav"
-    if wav.exists():
-        return
+async def save_clip(sem, text, voice, prosody, path):
+    if path.exists() and path.stat().st_size:
+        return True
     async with sem:
-        for attempt in range(3):
+        for attempt in range(6):
+            mp3 = path.with_suffix(".mp3")
             try:
-                mp3 = wav.with_suffix(".mp3")
-                await edge_tts.Communicate(text, voice, rate=rate, pitch=pitch).save(str(mp3))
-                subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(mp3), "-ar", "16000", "-ac", "1", str(wav)], check=True)
-                mp3.unlink()
-                return
-            except Exception:
-                await asyncio.sleep(1 + attempt)
-
+                await edge_tts.Communicate(text, voice, rate=prosody[0], pitch=prosody[1]).save(str(mp3))
+                subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(mp3),
+                                "-ar", "16000", "-ac", "1", str(path)], check=True)
+                mp3.unlink(missing_ok=True)
+                if path.exists() and path.stat().st_size:
+                    return True
+            except Exception as error:
+                mp3.unlink(missing_ok=True)
+                path.unlink(missing_ok=True)
+                if attempt == 5:
+                    print(f"WARNING: skipping one unavailable synthesis clip ({voice}): {error}", flush=True)
+                else:
+                    await asyncio.sleep(min(2 ** attempt, 20))
+        return False
 
 async def main():
-    random.seed(7)
-    for k in ("pos", "neg"):
-        (OUT / k).mkdir(parents=True, exist_ok=True)
-    voices = [v["ShortName"] for v in await edge_tts.list_voices()]
-    english = [v for v in voices if v.startswith("en-")]
-    # A few other accents, so a non-native "Jarvis" still wakes him.
-    others = [v for v in voices if v.split("-")[0] in ("de", "es", "fr", "it", "pt", "nl", "pl", "tr", "hi", "ja", "zh")][:30]
-    jobs, i = [], 0
-
-    def add(text, voice, prosody, kind):
-        nonlocal i
-        i += 1
-        jobs.append((text, voice, prosody[0], prosody[1], kind, i))
-
-    for v in english:
-        for t in NAMES:
-            for p in random.sample(PROSODY, 4):
-                add(t, v, p, "pos")
-        for t in random.sample(NEAR, 14):
-            add(t, v, random.choice(PROSODY), "neg")
-        for t in random.sample(SPEECH, 4):
-            add(t, v, random.choice(PROSODY), "neg")
-    for v in others:
-        for t in ("Jarvis", "Hey Jarvis", "Okay Jarvis"):
-            add(t, v, random.choice(PROSODY), "pos")
-        for t in random.sample(NEAR, 4):
-            add(t, v, random.choice(PROSODY), "neg")
-    print(len(jobs), "clips from", len(english), "English and", len(others), "other voices", flush=True)
-    sem = asyncio.Semaphore(8)
-    await asyncio.gather(*(one(sem, *j) for j in jobs))
-
+    random.seed(19)
+    voices = await edge_tts.list_voices()
+    # Keep the generated corpus practical: a balanced, deterministic sample of
+    # English locales instead of thousands of clips from every available voice.
+    locales = ("en-IN", "en-US", "en-GB", "en-AU", "en-CA")
+    english = []
+    for locale in locales:
+        candidates = sorted(v["ShortName"] for v in voices if v["ShortName"].startswith(locale + "-"))
+        english.extend(candidates[:3])
+    if not english:
+        raise RuntimeError("edge-tts returned no supported English voices")
+    sem, jobs = asyncio.Semaphore(8), []
+    for profile, (name, near) in PROFILES.items():
+        pos, neg = OUT / profile / "pos", OUT / profile / "neg"
+        pos.mkdir(parents=True, exist_ok=True)
+        neg.mkdir(parents=True, exist_ok=True)
+        index = 0
+        for voice in english:
+            for phrase in OPENERS:
+                text = phrase.format(name=name)
+                for prosody in random.sample(PROSODY, 4):
+                    index += 1
+                    jobs.append(save_clip(sem, text, voice, prosody, pos / f"{voice}__{index:05d}.wav"))
+            negatives = near + [other[0] for key, other in PROFILES.items() if key != profile]
+            negatives += random.sample(SPEECH, min(6, len(SPEECH)))
+            for phrase in negatives:
+                for prosody in random.sample(PROSODY, 2):
+                    index += 1
+                    jobs.append(save_clip(sem, phrase, voice, prosody, neg / f"{voice}__{index:05d}.wav"))
+    print(f"Generating {len(jobs)} clips across {len(english)} English voices and six profiles.", flush=True)
+    print("Selected voices: " + ", ".join(english), flush=True)
+    results = await asyncio.gather(*jobs)
+    failed = sum(1 for result in results if not result)
+    print(f"Synthesis completed: {len(results) - failed}/{len(results)} clips; {failed} skipped.", flush=True)
+    for profile in PROFILES:
+        pos_count = sum(1 for p in (OUT / profile / "pos").glob("*.wav") if p.stat().st_size)
+        neg_count = sum(1 for p in (OUT / profile / "neg").glob("*.wav") if p.stat().st_size)
+        print(f"{profile}: {pos_count} positive, {neg_count} negative clips", flush=True)
+        if pos_count < 100 or neg_count < 100:
+            raise RuntimeError(f"Insufficient generated data for {profile}: {pos_count} positive, {neg_count} negative")
+    print("Synthetic datasets ready. Each profile has its own positive and negative clips.", flush=True)
 
 asyncio.run(main())
