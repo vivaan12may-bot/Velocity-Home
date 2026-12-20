@@ -477,6 +477,7 @@ fun confirmation(a: Action): String = when (a) {
     is Action.Scroll -> "Scrolling ${a.direction}, sir."
     Action.ReadScreen -> "Reading only the visible screen locally, sir."
     is Action.TapText -> "Tapping ${a.label}, sir."
+    is Action.TapAndType -> "Tapping ${a.label} and typing into its focused field, sir."
     is Action.TypeText -> "Typing your text into the focused field, sir."
     Action.SubmitSearch -> "Submitting the visible search, sir."
     is Action.PlayVideoResult -> "Opening video result ${a.position}, sir."
