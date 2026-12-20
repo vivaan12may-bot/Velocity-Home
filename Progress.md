@@ -20,14 +20,16 @@ Active branch: `feature/six-profile-wake-model-runtime`
 - [x] Added GitHub Actions workflow to generate datasets, train models, evaluate them, and upload candidate model artifacts.
 
 ### Latest execution status
+- Follow-up code commit `b5b8ce95a8ec83c697c7ea9aeb8010629b978bd5`: added six-attempt exponential-backoff retries and per-profile minimum-data checks for TTS generation.
+- Progress tracker created in commit `9a09ee03321b8f1cf654a829aa2e97a9a444c47c`.
 - Training workflow run **50654781427**: **FAILED** during synthetic generation, before training. Edge TTS could not synthesize one clip (`OK Jarvis`, voice `en-IN-PrabhatNeural`) after three retries. No model artifacts were produced by this run.
 - Android workflow run **50654781339**: **IN PROGRESS** at the last check. Python syntax and legacy regression steps passed; Android SDK setup completed; unit tests/debug APK build was running.
 - Earlier Android run **50654584148**: also reached the unit-test/debug-APK build step; it was not yet confirmed complete at the last check.
-- PR #12 head at last check: `9926c5ef9bddda66db3272718b0c85a05afb0227`. PR is open and unmerged.
+- PR #12 head at last check: `9a09ee03321b8f1cf654a829aa2e97a9a444c47c` (includes the synthesis retry fix and this progress file). PR is open and unmerged.
 - Existing packaged wake asset known to exist: `jarvis.bin`. The other five trained assets have not yet been generated and verified.
 
 ### Current fixes / next actions
-- [ ] Make speech generation resilient to individual Edge TTS synthesis failures: retry with backoff, skip isolated unavailable clips, and fail only if a profile has too little positive or negative data.
+- [x] Made speech generation resilient to individual Edge TTS synthesis failures: six retries with backoff, skip isolated unavailable clips, and fail only if a profile has too little positive or negative data.
 - [ ] Re-run training workflow and inspect all six held-out evaluation reports.
 - [ ] Verify six output model files exist and each is exactly 410,372 bytes.
 - [ ] Review false-clip and held-out recall metrics; do not package models that fail the evaluation gate.
