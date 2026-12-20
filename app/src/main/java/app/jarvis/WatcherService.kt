@@ -314,7 +314,7 @@ class WatcherService : AccessibilityService() {
     /** Tap one uniquely named visible control; sensitive action labels are deliberately refused. */
     private fun tapVisibleLabel(label: String): Boolean {
         val root = rootInActiveWindow ?: return false
-        val blocked = Regex("""\\b(send|delete|remove|buy|purchase|pay|transfer|confirm|share|post|publish|call|place order|subscribe)\\b""", RegexOption.IGNORE_CASE)
+        val blocked = Regex("""\b(send|delete|remove|buy|purchase|pay|transfer|confirm|share|post|publish|call|place order|subscribe)\b""", RegexOption.IGNORE_CASE)
         if (blocked.containsMatchIn(label)) return false
         val wanted = normalize(label).trim()
         if (wanted.isBlank()) return false
