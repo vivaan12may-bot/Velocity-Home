@@ -36,7 +36,7 @@ internal object PhoneIntentInterpreter {
             append("Never convert 'how do I...', 'can you explain...', 'what can X do?', or 'I might...' into an action unless the user clearly asks VELOCITY to do it. ")
             append("Do not infer missing app names, text, labels, search terms, or specialist identities. ")
             append("Do not create actions for sending messages, calling people, purchases/payments, deleting data, publishing, sharing, changing security settings, accessing credentials, or bypassing Android protections. ")
-            append("Examples: 'Open YouTube' => open_app; 'How does YouTube work?' => none; ")
+            append("Examples: 'Open YouTube' => open_app; 'How does YouTube work?' => none; 'Call FRIDAY' => delegate friday; 'Switch to ULTRON' => delegate ultron; ")
             append("'I might open YouTube later' => none; 'Call FRIDAY and debug this Kotlin error' => delegate friday; ")
             append("'What can FRIDAY do?' => none; 'Ask ULTRON to research this claim' => delegate ultron; ")
             append("'I should ask EDITH to plan this sometime' => none. ")
