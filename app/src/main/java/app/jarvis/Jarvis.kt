@@ -51,6 +51,7 @@ class Jarvis(context: Context) {
     private val cfg = Config(ctx)
     private val store = Store(ctx)
     private val bridge = Bridge(cfg.bridgeUrl)
+    private val specialistBridge = Bridge(cfg.specialistGatewayUrl)
     private val main = Handler(Looper.getMainLooper())
 
     private var alarmsFreeAt = 0L
@@ -236,8 +237,10 @@ class Jarvis(context: Context) {
                     // Automatic dual-brain routing: prefer this profile's exact online model.
                     // If the authenticated bridge/provider is unavailable, use only this profile's
                     // dedicated offline model. A running response is never interrupted by a link change.
-                    val onlineReply = if (cfg.bridgeUrl.isNotBlank() && bridge.isUp()) {
-                        runCatching { bridge.specialistChat(profile.id, prompt, imageBase64, imageMimeType) }.getOrNull()
+                    val onlineReply = if (cfg.specialistGatewayUrl.isNotBlank() && specialistBridge.isUp()) {
+                        runCatching {
+                            specialistBridge.specialistChat(profile.id, prompt, imageBase64, imageMimeType)
+                        }.getOrNull()
                     } else null
 
                     val reply = if (onlineReply != null) {
