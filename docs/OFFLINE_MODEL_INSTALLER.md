@@ -44,7 +44,7 @@ These are download-file estimates, not RAM requirements or measured on-device pe
 
 ## Runtime behavior
 
-Online specialist inference is attempted first when the configured specialist gateway is reachable. If that path is unavailable, VELOCITY can use the matching local specialist only when its model files are present. It does not substitute another specialist's weights. If a model is missing, the local path reports an explicit unavailable state.
+Online specialist inference is attempted first when an OpenRouter credential is configured and the phone can reach the provider directly. No hosted gateway is required. If the direct API path is unavailable, VELOCITY can use the matching local specialist only when its model files are present. It does not substitute another specialist's weights. If a model is missing, the local path reports an explicit unavailable state.
 
 ## Maintenance
 
