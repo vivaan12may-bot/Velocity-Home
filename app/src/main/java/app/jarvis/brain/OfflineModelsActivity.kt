@@ -104,8 +104,8 @@ class OfflineModelsActivity : Activity() {
             setPadding(0, dp(20), 0, dp(8))
         })
         body.addView(TextView(this).apply {
-            text = "Online inference remains the preferred route when the specialist gateway is reachable. " +
-                "If it is unavailable, VELOCITY can use that same specialist's installed local model. " +
+            text = "Online inference is attempted directly from this phone when a credential is configured and network access is available. " +
+                "If the provider request is unavailable or invalid, VELOCITY can use that same specialist's installed local model. " +
                 "A missing local model is reported clearly; another AI's weights are never substituted."
             setTextColor(muted)
             textSize = 12f
