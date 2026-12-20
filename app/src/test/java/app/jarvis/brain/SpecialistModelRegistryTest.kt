@@ -56,7 +56,7 @@ class SpecialistModelRegistryTest {
         }
     }
     @Test
-    fun everyProfileMapsToItsDedicatedOnlineGatewayModel() {
+    fun everyProfileMapsToItsDedicatedOnlineModel() {
         val expected = mapOf(
             "jarvis" to "google/gemini-3.6-flash",
             "ultron" to "deepseek/deepseek-v4.1-flash-1214",
