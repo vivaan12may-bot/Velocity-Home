@@ -41,7 +41,7 @@ The optional `bridgeUrl` remains separate and is only for legacy PC features suc
 1. Resolve the selected AI profile and its two model assignments.
 2. Check whether a locally stored OpenRouter credential is available.
 3. If a credential is available, send the request directly to that profile's registered OpenRouter model over HTTPS.
-4. If the bridge/provider is unavailable or the request fails, use that profile's offline model.
+4. If the direct provider request is unavailable or fails, use that profile's offline model.
 5. If the offline model is missing or cannot load, return a clear unavailable message. Do not use another AI's weights.
 6. The OpenRouter response includes the model ID; Android validates that it exactly matches the selected specialist's registered online model. Blank, error, or mismatched replies trigger that same specialist's offline fallback.
 7. A later request attempts direct online inference again when a credential is configured and the network is available. A successful online response unloads any previously resident offline model to release RAM.
