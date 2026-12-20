@@ -7,7 +7,6 @@ import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Bundle
-import android.util.Base64
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
