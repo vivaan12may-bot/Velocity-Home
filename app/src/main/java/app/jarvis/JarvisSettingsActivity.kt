@@ -123,7 +123,7 @@ class JarvisSettingsActivity : Activity() {
         }
         val dialog = AlertDialog.Builder(this)
             .setTitle("Configure online AI")
-            .setMessage("The key is encrypted with Android Keystore and stored on this device. When online AI is used, your prompt, relevant conversation/context and any attached image are sent to OpenRouter and the selected model provider. Do not share the key in chat or commit it to source control. Use offline models when you do not want content sent online.")
+            .setMessage("The key is encrypted with Android Keystore and stored on this device. When online AI is used, your prompt, relevant conversation/context and any attached image are sent to OpenRouter and the selected model provider. Online model usage may cost money: the account owner must set a strict credit limit before saving a key. Do not share the key in chat or commit it to source control. Use offline models to avoid provider calls.")
             .setView(field)
             .setPositiveButton("Save", null)
             .setNegativeButton("Cancel", null)
