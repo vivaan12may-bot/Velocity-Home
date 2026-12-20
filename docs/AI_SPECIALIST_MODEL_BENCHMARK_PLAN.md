@@ -1,69 +1,58 @@
 # VELOCITY Specialist Model Benchmark Plan
 
-Status: candidate shortlist only. No new weights are downloaded or activated by this plan.
+Status: implementation is wired on `feature/specialist-brain-runtime`; real-device benchmarking and candidate promotion remain pending. This document is a measurement plan, not a claim that the candidates have passed.
 
 ## Device and runtime constraints
 
 - Primary target: OPPO CPH2731, Android 16, 8 GB RAM.
-- Inference backend: the repository's bundled llama.cpp native library, CPU path.
-- Current runtime settings: context 1024, 2 threads, maximum 128 generated tokens.
-- Current baseline: `Qwen3-0.6B-Q4_K_M.gguf` (approximately 378 MB in the existing project setup).
-- The native layer currently keeps one global model/context pair. Model switching unloads the previous model.
-- The current JNI API accepts text prompts only. `CMakeLists.txt` sets `LLAMA_BUILD_MTMD=OFF`; VISION is not an image-capable runtime yet.
+- Inference backend: pinned llama.cpp native library, CPU path.
+- Current specialist runtime defaults: context 1024, 2 threads, maximum 128 generated tokens.
+- The native layer owns one model/context at a time. Switching specialists unloads the previous model.
+- Text inference uses the native llama.cpp path. VISION additionally uses llama.cpp `libmtmd`, a matching projector, and a JNI image-input method.
+- The app's offline model installer is opt-in. It downloads only when a user selects an asset in Settings → Offline model library.
 
-Do not assume a model is suitable from its parameter count or GGUF file size alone. Runtime memory also includes context/KV cache, compute buffers, Android, and the rest of VELOCITY.
+Do not assume a model is suitable from parameter count or GGUF file size alone. Runtime memory also includes context/KV cache, compute buffers, Android, and VELOCITY.
 
-## Candidate shortlist
+## Current six-specialist assignments
 
-Candidate install locations relative to the app's private models directory:
-- Shared general model: `models/Qwen3-1.7B-Q4_K_M.gguf`.
-- FRIDAY coding model: `models/friday/Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf`.
-- Existing fallback remains `models/Qwen3-0.6B-Q4_K_M.gguf`.
+The runtime registry and offline asset catalog are the source of truth for active paths and hashes.
 
-JARVIS, ULTRON, EDITH and AVA resolve to the same general-model file. FRIDAY resolves to its coding candidate. If a candidate is missing or fails to load, the runtime attempts the known baseline.
+| Role | Offline runtime asset | Online model |
+|---|---|---|
+| JARVIS | Qwen3 0.6B Q4_K_M | `google/gemini-3.6-flash` |
+| ULTRON | Qwen3 1.7B Q4_K_M | `deepseek/deepseek-v4.1-flash-1214` |
+| FRIDAY | Qwen2.5-Coder 1.5B Q4_K_M | `anthropic/claude-sonnet-5.5` |
+| AVA | SmolLM2 1.7B Q4_K_M | `google/gemini-3.5-flash-lite` |
+| EDITH | Gemma 3 1B IT Q4_K_M | `deepseek/deepseek-v4.1-flash-1017` |
+| VISION | SmolVLM 500M Q8_0 + matching projector | `qwen/qwen3.7-flash` |
 
-The sizes below are published GGUF file sizes, not measured Android RAM requirements or speed claims.
+The exact download URLs, SHA-256 digests, and relative paths are maintained in `OfflineModelCatalog.kt`; the online model IDs and native runtime settings are maintained in `SpecialistModelRegistry.kt`. Update those registries together when changing an asset. Do not infer file integrity from the approximate size labels shown in the UI.
 
-| Role | Candidate | Quantisation / file size | Why it is shortlisted |
-|---|---|---:|---|
-| General brain for JARVIS, EDITH and AVA | Qwen3-1.7B GGUF | Q4_K_M / 1.28 GB | A practical quality-upgrade candidate over the current 0.6B baseline. |
-| Coding specialist FRIDAY | Qwen2.5-Coder-1.5B-Instruct GGUF | Q4_K_M / 1.12 GB | A code-specialised instruction model with a size near the general candidate. |
-| Visual specialist VISION | SmolVLM-500M-Instruct GGUF plus projector | Q8_0 / 437 MB + 109 MB projector | Small multimodal candidate to evaluate first after the native multimodal path is implemented. |
-| Visual quality comparison | Qwen2.5-VL-3B-Instruct GGUF | Q4_K_M / 1.93 GB, projector additional | Larger comparison candidate; do not install until memory headroom is measured. |
+## Runtime and fallback policy
 
-Official model pages:
-- Qwen3-1.7B GGUF: https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF
-- Qwen2.5-Coder-1.5B-Instruct GGUF: https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF
-- SmolVLM-500M-Instruct GGUF: https://huggingface.co/ggml-org/SmolVLM-500M-Instruct-GGUF
-- Qwen2.5-VL-3B-Instruct GGUF: https://huggingface.co/ggml-org/Qwen2.5-VL-3B-Instruct-GGUF
-
-## Hybrid role allocation
-
-Avoid storing multiple copies of the same general-purpose weights.
-
-- JARVIS: general model + coordinator logic.
-- EDITH: same general model initially, paired with deterministic planning/task logic.
-- AVA: same general model initially, with creative and learning instructions.
-- ULTRON: same general model initially, paired with a real retrieval/search-and-source pipeline. A model file alone does not provide live internet research.
-- FRIDAY: separate code-specialised model candidate.
-- VISION: separate vision-language model plus its required projector and image-input pipeline.
-
-This gives specialist behaviour where tools or model strengths justify it, without duplicating identical model files.
+- Automatic routing selects a specialist only when the request has a clear signal; ambiguous requests remain with JARVIS.
+- Manual active-profile selection takes priority over automatic delegation.
+- Image input routes to VISION.
+- Online inference is attempted when a credential is configured. Requests go directly from Android to OpenRouter.
+- An online response is accepted only when the returned model ID matches the specialist's registered model ID and the response is valid.
+- If online inference is unavailable or rejected, the app tries only that specialist's own offline model.
+- Missing or invalid offline assets report an explicit unavailable/error state. The runtime must not silently substitute another specialist's model.
+- Only one offline model is resident at a time. Successful online inference unloads the resident local model.
 
 ## Benchmark protocol
 
-Run every candidate on the same phone, plugged/unplugged state recorded, with background apps closed consistently. Keep the same prompt set, context size, thread count and generation cap for comparisons.
+Run every candidate on the same phone, recording plugged/unplugged state and keeping background-app conditions consistent. Use the same prompt set, context size, thread count, and generation cap for comparisons.
 
 Record:
 1. Exact model file, quantisation, SHA-256 and file size.
 2. Model load time.
-3. Android process PSS before load, after load and after generation; note that PSS is not a full peak-RAM measurement.
-4. Full-response latency and generated token count; calculate generated tokens/second from the native generation timing logs.
+3. Android process PSS before load, after load and after generation; PSS is not a full peak-RAM measurement.
+4. Full-response latency, generated token count, and generated tokens/second from native timing logs.
 5. Whether the app stalls, crashes, is killed, or reports allocation errors.
-6. Device temperature/thermal throttling observations across repeated runs.
+6. Device temperature and thermal-throttling observations across repeated runs.
 7. Quality scores for correctness, instruction following, reasoning, code correctness, and factual discipline.
 
-Use at least three repeated runs per prompt after one warm-up run. Keep raw outputs; do not score only by impression.
+Use at least three repeated runs per prompt after one warm-up run. Keep raw outputs and score against answer criteria rather than prose impression.
 
 ### Shared quality prompts
 
@@ -76,44 +65,49 @@ Use at least three repeated runs per prompt after one warm-up run. Keep raw outp
 
 ### Specialist prompts
 
-- FRIDAY: generate a small Kotlin function, identify edge cases, and provide unit tests; score by compiling/running the result, not prose quality.
-- ULTRON: compare two supplied source excerpts, identify agreement/disagreement, and cite only evidence actually present. Live web research is separately tested after a retrieval tool exists.
-- EDITH: create a dependency-aware plan and verify every deadline/resource constraint.
+- FRIDAY: generate a small Kotlin function, identify edge cases, and provide unit tests; score by compiling/running the result.
+- ULTRON: compare source excerpts and perform a live web-search task; verify that citations are real HTTPS sources and support the claims.
+- EDITH: create a dependency-aware plan and verify every deadline/resource constraint; separately test deterministic schedule writes.
 - AVA: teach a concept at a specified level and create a short practice exercise with a correct answer key.
-- VISION: evaluate OCR, UI element identification and diagram understanding only after image tensors/projector input are actually wired into JNI.
+- VISION: evaluate OCR, UI element identification, and diagram understanding using both online image input and the local GGUF-plus-projector path.
 
 ## Acceptance gates
 
 A candidate is not promoted because it merely loads.
 
-- Quality: it must beat the current Qwen3-0.6B baseline on its intended task set.
-- Stability: no crashes/OOM in the repeated test set.
+- Quality: it must meet the task-specific quality threshold against the current baseline.
+- Stability: no crashes or out-of-memory failures in the repeated test set.
 - Memory: leave enough headroom for Android and VELOCITY UI; determine this on-device.
 - Speed: user-acceptable latency on the actual phone, measured rather than guessed.
-- Storage: keep only chosen models; do not retain duplicate quantisations.
-- Fallback: missing or failed specialist weights must return to the known baseline without claiming specialist-model capability.
+- Storage: keep only selected models; avoid duplicate quantisations.
+- Integrity: exact registered SHA-256 verification must pass before model loading.
+- Fallback: missing or failed specialist weights must report unavailable rather than claiming specialist-model capability.
 
-## Running the development benchmark screen
+## Development benchmark screen
 
-After building and installing the debug APK, launch the existing development-only activity explicitly:
+After building and installing the debug APK, the existing development-only activity can be launched explicitly:
 
 ```shell
 adb shell am start -n app.jarvis/app.jarvis.brain.NativeTestActivity
 ```
 
-The screen runs the standard text-only suite on a worker thread and displays model status, load time, generation time, process PSS snapshots and output previews. It does not alter the VELOCITY home screen or chat UI. Ensure the existing baseline GGUF is present; absent candidates will be reported as baseline fallbacks.
+The benchmark screen is a development utility; its measurements are not yet accepted as target-device results. Run it during the final combined phone verification and retain the raw measurements.
 
-## Next engineering tasks
+## Remaining benchmark work
 
-1. Use `BrainBenchmark.standardSuite()` and `BrainBenchmark.run(...)` from a worker thread to record load/generation timing and process PSS snapshots.
-2. Run the current baseline on the phone to establish measurements.
-3. Evaluate Qwen3-1.7B and Qwen2.5-Coder-1.5B candidates.
-4. Select the smallest model that clears quality, stability, memory and latency gates.
-5. Implement and test the llama.cpp `libmtmd` path separately before enabling VISION.
-6. Build ULTRON's actual online retrieval/source pipeline and EDITH's deterministic planning actions; these are tool/runtime work, not model downloads.
+1. Run the current baseline and each installed specialist candidate on the target phone.
+2. Capture load/generation timing, PSS snapshots, stability, thermal behaviour, and output quality.
+3. Verify the offline VISION projector/image path using real images.
+4. Compare online and offline outputs for the same specialist prompts.
+5. Promote or replace candidates only after they clear the acceptance gates.
 
-## Research notes
+## Research references
 
-- The Qwen model pages publish the GGUF variants and model details; the sizes above are file sizes from those pages.
-- llama.cpp documents multimodal input through `libmtmd`, including separate projector files for some models. This repository currently disables that build path, so the model alone is insufficient for VISION.
-- All candidate sizes and capabilities must be rechecked against the exact pinned llama.cpp revision bundled in this repository before integration.
+- Qwen3-1.7B GGUF: https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF
+- Qwen2.5-Coder-1.5B-Instruct GGUF: https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF
+- SmolLM2-1.7B-Instruct GGUF: https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct-GGUF
+- Gemma 3 1B IT GGUF: https://huggingface.co/ggml-org/gemma-3-1b-it-GGUF
+- SmolVLM-500M-Instruct GGUF: https://huggingface.co/ggml-org/SmolVLM-500M-Instruct-GGUF
+- llama.cpp multimodal support: https://github.com/ggml-org/llama.cpp/tree/master/tools/mtmd
+
+Model sizes and upstream availability can change. The catalog's pinned file digest, not a web page's approximate size, is the integrity check used by VELOCITY.
