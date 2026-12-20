@@ -220,18 +220,7 @@ class OfflineModelsActivity : Activity() {
         actionButtons[profileId]?.isEnabled = false
         worker = Thread {
             try {
-                LocalBrain.unload()
-                val assets = OfflineModelCatalog.forProfile(profileId)
-                val files = mutableListOf(
-                    File(modelRoot, assets.model.relativePath),
-                    File(modelRoot, assets.model.relativePath + ".part")
-                )
-                assets.projector?.let {
-                    files += File(modelRoot, it.relativePath)
-                    files += File(modelRoot, it.relativePath + ".part")
-                }
-                val failures = files.filter { it.exists() && !it.delete() }
-                check(failures.isEmpty()) { "Could not remove: ${failures.joinToString { it.name }}" }
+                LocalBrain.removeOfflineModel(applicationContext, profileId)
                 runOnUiThread {
                     Toast.makeText(this, "${profileId.uppercase()} offline files removed.", Toast.LENGTH_SHORT).show()
                 }
@@ -276,29 +265,20 @@ class OfflineModelsActivity : Activity() {
         statusViews[profileId]?.text = "Preparing secure download…"
 
         worker = Thread {
-            val installer = OfflineModelInstaller(modelRoot)
             try {
-                // Release any mmap/native handle before replacing a model file on disk.
-                LocalBrain.unload()
-                installer.install(profileId, OfflineModelInstaller.Component.MODEL) { progress ->
+                LocalBrain.installOfflineModel(applicationContext, profileId) { component, progress ->
                     val keepGoing = !cancelRequested.get()
+                    val label = if (component == OfflineModelInstaller.Component.PROJECTOR) {
+                        "Downloading VISION projector"
+                    } else {
+                        "Downloading model"
+                    }
                     runOnUiThread {
                         statusViews[profileId]?.text =
-                            "Downloading model: ${formatBytes(progress.downloadedBytes)}" +
+                            "$label: ${formatBytes(progress.downloadedBytes)}" +
                                 (progress.totalBytes?.let { " / ${formatBytes(it)}" } ?: "")
                     }
                     keepGoing
-                }
-                if (profileId == "vision") {
-                    installer.install(profileId, OfflineModelInstaller.Component.PROJECTOR) { progress ->
-                        val keepGoing = !cancelRequested.get()
-                        runOnUiThread {
-                            statusViews[profileId]?.text =
-                                "Downloading VISION projector: ${formatBytes(progress.downloadedBytes)}" +
-                                    (progress.totalBytes?.let { " / ${formatBytes(it)}" } ?: "")
-                        }
-                        keepGoing
-                    }
                 }
                 runOnUiThread {
                     statusViews[profileId]?.text = "Installed and SHA-256 verified."
