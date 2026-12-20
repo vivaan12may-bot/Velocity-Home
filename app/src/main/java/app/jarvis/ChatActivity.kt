@@ -2,6 +2,7 @@ package app.jarvis
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
@@ -59,6 +60,7 @@ class ChatActivity : Activity() {
     private var planDraft = ""
     private var pendingImageBase64: String? = null
     private var pendingImageMimeType = "image/jpeg"
+    private var pendingCameraUri: Uri? = null
     private var imageChip: TextView? = null
     private val main = Handler(Looper.getMainLooper())
     private val poll = object : Runnable {
@@ -404,18 +406,39 @@ class ChatActivity : Activity() {
             status.text = "CAMERA: NO CAMERA APP AVAILABLE"
             return
         }
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "velocity-vision-${System.currentTimeMillis()}.jpg")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/VELOCITY")
+        }
+        val output = runCatching {
+            contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        }.getOrNull()
+        if (output == null) {
+            status.text = "CAMERA: COULD NOT PREPARE PHOTO"
+            return
+        }
+        pendingCameraUri = output
+        intent.putExtra(MediaStore.EXTRA_OUTPUT, output)
+        intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         try {
             startActivityForResult(intent, CAPTURE_VISION_IMAGE)
         } catch (_: android.content.ActivityNotFoundException) {
+            contentResolver.delete(output, null, null)
+            pendingCameraUri = null
             status.text = "CAMERA: UNAVAILABLE"
+        } catch (_: SecurityException) {
+            contentResolver.delete(output, null, null)
+            pendingCameraUri = null
+            status.text = "CAMERA: PERMISSION DENIED"
         }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK) return
         when (requestCode) {
             PICK_VISION_IMAGE -> {
+                if (resultCode != RESULT_OK) return
                 val uri = data?.data ?: return
                 status.text = "IMAGE: PROCESSING"
                 thread {
@@ -424,15 +447,20 @@ class ChatActivity : Activity() {
                 }
             }
             CAPTURE_VISION_IMAGE -> {
-                val bitmap = data?.extras?.get("data") as? Bitmap
-                if (bitmap == null) {
-                    status.text = "CAMERA: NO IMAGE RETURNED"
+                val uri = pendingCameraUri
+                pendingCameraUri = null
+                if (resultCode != RESULT_OK || uri == null) {
+                    uri?.let { contentResolver.delete(it, null, null) }
+                    status.text = "CAMERA: CAPTURE CANCELLED"
                     return
                 }
-                status.text = "CAMERA: PROCESSING"
+                status.text = "CAMERA: PROCESSING FULL PHOTO"
                 thread {
-                    val encoded = runCatching { encodeVisionBitmap(bitmap) }.getOrNull()
-                    runOnUiThread { setPendingVisionImage(encoded) }
+                    val encoded = runCatching { encodeVisionImage(uri) }.getOrNull()
+                    runOnUiThread {
+                        setPendingVisionImage(encoded)
+                        if (encoded == null) contentResolver.delete(uri, null, null)
+                    }
                 }
             }
         }
