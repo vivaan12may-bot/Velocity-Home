@@ -44,6 +44,8 @@ sealed class Action {
     data object PlanTomorrow : Action()
     /** Replaces the hourly plan of [date] (yyyy-MM-dd); null means today, no blocks clears it. */
     data class SetSchedule(val blocks: List<Block>, val date: String? = null) : Action()
+    /** Opens one uniquely matched installed app with a launcher activity. */
+    data class OpenApp(val name: String) : Action()
 }
 
 // Everything below is matched against normalize()d text (lower case, same length as what was said),
@@ -68,6 +70,7 @@ private val MOVE = Regex("""^(?:please\s+)?(?:move|push|postpone|shift|put off)\
 private val EDIT = Regex("""^(?:please\s+)?(?:change|rename|edit)\s+(.+?)\s+to\s+(.+)$|^(?:please\s+)?replace\s+(.+?)\s+with\s+(.+)$""")
 private val TASK_WORDS = Regex("""^(?:the|my|that|this)\s+|\s+(?:task|to-?do|item)$""")
 /** "let's plan tomorrow", "plan for tomorrow", "plan my tomorrow". */
+private val OPEN_APP = Regex("""^(?:please\s+)?(?:open|launch|start|switch\s+to)\s+(?:the\s+)?(.+?)(?:\s+app)?$""")
 private val PLAN_TOMORROW = Regex("""\bplan\s+(?:for\s+|out\s+|my\s+)?tomorrow\b|\btomorrow's\s+plan\b""")
 
 private const val NUMBER_WORDS =
@@ -310,6 +313,9 @@ private val CAPTURE = Regex(
 )
 
 /** The fixed sentences that work with the PC off. Anything else needs Claude and gets null. */
+private fun cutCommand(text: String, match: MatchResult, group: Int): String =
+    text.substring(match.groups[group]!!.range).trim().removeSuffix(" app").trim()
+
 fun parseCommand(spoken: String, today: LocalDate = LocalDate.now(), now: LocalDateTime? = null): Action? {
     val text = withoutWakeWord(spoken).trimEnd('.', '!', '?', ',', ' ')
     val n = normalize(text)
@@ -317,6 +323,7 @@ fun parseCommand(spoken: String, today: LocalDate = LocalDate.now(), now: LocalD
     REMIND_REMOVE.find(n)?.let { return parseReminder(text, today, now) }
     if (Regex("""\balarm\b|\bwake\s+me\b""").containsMatchIn(n)) return parseAlarm(n)
     if (PLAN_TOMORROW.containsMatchIn(n)) return Action.PlanTomorrow
+    OPEN_APP.find(n)?.let { m -> return Action.OpenApp(cutCommand(text, m, 1)) }
     CAPTURE.find(text)?.let { m ->
         val body = m.groupValues[3].trim()
         if (body.isNotEmpty()) return Action.Capture(if (m.groupValues[2].isNotEmpty()) "note" else "idea", body)
