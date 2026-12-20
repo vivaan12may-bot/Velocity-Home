@@ -416,14 +416,48 @@ class WatcherService : AccessibilityService() {
         }
         return ordered.getOrNull(position - 1)?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) ?: false
     }
-    /** Types only into the currently focused editable, non-password field. */
+    /**
+     * Resolve an editable field that is already focused in the active app.
+     * Some apps expose focus through the node tree but not through findFocus().
+     * This resolver never clicks, focuses, or otherwise changes the selected field.
+     */
+    private fun focusedEditableField(root: android.view.accessibility.AccessibilityNodeInfo): android.view.accessibility.AccessibilityNodeInfo? {
+        fun usable(node: android.view.accessibility.AccessibilityNodeInfo?) =
+            node != null && node.isEditable && !node.isPassword && node.isEnabled && node.isFocused
+
+        root.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT)
+            ?.takeIf { usable(it) }?.let { return it }
+
+        val matches = mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
+        val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty() && matches.size < 3) {
+            val node = queue.removeFirst()
+            if (usable(node)) matches.add(node)
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
+        }
+        return matches.singleOrNull()
+    }
+
+    /** Types only into the field the user has already focused, in any supported app. */
     private fun typeIntoFocusedField(value: String): Boolean {
-        if (value.length > 500) return false
+        if (value.isBlank() || value.length > 500) return false
         val root = rootInActiveWindow ?: return false
-        val node = root.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
-        if (!node.isEditable || node.isPassword || !node.isFocused || !node.isEnabled) return false
-        val args = android.os.Bundle().apply { putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value) }
+        val node = focusedEditableField(root) ?: return false
+        val args = android.os.Bundle().apply {
+            putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+        }
         return node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
+
+    /** Submit only an already-focused field clearly identified as a search field. */
+    private fun submitFocusedSearch(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val node = focusedEditableField(root) ?: return false
+        val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString(), node.hintText?.toString())
+            .joinToString(" ").lowercase()
+        if ("search" !in label) return false
+        return node.performAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
     }
 
     /**
@@ -513,7 +547,7 @@ class WatcherService : AccessibilityService() {
             fun execute(): Boolean = when (action) {
                 is Action.TapText -> service.tapVisibleLabel(action.label)
                 is Action.TypeText -> service.typeIntoFocusedField(action.text)
-                Action.SubmitSearch -> service.submitYoutubeSearch()
+                Action.SubmitSearch -> service.submitFocusedSearch()
                 is Action.PlayVideoResult -> service.playVisibleVideoResult(action.position)
                 is Action.YouTubeSearchAndPlay -> service.startYoutubeWorkflow(action.query, action.position)
                 Action.StopPhoneControl -> service.cancelPhoneTask()
