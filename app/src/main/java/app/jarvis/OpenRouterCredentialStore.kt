@@ -23,15 +23,16 @@ class OpenRouterCredentialStore(context: Context) {
 
     @Synchronized
     fun save(apiKey: String) {
-        val clean = apiKey.trim()
-        require(clean.length in 20..512) { "That API key does not look valid." }
+        val clean = OpenRouterCredentialPolicy.normalize(apiKey)
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         val encrypted = cipher.doFinal(clean.toByteArray(Charsets.UTF_8))
-        check(prefs.edit()
-            .putString(KEY_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
-            .putString(KEY_CIPHERTEXT, Base64.encodeToString(encrypted, Base64.NO_WRAP))
-            .commit()) { "Could not securely save the API key." }
+        check(
+            prefs.edit()
+                .putString(KEY_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+                .putString(KEY_CIPHERTEXT, Base64.encodeToString(encrypted, Base64.NO_WRAP))
+                .commit()
+        ) { "Could not securely save the API key." }
     }
 
     @Synchronized
@@ -45,7 +46,10 @@ class OpenRouterCredentialStore(context: Context) {
                 getOrCreateKey(),
                 GCMParameterSpec(128, Base64.decode(encodedIv, Base64.NO_WRAP))
             )
-            String(Base64.decode(encodedCiphertext, Base64.NO_WRAP).let(cipher::doFinal), Charsets.UTF_8)
+            String(
+                Base64.decode(encodedCiphertext, Base64.NO_WRAP).let(cipher::doFinal),
+                Charsets.UTF_8
+            )
         }.getOrNull()
     }
 
@@ -61,7 +65,10 @@ class OpenRouterCredentialStore(context: Context) {
     private fun getOrCreateKey(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
-        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        val generator = KeyGenerator.getInstance(
+            KeyProperties.KEY_ALGORITHM_AES,
+            "AndroidKeyStore"
+        )
         generator.init(
             KeyGenParameterSpec.Builder(
                 KEY_ALIAS,
@@ -81,5 +88,14 @@ class OpenRouterCredentialStore(context: Context) {
         const val KEY_IV = "iv"
         const val KEY_CIPHERTEXT = "ciphertext"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
+    }
+}
+
+/** Pure validation so key input rules can be tested without mocking Android Keystore. */
+internal object OpenRouterCredentialPolicy {
+    fun normalize(apiKey: String): String {
+        val clean = apiKey.trim()
+        require(clean.length in 20..512) { "That API key does not look valid." }
+        return clean
     }
 }
