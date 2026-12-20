@@ -3,6 +3,7 @@ package app.jarvis
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -426,6 +427,27 @@ class Jarvis(context: Context) {
         Action.Listen -> if (VoiceService.current?.dictate() != null) null else "The microphone is off, sir. You can turn it on from the home screen."
         Action.ListenPlan -> if (VoiceService.current?.dictate(plan = true) != null) null else "The microphone is off, sir. You can turn it on from the home screen."
         is Action.OpenApp -> openInstalledApp(a.name)
+        is Action.CallNumber -> try {
+            ctx.startActivity(
+                Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", a.number, null))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            null
+        } catch (_: ActivityNotFoundException) {
+            "I could not find an Android dialler to open, sir."
+        }
+        is Action.MessageNumber -> try {
+            ctx.startActivity(
+                Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", a.number, null))
+                    .putExtra("sms_body", a.message)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            null
+        } catch (_: ActivityNotFoundException) {
+            "I could not find an SMS app to open, sir."
+        }
+        is Action.CallContact -> startContactAction("call", a.name, null)
+        is Action.MessageContact -> startContactAction("message", a.name, a.message)
         Action.ReadScreen -> WatcherService.readVisibleScreen()?.let { "Visible screen text (kept on this device):\n$it" }
             ?: "I cannot read the current screen. Make sure the VELOCITY Accessibility Service is enabled and a screen is open, sir."
         Action.GoBack, Action.GoHome, is Action.Scroll ->
@@ -579,6 +601,19 @@ class Jarvis(context: Context) {
         } catch (_: SecurityException) {
             "Android did not allow ${chosen.first} to open, sir."
         }
+    }
+
+    private fun startContactAction(mode: String, name: String, message: String?): String? = try {
+        ctx.startActivity(Intent(ctx, ContactActionActivity::class.java)
+            .putExtra(ContactActionActivity.EXTRA_MODE, mode)
+            .putExtra(ContactActionActivity.EXTRA_NAME, name)
+            .putExtra(ContactActionActivity.EXTRA_MESSAGE, message)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        null
+    } catch (_: ActivityNotFoundException) {
+        "I could not open the contact chooser, sir."
+    } catch (_: SecurityException) {
+        "Android did not allow contact lookup, sir."
     }
 
     private fun setAlarm(a: Action.SetAlarm): String? {
