@@ -545,7 +545,11 @@ class ChatActivity : Activity() {
             decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE)
             decoder.isMutableRequired = false
         }
-        return encodeVisionBitmap(bitmap)
+        return try {
+            encodeVisionBitmap(bitmap)
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     private fun encodeVisionBitmap(bitmap: Bitmap): String {
@@ -559,14 +563,23 @@ class ChatActivity : Activity() {
                 true
             )
         } else bitmap
-        val bytes = ByteArrayOutputStream().use { output ->
-            if (!scaled.compress(Bitmap.CompressFormat.JPEG, 82, output)) {
-                error("Image compression failed")
+
+        try {
+            for (quality in listOf(82, 72, 62, 52)) {
+                val bytes = ByteArrayOutputStream().use { output ->
+                    if (!scaled.compress(Bitmap.CompressFormat.JPEG, quality, output)) {
+                        error("Image compression failed")
+                    }
+                    output.toByteArray()
+                }
+                if (bytes.size <= MAX_VISION_IMAGE_BYTES) {
+                    return Base64.encodeToString(bytes, Base64.NO_WRAP)
+                }
             }
-            output.toByteArray()
+            error("Image is too large after compression")
+        } finally {
+            if (scaled !== bitmap) scaled.recycle()
         }
-        if (bytes.size > MAX_VISION_IMAGE_BYTES) error("Image is too large after compression")
-        return Base64.encodeToString(bytes, Base64.NO_WRAP)
     }
 
     private fun showTone(tone: String) {
