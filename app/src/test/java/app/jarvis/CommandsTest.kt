@@ -41,6 +41,8 @@ class CommandsTest {
         assertEquals(Action.TypeText("Avengers"), parseCommand("type Avengers"))
         assertEquals(Action.TypeText("hello world"), parseCommand("enter text hello world"))
         assertEquals(Action.SubmitSearch, parseCommand("submit search"))
+        assertEquals(Action.PlayVideoResult(3), parseCommand("play the third video"))
+        assertEquals(Action.PlayVideoResult(2), parseCommand("open 2nd result"))
         assertEquals(Action.ReadScreen, parseCommand("read the screen"))
         assertEquals(Action.ReadScreen, parseCommand("what is on screen"))
         assertEquals(Action.Scroll("up"), parseCommand("scroll up"))
