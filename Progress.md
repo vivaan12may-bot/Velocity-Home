@@ -28,18 +28,23 @@ Active branch: `feature/six-profile-wake-model-runtime`
 - PR #12 head at last check: `7b3ddd392865224f9714e320b57a82709873fafe` (includes the synthesis retry fix and the updated progress tracker). PR is open and unmerged.
 - Existing packaged wake asset known to exist: `jarvis.bin`. The other five trained assets have not yet been generated and verified.
 
-### Latest re-check (2026-12-20)
+### Latest re-check (2026-12-20, evening)
+- A progress-only commit triggered another pair of PR checks at head `e4251c43455ab1ea308219bccf18466a22f8b8da`; PR #12 remains open and unmerged.
+- Latest training run `50655253010`: setup and FFmpeg installation passed; synthetic dataset generation is still running. Training and artifact upload have not started. Earlier run `50655126060` also remained in synthesis at the check.
+- Latest Android run `50655253070`: setup, Python syntax checks, SDK/package setup, and pinned llama.cpp restore passed; unit tests/debug APK build is still running.
+- Android run `50655103440` failed in dependency resolution because Maven Central returned HTTP 429 (rate limiting) for multiple Gradle dependencies. This is an external repository throttling failure, not evidence of a Kotlin compile/test failure. The cleanup phase also warned about a missing `.gitmodules` URL for `third_party/llama.cpp`; the pinned source restore step itself had passed. Recheck newer Android runs before deciding whether a repository change is needed.
+
 - Re-polled both active runs: training `50655081385` remains in dataset synthesis; Android `50655081365` remains in pinned llama.cpp restore.
 - Inspected `train_all.py`: it trains six separate classifiers, defaults to holding out the final two sorted voice IDs, and verifies each binary is exactly 410,372 bytes. The script itself explicitly says held-out recall/false-clip reports must be reviewed before packaging.
 - Training job log endpoint was temporarily unavailable during the re-check; no new training output or artifact can yet be verified.
 
 ### Current fixes / next actions
 - [x] Made speech generation resilient to individual Edge TTS synthesis failures: six retries with backoff, skip isolated unavailable clips, and fail only if a profile has too little positive or negative data.
-- [ ] Re-run training workflow and inspect all six held-out evaluation reports.
+- [ ] Re-run training workflow and inspect all six held-out evaluation reports. Latest run `50655253010` is still generating datasets; no model results yet.
 - [ ] Verify six output model files exist and each is exactly 410,372 bytes.
 - [ ] Review false-clip and held-out recall metrics; do not package models that fail the evaluation gate.
 - [ ] Ensure model assets are included in Android build and verify APK size impact.
-- [ ] Confirm Android unit tests and debug APK build pass on the latest PR head.
+- [ ] Confirm Android unit tests and debug APK build pass on the latest PR head. One run failed due Maven Central HTTP 429; latest run `50655253070` is still executing the build step.
 - [ ] Update PR description/status to match verified results.
 - [ ] Merge PR #12 into `main` only after all required checks and model validation pass.
 
