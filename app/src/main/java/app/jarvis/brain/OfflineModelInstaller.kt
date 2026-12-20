@@ -98,13 +98,13 @@ class OfflineModelInstaller(private val modelsDirectory: File) {
                 }
             }
 
-            if (asset.expectedBytes != null) {
-                check(partial.length() == asset.expectedBytes) {
-                    "Downloaded model size does not match the verified manifest"
-                }
+            if (asset.expectedBytes != null && partial.length() != asset.expectedBytes) {
+                partial.delete()
+                throw IllegalStateException("Downloaded model size does not match the verified manifest")
             }
-            check(sha256(partial).equals(asset.sha256, ignoreCase = true)) {
-                "Model SHA-256 verification failed; the partial file was rejected"
+            if (!sha256(partial).equals(asset.sha256, ignoreCase = true)) {
+                partial.delete()
+                throw IllegalStateException("Model SHA-256 verification failed; the partial file was rejected")
             }
 
             try {
