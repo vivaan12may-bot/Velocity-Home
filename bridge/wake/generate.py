@@ -16,9 +16,9 @@ OUT = Path(sys.argv[1])
 PROFILES = {
     "jarvis": ("Jarvis", ["Davis", "Travis", "Harvey", "service", "nervous", "Jervis", "Marvis"]),
     "ultron": ("Ultron", ["Altron", "alter on", "ultra", "electron", "old Ron", "Walter"]),
-    "friday": ("Friday", ["Freddy", "Friday's", "fry day", "Friday night", "Freida"]),
+    "friday": ("Friday", ["Freddy", "fry day", "Freida", "Thursday", "Saturday"]),
     "edith": ("EDITH", ["Edit", "Eddie", "Eden", "Aedith", "edit this"]),
-    "ava": ("AVA", ["Eva", "Ava's", "have a", "ever", "alpha"]),
+    "ava": ("AVA", ["Eva", "have a", "ever", "alpha", "other", "over"]),
     "vision": ("Vision", ["mission", "version", "visions", "fission", "decision"]),
 }
 OPENERS = ["{name}", "{name}!", "{name}?", "Hey {name}", "Hey, {name}", "Okay {name}", "OK {name}", "Hi {name}", "Hello {name}", "Yo {name}"]
@@ -55,9 +55,15 @@ async def save_clip(sem, text, voice, prosody, path):
 async def main():
     random.seed(19)
     voices = await edge_tts.list_voices()
-    english = [v["ShortName"] for v in voices if v["ShortName"].startswith("en-")]
+    # Keep the generated corpus practical: a balanced, deterministic sample of
+    # English locales instead of thousands of clips from every available voice.
+    locales = ("en-IN", "en-US", "en-GB", "en-AU", "en-CA")
+    english = []
+    for locale in locales:
+        candidates = sorted(v["ShortName"] for v in voices if v["ShortName"].startswith(locale + "-"))
+        english.extend(candidates[:3])
     if not english:
-        raise RuntimeError("edge-tts returned no English voices")
+        raise RuntimeError("edge-tts returned no supported English voices")
     sem, jobs = asyncio.Semaphore(8), []
     for profile, (name, near) in PROFILES.items():
         pos, neg = OUT / profile / "pos", OUT / profile / "neg"
@@ -77,6 +83,7 @@ async def main():
                     index += 1
                     jobs.append(save_clip(sem, phrase, voice, prosody, neg / f"{voice}__{index:05d}.wav"))
     print(f"Generating {len(jobs)} clips across {len(english)} English voices and six profiles.", flush=True)
+    print("Selected voices: " + ", ".join(english), flush=True)
     await asyncio.gather(*jobs)
     print("Synthetic datasets ready. Each profile has its own positive and negative clips.", flush=True)
 
