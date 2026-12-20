@@ -36,6 +36,8 @@ class CommandsTest {
         assertEquals(Action.GoBack, parseCommand("Jarvis, back please"))
         assertEquals(Action.GoHome, parseCommand("go home"))
         assertEquals(Action.GoHome, parseCommand("home screen"))
+        assertEquals(Action.ReadScreen, parseCommand("read the screen"))
+        assertEquals(Action.ReadScreen, parseCommand("what is on screen"))
         assertEquals(Action.Scroll("up"), parseCommand("scroll up"))
         assertEquals(Action.Scroll("down"), parseCommand("swipe down please"))
         assertNull("ordinary discussion is not navigation", parseCommand("I went back yesterday"))
