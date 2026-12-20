@@ -1,0 +1,47 @@
+# VELOCITY — Project Progress
+
+Last updated: 2026-12-20
+Repository: https://github.com/vivaan12may-bot/Velocity-Home
+Active PR: https://github.com/vivaan12may-bot/Velocity-Home/pull/12
+Active branch: `feature/six-profile-wake-model-runtime`
+
+## Current task: Six independent offline wake-word models
+
+**Goal:** Package six separate wake-word classifiers (Jarvis, Ultron, Friday, EDITH, AVA, Vision), share the on-device feature extractor, and automatically select the matching AI profile when a wake word is detected.
+
+### Completed implementation
+- [x] Refactored `WakeWord.kt` to load independent model byte arrays and expose only classifiers that are actually present.
+- [x] Added profile-aware wake detection and fail-closed handling when multiple classifiers trigger together.
+- [x] Connected wake detections in `VoiceService.kt` to the matching AI profile.
+- [x] Added registry unit test for only-present models.
+- [x] Added six-profile synthetic speech generation script.
+- [x] Added six-model training orchestration and held-out voice evaluation support.
+- [x] Added README instructions and Python syntax validation in Android CI.
+- [x] Added GitHub Actions workflow to generate datasets, train models, evaluate them, and upload candidate model artifacts.
+
+### Latest execution status
+- Training workflow run **50654781427**: **FAILED** during synthetic generation, before training. Edge TTS could not synthesize one clip (`OK Jarvis`, voice `en-IN-PrabhatNeural`) after three retries. No model artifacts were produced by this run.
+- Android workflow run **50654781339**: **IN PROGRESS** at the last check. Python syntax and legacy regression steps passed; Android SDK setup completed; unit tests/debug APK build was running.
+- Earlier Android run **50654584148**: also reached the unit-test/debug-APK build step; it was not yet confirmed complete at the last check.
+- PR #12 head at last check: `9926c5ef9bddda66db3272718b0c85a05afb0227`. PR is open and unmerged.
+- Existing packaged wake asset known to exist: `jarvis.bin`. The other five trained assets have not yet been generated and verified.
+
+### Current fixes / next actions
+- [ ] Make speech generation resilient to individual Edge TTS synthesis failures: retry with backoff, skip isolated unavailable clips, and fail only if a profile has too little positive or negative data.
+- [ ] Re-run training workflow and inspect all six held-out evaluation reports.
+- [ ] Verify six output model files exist and each is exactly 410,372 bytes.
+- [ ] Review false-clip and held-out recall metrics; do not package models that fail the evaluation gate.
+- [ ] Ensure model assets are included in Android build and verify APK size impact.
+- [ ] Confirm Android unit tests and debug APK build pass on the latest PR head.
+- [ ] Update PR description/status to match verified results.
+- [ ] Merge PR #12 into `main` only after all required checks and model validation pass.
+
+## Constraints and honest status
+- Model generation currently uses Edge TTS and therefore requires internet during training. Runtime inference is intended to be on-device/offline.
+- Synthetic speech is bootstrap data, not proof of robust recognition for every real speaker, accent, microphone, or environment.
+- No personal voice recording is required.
+- Do not claim the six-model feature is complete until six independent model assets are generated, evaluated, packaged, and Android CI passes.
+- Do not merge while training or required CI checks are failing or incomplete.
+
+## Continuation instructions
+Read this file first, then inspect the current PR #12 head and latest GitHub Actions runs before making changes. Update this file after every meaningful code change, workflow execution, test run, CI result, artifact validation, or merge-state change. Preserve the verified/unverified distinction. Continue the task without asking the user to repeat the project requirements.
