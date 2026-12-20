@@ -33,7 +33,7 @@
     <activity android:name=".CallStatusActivity" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
     <activity android:name=".ChatActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
     <activity android:name=".IdeasActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-    <activity android:name=".MoneyActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+    <activity android:name=".MoneyActivity" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
     <activity android:name=".StatsActivity" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
     <activity android:name=".RemindersActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
     <receiver android:name=".ReminderReceiver" android:exported="true">
@@ -73,6 +73,7 @@
       <meta-data android:name="android.accessibilityservice" android:resource="@xml/watcher" />
     </service>
     <activity android:name="app.jarvis.brain.NativeTestActivity" android:exported="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+    <activity android:name="app.jarvis.brain.OfflineModelsActivity" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
     <activity android:name=".AiAppsActivity" android:exported="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
   </application>
 </manifest>
