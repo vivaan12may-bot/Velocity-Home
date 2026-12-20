@@ -177,7 +177,15 @@ class Jarvis(context: Context) {
                         "$role: ${line.text}"
                     }
 
-                    val profile = AIProfile.current(ctx)
+                    val selectedProfile = AIProfile.current(ctx)
+                    val delegation = if (selectedProfile.id == "jarvis") {
+                        SpecialistDelegationRouter.route(request, hasImage = imageBase64 != null)
+                    } else null
+                    val profile = delegation?.let { handoff ->
+                        AIProfile.profiles.firstOrNull { it.id == handoff.profileId }
+                    } ?: selectedProfile
+                    val routingLabel = delegation?.let { "JARVIS → ${profile.name} · " }.orEmpty()
+
                     val memoryText = runCatching {
                         val memory = AIMemory(ctx)
                         try {
@@ -190,7 +198,12 @@ class Jarvis(context: Context) {
                     }.getOrDefault("")
                     val prompt = buildString {
                         append("<|im_start|>system\n")
-                        append("You are ${profile.name}, the user's currently selected assistant. ${profile.instruction} ")
+                        append(
+                            "You are ${profile.name}, the VELOCITY specialist handling this request" +
+                                if (delegation != null) " on behalf of JARVIS. " else ". "
+                        )
+                        append(profile.instruction)
+                        append(" ")
                         append("Personality: ${InteractionIntelligence.personalityFor(profile.id)} ")
                         append("Conversational cue estimate: ${understanding.mood.name.lowercase(Locale.ROOT)} (confidence ${understanding.confidence}). ")
                         append("Response adaptation: ${understanding.likelyNeeds} ")
@@ -228,7 +241,7 @@ class Jarvis(context: Context) {
                     } else null
 
                     val reply = if (onlineReply != null) {
-                        Live.brainStatusChanged("ONLINE · ${onlineReply.modelId}")
+                        Live.brainStatusChanged(routingLabel + "ONLINE · ${onlineReply.modelId}")
                         onlineReply.text
                     } else {
                         val localReply = if (imageBase64 != null && profile.id == "vision") {
@@ -254,9 +267,9 @@ class Jarvis(context: Context) {
                         val localModel = app.jarvis.brain.SpecialistModelRegistry.forProfile(profile.id).relativePath
                         Live.brainStatusChanged(
                             if (localReply.startsWith("ERROR:", ignoreCase = true)) {
-                                "OFFLINE · ${profile.name} unavailable"
+                                routingLabel + "OFFLINE · ${profile.name} unavailable"
                             } else {
-                                "OFFLINE · $localModel"
+                                routingLabel + "OFFLINE · $localModel"
                             }
                         )
                         localReply
