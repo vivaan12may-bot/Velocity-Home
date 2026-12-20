@@ -69,23 +69,16 @@ class OpenRouterDirectClient(context: Context) {
             }
             val responseMessage = choices.getJSONObject(0).optJSONObject("message")
                 ?: throw IllegalStateException("OpenRouter returned no message.")
-            val contentValue = responseMessage.opt("content")
-            val text = when (contentValue) {
-                is String -> contentValue
-                is JSONArray -> buildString {
-                    for (i in 0 until contentValue.length()) {
-                        val part = contentValue.optJSONObject(i) ?: continue
-                        if (part.optString("type") == "text") append(part.optString("text"))
-                    }
-                }
-                else -> ""
-            }.trim()
+            val parsedResponse = OpenRouterResponseParser.parse(responseMessage)
+            val responseText = OpenRouterResponseParser.appendSources(parsedResponse)
             val returnedModel = result.optString("model").trim()
-            if (text.isBlank()) throw IllegalStateException("OpenRouter returned no text.")
+            if (parsedResponse.text.isBlank()) {
+                throw IllegalStateException("OpenRouter returned no text.")
+            }
             if (returnedModel.isBlank()) {
                 throw IllegalStateException("OpenRouter did not identify the returned model.")
             }
-            return OnlineBrainReply(text, returnedModel)
+            return OnlineBrainReply(responseText, returnedModel)
         } finally {
             connection.disconnect()
         }
