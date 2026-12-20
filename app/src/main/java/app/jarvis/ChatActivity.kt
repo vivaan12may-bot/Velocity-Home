@@ -95,6 +95,8 @@ class ChatActivity : Activity() {
 
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
+        pendingCameraUri = s?.getString(STATE_VISION_CAMERA_URI)?.let { Uri.parse(it) }
+        pendingCameraPrompt = s?.getString(STATE_VISION_CAMERA_PROMPT)
         cfg = Config(this); store = Store(this); bridge = Bridge(cfg.bridgeUrl); jarvis = Jarvis(this)
         Live.lines.add(onLine)
         Live.brainStatusLines.add(onBrainStatus)
@@ -514,6 +516,12 @@ class ChatActivity : Activity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_VISION_CAMERA_URI, pendingCameraUri?.toString())
+        outState.putString(STATE_VISION_CAMERA_PROMPT, pendingCameraPrompt)
+        super.onSaveInstanceState(outState)
+    }
+
     private fun setPendingVisionImage(encoded: String?) {
         if (encoded == null) {
             status.text = "VISION: COULD NOT LOAD IMAGE"
@@ -645,6 +653,8 @@ class ChatActivity : Activity() {
         const val PICK_VISION_IMAGE = 4201
         const val CAPTURE_VISION_IMAGE = 4202
         const val MAX_VISION_IMAGE_BYTES = 5 * 1024 * 1024
+        private const val STATE_VISION_CAMERA_URI = "vision_camera_uri"
+        private const val STATE_VISION_CAMERA_PROMPT = "vision_camera_prompt"
         const val PLAN_QUESTION = "What is on for tomorrow, sir? Tell me, or write one task per line. If you like, tell me in a word how today went."
         private val MOOD_CHOICES = listOf(DayMood.PROUD to "Good", DayMood.MIXED to "Mixed", DayMood.DISAPPOINTED to "Bad")
     }
