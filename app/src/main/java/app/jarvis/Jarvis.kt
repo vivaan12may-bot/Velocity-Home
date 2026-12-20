@@ -421,6 +421,9 @@ class Jarvis(context: Context) {
         Action.Listen -> if (VoiceService.current?.dictate() != null) null else "The microphone is off, sir. You can turn it on from the home screen."
         Action.ListenPlan -> if (VoiceService.current?.dictate(plan = true) != null) null else "The microphone is off, sir. You can turn it on from the home screen."
         is Action.OpenApp -> openInstalledApp(a.name)
+        Action.GoBack, Action.GoHome, is Action.Scroll ->
+            if (WatcherService.runPhoneControl(a)) null
+            else "Phone navigation is unavailable. Enable VELOCITY's Accessibility Service in Android Settings, then try again, sir."
         is Action.SetSchedule -> {
             val date = a.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: store.todayDate
             if (date.isBefore(store.todayDate)) "$date is in the past, sir; I did not plan it." else {
