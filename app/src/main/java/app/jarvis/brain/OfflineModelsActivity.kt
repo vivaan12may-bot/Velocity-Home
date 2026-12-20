@@ -217,6 +217,7 @@ class OfflineModelsActivity : Activity() {
         if (worker?.isAlive == true) return
         activeProfile = profileId
         removeButtons[profileId]?.isEnabled = false
+        actionButtons[profileId]?.isEnabled = false
         worker = Thread {
             try {
                 LocalBrain.unload()
@@ -242,6 +243,7 @@ class OfflineModelsActivity : Activity() {
                 activeProfile = null
                 runOnUiThread {
                     removeButtons[profileId]?.isEnabled = true
+                    actionButtons[profileId]?.isEnabled = true
                     refreshProfileStatus(profileId)
                     refreshStorage()
                 }
