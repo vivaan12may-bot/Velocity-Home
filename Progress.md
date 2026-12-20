@@ -54,3 +54,13 @@ Current branch: `feature/shared-app-intelligence-engine`
 
 ## Continuation instructions
 Read this file, inspect the current branch/PR and latest Actions runs, then continue implementation without asking the user to repeat requirements. Keep verified and unverified status distinct. Do not claim universal app compatibility or successful device testing without evidence.
+
+
+### Latest implementation update (2026-12-20)
+- Added PR #13: https://github.com/vivaan12may-bot/Velocity-Home/pull/13 (draft, open, unmerged).
+- Added a shared app-task action and connected it to the existing AccessibilityService.
+- The app workflow now launches a uniquely matched installed app, waits for its active window, observes visible accessibility text, asks the selected local specialist model for one next action, then re-observes after a tap/type/scroll.
+- Added a strict on-device step planner. Visible screen text is not sent to a remote model in this workflow.
+- Added explicit submit-control blocking in addition to send/publish/share/delete/payment/call protections.
+- README and this Progress.md describe the intended behaviour and limitations.
+- No Android CI run, Kotlin compilation, unit test, APK artifact, or phone validation has yet been confirmed for PR #13. Do not call the feature complete.
