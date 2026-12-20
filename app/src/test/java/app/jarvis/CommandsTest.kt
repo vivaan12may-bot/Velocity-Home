@@ -24,6 +24,36 @@ class CommandsTest {
         assertNull("no such hour", parseCommand("set an alarm for 27 tomorrow"))
     }
 
+    @Test fun phoneAppLaunchCommands() {
+        assertEquals(Action.OpenApp("YouTube"), parseCommand("open YouTube"))
+        assertEquals(Action.OpenApp("Google Maps"), parseCommand("Jarvis, launch Google Maps app."))
+        assertEquals(Action.OpenApp("Settings"), parseCommand("please switch to Settings"))
+        assertNull("ordinary conversation is not an app command", parseCommand("I want to open up about my day"))
+    }
+
+    @Test fun basicPhoneNavigationCommands() {
+        assertEquals(Action.GoBack, parseCommand("go back"))
+        assertEquals(Action.GoBack, parseCommand("Jarvis, back please"))
+        assertEquals(Action.GoHome, parseCommand("go home"))
+        assertEquals(Action.GoHome, parseCommand("home screen"))
+        assertEquals(Action.TapText("Search"), parseCommand("tap Search"))
+        assertEquals(Action.TapText("third video"), parseCommand("click the third video"))
+        assertEquals(Action.TypeText("Avengers"), parseCommand("type Avengers"))
+        assertEquals(Action.TypeText("hello world"), parseCommand("enter text hello world"))
+        assertEquals(Action.TypeText("hello world"), parseCommand("type text hello world"))
+        assertEquals(Action.TypeText("hello world"), parseCommand("type: hello world"))
+        assertEquals(Action.SubmitSearch, parseCommand("submit search"))
+        assertEquals(Action.PlayVideoResult(3), parseCommand("play the third video"))
+        assertEquals(Action.PlayVideoResult(2), parseCommand("open 2nd result"))
+        assertEquals(Action.YouTubeSearchAndPlay("Avengers", 3), parseCommand("open YouTube and search Avengers and play the third video"))
+        assertEquals(Action.StopPhoneControl, parseCommand("stop phone control"))
+        assertEquals(Action.ReadScreen, parseCommand("read the screen"))
+        assertEquals(Action.ReadScreen, parseCommand("what is on screen"))
+        assertEquals(Action.Scroll("up"), parseCommand("scroll up"))
+        assertEquals(Action.Scroll("down"), parseCommand("swipe down please"))
+        assertNull("ordinary discussion is not navigation", parseCommand("I went back yesterday"))
+    }
+
     @Test fun tasks() {
         assertEquals(Action.AddTodo("buy milk"), parseCommand("Jarvis add buy milk"))
         assertEquals(Action.AddTodo("buy milk"), parseCommand("add buy milk to the list"))

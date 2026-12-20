@@ -44,6 +44,18 @@ sealed class Action {
     data object PlanTomorrow : Action()
     /** Replaces the hourly plan of [date] (yyyy-MM-dd); null means today, no blocks clears it. */
     data class SetSchedule(val blocks: List<Block>, val date: String? = null) : Action()
+    /** Opens one uniquely matched installed app with a launcher activity. */
+    data class OpenApp(val name: String) : Action()
+    data object GoBack : Action()
+    data object GoHome : Action()
+    data class Scroll(val direction: String) : Action()
+    data object ReadScreen : Action()
+    data class TapText(val label: String) : Action()
+    data class TypeText(val text: String) : Action()
+    data object SubmitSearch : Action()
+    data class PlayVideoResult(val position: Int) : Action()
+    data class YouTubeSearchAndPlay(val query: String, val position: Int) : Action()
+    data object StopPhoneControl : Action()
 }
 
 // Everything below is matched against normalize()d text (lower case, same length as what was said),
@@ -68,6 +80,17 @@ private val MOVE = Regex("""^(?:please\s+)?(?:move|push|postpone|shift|put off)\
 private val EDIT = Regex("""^(?:please\s+)?(?:change|rename|edit)\s+(.+?)\s+to\s+(.+)$|^(?:please\s+)?replace\s+(.+?)\s+with\s+(.+)$""")
 private val TASK_WORDS = Regex("""^(?:the|my|that|this)\s+|\s+(?:task|to-?do|item)$""")
 /** "let's plan tomorrow", "plan for tomorrow", "plan my tomorrow". */
+private val PHONE_BACK = Regex("""^(?:go\s+)?back(?:\s+please)?$""")
+private val PHONE_HOME = Regex("""^(?:go\s+)?home(?:\s+please)?$|^(?:return\s+to\s+the\s+)?home\s+screen$""")
+private val PHONE_YOUTUBE_WORKFLOW = Regex("""^(?:open )?youtube and search (?:for )?(.+?) and play (?:the )?(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th) video$""")
+private val PHONE_STOP = Regex("""^(?:stop|cancel) (?:the )?(?:phone control|phone task|current phone task|automation)$""")
+private val PHONE_PLAY_VIDEO = Regex("""^(?:play|open|tap) (?:the )?(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th) (?:video|result)$""")
+private val PHONE_TAP = Regex("""^(?:tap|click|press) (?:on )?(?:the )?(.+)$""")
+private val PHONE_TYPE = Regex("""^(?:type|enter|write)(?:\s+text)?(?:\s+|:\s*)(.+)$""")
+private val PHONE_SUBMIT_SEARCH = Regex("""^(?:submit|run) (?:the )?search$|^(?:search|go) now$""")
+private val PHONE_READ = Regex("""^(?:read|describe) (?:the )?(?:current )?screen$|^what is on screen$|^what am i looking at$""")
+private val PHONE_SCROLL = Regex("""^(?:scroll|swipe)\s+(up|down)(?:\s+(?:a\s+bit|please))?$""")
+private val OPEN_APP = Regex("""^(?:please\s+)?(?:open|launch|start|switch\s+to)\s+(?:the\s+)?(.+?)(?:\s+app)?$""")
 private val PLAN_TOMORROW = Regex("""\bplan\s+(?:for\s+|out\s+|my\s+)?tomorrow\b|\btomorrow's\s+plan\b""")
 
 private const val NUMBER_WORDS =
@@ -310,6 +333,9 @@ private val CAPTURE = Regex(
 )
 
 /** The fixed sentences that work with the PC off. Anything else needs Claude and gets null. */
+private fun cutCommand(text: String, match: MatchResult, group: Int): String =
+    text.substring(match.groups[group]!!.range).trim().replace(Regex("\\s+app$", RegexOption.IGNORE_CASE), "").trim()
+
 fun parseCommand(spoken: String, today: LocalDate = LocalDate.now(), now: LocalDateTime? = null): Action? {
     val text = withoutWakeWord(spoken).trimEnd('.', '!', '?', ',', ' ')
     val n = normalize(text)
@@ -317,6 +343,20 @@ fun parseCommand(spoken: String, today: LocalDate = LocalDate.now(), now: LocalD
     REMIND_REMOVE.find(n)?.let { return parseReminder(text, today, now) }
     if (Regex("""\balarm\b|\bwake\s+me\b""").containsMatchIn(n)) return parseAlarm(n)
     if (PLAN_TOMORROW.containsMatchIn(n)) return Action.PlanTomorrow
+    if (PHONE_BACK.matches(n)) return Action.GoBack
+    if (PHONE_HOME.matches(n)) return Action.GoHome
+    if (PHONE_READ.matches(n)) return Action.ReadScreen
+    if (PHONE_SUBMIT_SEARCH.matches(n)) return Action.SubmitSearch
+    if (PHONE_STOP.matches(n)) return Action.StopPhoneControl
+    PHONE_YOUTUBE_WORKFLOW.find(n)?.let { m ->
+        val position = when (m.groupValues[2]) { "first", "1st" -> 1; "second", "2nd" -> 2; "third", "3rd" -> 3; "fourth", "4th" -> 4; else -> 5 }
+        return Action.YouTubeSearchAndPlay(cutCommand(text, m, 1), position)
+    }
+    PHONE_PLAY_VIDEO.find(n)?.let { m -> return Action.PlayVideoResult(when (m.groupValues[1]) { "first", "1st" -> 1; "second", "2nd" -> 2; "third", "3rd" -> 3; "fourth", "4th" -> 4; else -> 5 }) }
+    PHONE_TAP.find(n)?.let { return Action.TapText(cutCommand(text, it, 1).removePrefix("the ")) }
+    PHONE_TYPE.find(n)?.let { return Action.TypeText(cutCommand(text, it, 1)) }
+    PHONE_SCROLL.find(n)?.let { return Action.Scroll(it.groupValues[1]) }
+    OPEN_APP.find(n)?.let { m -> return Action.OpenApp(cutCommand(text, m, 1)) }
     CAPTURE.find(text)?.let { m ->
         val body = m.groupValues[3].trim()
         if (body.isNotEmpty()) return Action.Capture(if (m.groupValues[2].isNotEmpty()) "note" else "idea", body)
@@ -423,6 +463,17 @@ fun confirmation(a: Action): String = when (a) {
     Action.Listen, Action.ListenPlan -> "Listening, sir."
     Action.PlanTomorrow -> "Let us plan tomorrow, sir."
     is Action.SetSchedule -> "I have written the hourly plan, sir."
+    is Action.OpenApp -> "Opening ${a.name}, sir."
+    Action.GoBack -> "Going back, sir."
+    Action.GoHome -> "Returning to the home screen, sir."
+    is Action.Scroll -> "Scrolling ${a.direction}, sir."
+    Action.ReadScreen -> "Reading only the visible screen locally, sir."
+    is Action.TapText -> "Tapping ${a.label}, sir."
+    is Action.TypeText -> "Typing your text into the focused field, sir."
+    Action.SubmitSearch -> "Submitting the visible search, sir."
+    is Action.PlayVideoResult -> "Opening video result ${a.position}, sir."
+    is Action.YouTubeSearchAndPlay -> "Starting a YouTube search for ${a.query}; I will open result ${a.position} if its video card can be identified, sir."
+    Action.StopPhoneControl -> "Cancelling the pending phone task, sir."
 }
 
 /** Decides when someone has finished talking, from the loudness of each short frame of sound. */

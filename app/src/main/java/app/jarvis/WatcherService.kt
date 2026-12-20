@@ -2,6 +2,7 @@ package app.jarvis
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.Looper
@@ -13,6 +14,8 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import kotlin.concurrent.thread
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class WatcherService : AccessibilityService() {
     private val main = Handler(Looper.getMainLooper())
@@ -30,6 +33,7 @@ class WatcherService : AccessibilityService() {
     private val isAppCache = HashMap<String, Boolean>()
 
     override fun onServiceConnected() {
+        active = this
         cfg = Config(this)
         store = Store(this)
         store.purgeUnloggedActivity()
@@ -289,12 +293,156 @@ class WatcherService : AccessibilityService() {
 
     override fun onInterrupt() {}
 
+    /** Reads only visible, non-editable, non-password accessibility text after an explicit chat command. */
+    private fun visibleScreenText(): String? {
+        val root = rootInActiveWindow ?: return null
+        val lines = LinkedHashSet<String>()
+        val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty() && lines.sumOf { it.length } < 2_500) {
+            val node = queue.removeFirst()
+            val className = node.className?.toString().orEmpty()
+            if (!node.isPassword && !node.isEditable && !className.endsWith("EditText")) {
+                node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let(lines::add)
+                node.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let(lines::add)
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
+        }
+        return lines.joinToString("\n").take(2_500).ifBlank { null }
+    }
+
+    @Volatile private var phoneTaskToken = 0
+
+    /** Starts a bounded, user-requested YouTube search workflow. Each step waits for the expected UI state. */
+    private fun startYoutubeWorkflow(query: String, position: Int): Boolean {
+        if (query.isBlank() || query.length > 120 || position !in 1..5) return false
+        val token = ++phoneTaskToken
+        val launch = packageManager.getLaunchIntentForPackage(YOUTUBE) ?: return false
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(launch)
+        fun valid() = token == phoneTaskToken
+        fun findResults(attempt: Int) {
+            if (!valid() || attempt >= 30) return
+            if (playVisibleVideoResult(position)) return
+            main.postDelayed({ findResults(attempt + 1) }, 500)
+        }
+        fun submit(attempt: Int) {
+            if (!valid() || attempt >= 12) return
+            if (submitYoutubeSearch()) main.postDelayed({ findResults(0) }, 1_200)
+            else main.postDelayed({ submit(attempt + 1) }, 300)
+        }
+        fun typeQuery(attempt: Int) {
+            if (!valid() || attempt >= 12) return
+            if (typeIntoFocusedField(query)) main.postDelayed({ submit(0) }, 250)
+            else main.postDelayed({ typeQuery(attempt + 1) }, 300)
+        }
+        fun findSearch(attempt: Int) {
+            if (!valid() || attempt >= 20) return
+            if (rootInActiveWindow?.packageName?.toString() == YOUTUBE &&
+                (tapVisibleLabel("Search") || tapVisibleLabel("Search YouTube"))) {
+                main.postDelayed({ typeQuery(0) }, 450)
+            } else main.postDelayed({ findSearch(attempt + 1) }, 400)
+        }
+        main.postDelayed({ findSearch(0) }, 900)
+        return true
+    }
+
+    private fun cancelPhoneTask(): Boolean {
+        phoneTaskToken++
+        return true
+    }
+
+    /** Tap one uniquely named visible control; sensitive action labels are deliberately refused. */
+    private fun tapVisibleLabel(label: String): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val blocked = Regex("""\b(send|delete|remove|buy|purchase|pay|transfer|confirm|share|post|publish|call|place order|subscribe)\b""", RegexOption.IGNORE_CASE)
+        if (blocked.containsMatchIn(label)) return false
+        val wanted = normalize(label).trim()
+        if (wanted.isBlank()) return false
+        val matches = mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
+        val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty()) {
+            val node = queue.removeFirst()
+            val words = listOfNotNull(node.text?.toString(), node.contentDescription?.toString()).map { normalize(it).trim() }
+            if (words.any { it == wanted }) matches.add(node)
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
+        }
+        val unique = matches.distinctBy { it.hashCode() }
+        if (unique.size != 1) return false
+        var target: android.view.accessibility.AccessibilityNodeInfo? = unique.single()
+        repeat(7) {
+            val node = target ?: return@repeat
+            if (node.isClickable && node.isEnabled) return node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+            target = node.parent
+        }
+        return false
+    }
+
+    /** Opens an indexed visible YouTube result only when video-card metadata can be identified. */
+    private fun playVisibleVideoResult(position: Int): Boolean {
+        if (position !in 1..5) return false
+        val root = rootInActiveWindow?.takeIf { it.packageName?.toString() == YOUTUBE } ?: return false
+        val candidates = mutableMapOf<String, android.view.accessibility.AccessibilityNodeInfo>()
+        val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty()) {
+            val node = queue.removeFirst()
+            val label = buildString {
+                node.text?.toString()?.let { append(it).append(" ") }
+                node.contentDescription?.toString()?.let { append(it) }
+            }.lowercase()
+            if ("views" in label && ("ago" in label || "streamed" in label || "premiered" in label)) {
+                var card: android.view.accessibility.AccessibilityNodeInfo? = node
+                var depth = 0
+                while (card != null && depth < 8) {
+                    val current = card
+                    if (current.isClickable && current.isEnabled) {
+                        val rect = android.graphics.Rect()
+                        current.getBoundsInScreen(rect)
+                        if (rect.width() > 0 && rect.height() > 0) candidates["${rect.top}:${rect.left}:${rect.bottom}:${rect.right}"] = current
+                        break
+                    }
+                    card = current.parent
+                    depth++
+                }
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
+        }
+        val ordered = candidates.values.sortedBy { node ->
+            val rect = android.graphics.Rect()
+            node.getBoundsInScreen(rect)
+            rect.top
+        }
+        return ordered.getOrNull(position - 1)?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) ?: false
+    }
+    /** Types only into the currently focused editable, non-password field. */
+    private fun typeIntoFocusedField(value: String): Boolean {
+        if (value.length > 500) return false
+        val root = rootInActiveWindow ?: return false
+        val node = root.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        if (!node.isEditable || node.isPassword || !node.isFocused || !node.isEnabled) return false
+        val args = android.os.Bundle().apply { putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value) }
+        return node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
+
+    /** Submit only a focused YouTube search field, never an arbitrary message or form. */
+    private fun submitYoutubeSearch(): Boolean {
+        val root = rootInActiveWindow?.takeIf { it.packageName?.toString() == YOUTUBE } ?: return false
+        val node = root.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        if (!node.isEditable || node.isPassword || !node.isFocused) return false
+        val hint = listOfNotNull(node.text?.toString(), node.contentDescription?.toString(), node.hintText?.toString()).joinToString(" ").lowercase()
+        if ("search" !in hint) return false
+        return node.performAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+    }
+
     private fun clearOverlay() {
         overlay?.let { getSystemService(WindowManager::class.java).removeView(it) }
         overlay = null
     }
 
     override fun onDestroy() {
+        if (active === this) active = null
         main.removeCallbacksAndMessages(null)
         clearOverlay()
         super.onDestroy()
@@ -303,6 +451,63 @@ class WatcherService : AccessibilityService() {
     companion object {
         // Shared by service instances: a rebind must never stack a second cover on the first.
         private var overlay: View? = null
+        @Volatile private var active: WatcherService? = null
+
+        /** Screen text stays on-device and is returned only after an explicit user command. */
+        fun readVisibleScreen(): String? {
+            val service = active ?: return null
+            if (Looper.myLooper() == Looper.getMainLooper()) return service.visibleScreenText()
+            val latch = CountDownLatch(1)
+            var result: String? = null
+            service.main.post { result = service.visibleScreenText(); latch.countDown() }
+            return runCatching { if (latch.await(2, TimeUnit.SECONDS)) result else null }.getOrNull()
+        }
+
+        /** Explicit label taps and focused-field typing stay on the device. */
+        fun runUiAction(action: Action): Boolean {
+            val service = active ?: return false
+            fun execute(): Boolean = when (action) {
+                is Action.TapText -> service.tapVisibleLabel(action.label)
+                is Action.TypeText -> service.typeIntoFocusedField(action.text)
+                Action.SubmitSearch -> service.submitYoutubeSearch()
+                is Action.PlayVideoResult -> service.playVisibleVideoResult(action.position)
+                is Action.YouTubeSearchAndPlay -> service.startYoutubeWorkflow(action.query, action.position)
+                Action.StopPhoneControl -> service.cancelPhoneTask()
+                else -> false
+            }
+            if (Looper.myLooper() == Looper.getMainLooper()) return execute()
+            val latch = CountDownLatch(1)
+            var accepted = false
+            service.main.post { accepted = execute(); latch.countDown() }
+            return runCatching { latch.await(2, TimeUnit.SECONDS) && accepted }.getOrDefault(false)
+        }
+
+        /** User-invoked navigation only; Android still owns protected/system UI boundaries. */
+        fun runPhoneControl(action: Action): Boolean {
+            val service = active ?: return false
+            fun execute(): Boolean = when (action) {
+                Action.GoBack -> service.performGlobalAction(GLOBAL_ACTION_BACK)
+                Action.GoHome -> service.performGlobalAction(GLOBAL_ACTION_HOME)
+                is Action.Scroll -> {
+                    val metrics = service.resources.displayMetrics
+                    val x = metrics.widthPixels * 0.5f
+                    val startY = if (action.direction == "down") metrics.heightPixels * 0.35f else metrics.heightPixels * 0.75f
+                    val endY = if (action.direction == "down") metrics.heightPixels * 0.75f else metrics.heightPixels * 0.35f
+                    val path = Path().apply { moveTo(x, startY); lineTo(x, endY) }
+                    service.dispatchGesture(
+                        android.accessibilityservice.GestureDescription.Builder()
+                            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 350))
+                            .build(), null, null,
+                    )
+                }
+                else -> false
+            }
+            if (Looper.myLooper() == Looper.getMainLooper()) return execute()
+            val latch = CountDownLatch(1)
+            var accepted = false
+            service.main.post { accepted = execute(); latch.countDown() }
+            return runCatching { latch.await(2, TimeUnit.SECONDS) && accepted }.getOrDefault(false)
+        }
 
         const val TICK_MS = 5_000L
         const val BLOCK_MS = 4_000L

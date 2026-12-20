@@ -156,21 +156,26 @@ class Jarvis(context: Context) {
                     }
                 } else {
                     val selectedProfile = AIProfile.current(ctx)
-                    val delegation = SpecialistDelegationRouter.routeForActiveProfile(
-                        selectedProfile.id,
-                        request,
-                        hasImage = imageBase64 != null
-                    )
+                    val interpreted = if (imageBase64 == null) {
+                        PhoneIntentInterpreter.understand(ctx, selectedProfile.id, request)
+                    } else {
+                        PhoneIntentInterpreter.Result()
+                    }
+                    val delegation = interpreted.delegation
+                        ?: if (imageBase64 != null && selectedProfile.id == "jarvis") {
+                            SpecialistDelegation("vision", "image analysis")
+                        } else null
                     val profile = delegation?.let { handoff ->
                         AIProfile.profiles.firstOrNull { it.id == handoff.profileId }
                     } ?: selectedProfile
-                    val routingLabel = delegation?.let { "JARVIS → ${profile.name} · " }.orEmpty()
+                    val routingLabel = delegation?.let { "${selectedProfile.name} → ${profile.name} · " }.orEmpty()
                     val edithDraft = if (profile.id == "edith" && imageBase64 == null) {
                         EdithPlanner.parse(request, store.todayDate, LocalDateTime.now(), cfg.times.wakeFrom)
                     } else null
                     val command = if (edithDraft == null) {
                         parseHabit(request, store.habits().map { it.name }, store.todayDate)
                             ?: parseCommand(request, now = LocalDateTime.now())
+                            ?: interpreted.action
                     } else null
 
                     if (edithDraft != null) {
@@ -292,7 +297,7 @@ class Jarvis(context: Context) {
 
             main.post {
                 val line = ChatLine("jarvis", "normal", result.first)
-                say(line, session)
+                if (result.second.any { it == Action.ReadScreen }) Live.line(line, session) else say(line, session)
                 onReply(line.text, result.second)
             }
         }
@@ -308,7 +313,7 @@ class Jarvis(context: Context) {
             failure != null -> ChatLine("jarvis", "caution", failure)
             else -> ChatLine("jarvis", "positive", confirmation(a))
         }
-        say(line)
+        if (a == Action.ReadScreen) Live.line(line, store.activeChat().id) else say(line)
         return line.text to a
     }
 
@@ -420,6 +425,15 @@ class Jarvis(context: Context) {
         }
         Action.Listen -> if (VoiceService.current?.dictate() != null) null else "The microphone is off, sir. You can turn it on from the home screen."
         Action.ListenPlan -> if (VoiceService.current?.dictate(plan = true) != null) null else "The microphone is off, sir. You can turn it on from the home screen."
+        is Action.OpenApp -> openInstalledApp(a.name)
+        Action.ReadScreen -> WatcherService.readVisibleScreen()?.let { "Visible screen text (kept on this device):\n$it" }
+            ?: "I cannot read the current screen. Make sure the VELOCITY Accessibility Service is enabled and a screen is open, sir."
+        Action.GoBack, Action.GoHome, is Action.Scroll ->
+            if (WatcherService.runPhoneControl(a)) null
+            else "Phone navigation is unavailable. Enable VELOCITY's Accessibility Service in Android Settings, then try again, sir."
+        is Action.TapText, is Action.TypeText, Action.SubmitSearch, is Action.PlayVideoResult, is Action.YouTubeSearchAndPlay, Action.StopPhoneControl ->
+            if (WatcherService.runUiAction(a)) null
+            else "I could not safely find that control or focused field. Check the visible screen and try a more exact command, sir."
         is Action.SetSchedule -> {
             val date = a.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: store.todayDate
             if (date.isBefore(store.todayDate)) "$date is in the past, sir; I did not plan it." else {
@@ -521,6 +535,50 @@ class Jarvis(context: Context) {
         val failure = act(all.first { it.text == hit })
         if (failure == null) Live.tasksChanged()
         return failure
+    }
+
+    /** Opens only a uniquely identified app with a launcher activity; never guesses between matches. */
+    private fun openInstalledApp(requested: String): String? {
+        val query = normalize(requested).removeSuffix(" app").trim()
+        if (query.isBlank()) return "Which app should I open, sir?"
+        val matches = runCatching {
+            ctx.packageManager.getInstalledApplications(0)
+                .mapNotNull { info ->
+                    val launch = ctx.packageManager.getLaunchIntentForPackage(info.packageName) ?: return@mapNotNull null
+                    val label = ctx.packageManager.getApplicationLabel(info).toString()
+                    Triple(label, info.packageName, launch)
+                }
+                .filter { (label, _, _) -> normalize(label) == query }
+        }.getOrDefault(emptyList())
+        val chosen = when {
+            matches.size == 1 -> matches.single()
+            matches.size > 1 -> return "I found more than one app named $requested, sir. Please choose the exact app."
+            else -> {
+                val partial = runCatching {
+                    ctx.packageManager.getInstalledApplications(0)
+                        .mapNotNull { info ->
+                            val launch = ctx.packageManager.getLaunchIntentForPackage(info.packageName) ?: return@mapNotNull null
+                            val label = ctx.packageManager.getApplicationLabel(info).toString()
+                            Triple(label, info.packageName, launch)
+                        }
+                        .filter { (label, _, _) ->
+                            val name = normalize(label)
+                            name.startsWith(query) || query.startsWith(name)
+                        }
+                }.getOrDefault(emptyList())
+                if (partial.size == 1) partial.single()
+                else if (partial.isEmpty()) return "I couldn't find an installed app named $requested, sir."
+                else return "Several apps match $requested, sir. Please give me the full app name."
+            }
+        }
+        return try {
+            ctx.startActivity(chosen.third.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            null
+        } catch (_: ActivityNotFoundException) {
+            "Android could not open ${chosen.first}, sir."
+        } catch (_: SecurityException) {
+            "Android did not allow ${chosen.first} to open, sir."
+        }
     }
 
     private fun setAlarm(a: Action.SetAlarm): String? {
