@@ -14,10 +14,11 @@ If that Android-specific directory is unavailable, both components use the app's
 
 ## Safety and storage behavior
 
-- One model component is downloaded at a time.
+- One model component is downloaded at a time across installer instances.
+- Installed specialist files can be removed individually from the same library screen to reclaim phone storage; removal releases the native model first.
 - Downloads use HTTPS Hugging Face sources recorded in `OfflineModelCatalog`.
 - A download is written to a sibling `.part` file. HTTP range requests resume a partial download when the server supports them.
-- The installer checks the SHA-256 digest before moving a completed file into its final model path.
+- The installer checks the SHA-256 digest before moving a completed file into its final model path. LocalBrain checks the registered digest again before loading a model or projector, and serializes verification against active downloads.
 - A digest or known-size mismatch rejects and deletes the corrupt partial file.
 - The final move is atomic when the filesystem supports it.
 - A 64 MiB free-space margin is reserved in addition to the remaining expected download size.
