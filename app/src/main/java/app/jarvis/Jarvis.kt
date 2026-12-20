@@ -165,7 +165,7 @@ class Jarvis(context: Context) {
                     val profile = delegation?.let { handoff ->
                         AIProfile.profiles.firstOrNull { it.id == handoff.profileId }
                     } ?: selectedProfile
-                    val routingLabel = delegation?.let { "JARVIS → ${profile.name} · " }.orEmpty()
+                    val routingLabel = delegation?.let { "${selectedProfile.name} → ${profile.name} · " }.orEmpty()
                     val edithDraft = if (profile.id == "edith" && imageBase64 == null) {
                         EdithPlanner.parse(request, store.todayDate, LocalDateTime.now(), cfg.times.wakeFrom)
                     } else null
