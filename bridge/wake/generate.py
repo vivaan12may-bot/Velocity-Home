@@ -37,20 +37,26 @@ SPEECH = [
 PROSODY = [("+0%", "+0Hz"), ("-20%", "+0Hz"), ("+15%", "+0Hz"), ("+0%", "-25Hz"), ("+0%", "+25Hz"), ("-15%", "-15Hz"), ("+10%", "+15Hz")]
 
 async def save_clip(sem, text, voice, prosody, path):
-    if path.exists():
-        return
+    if path.exists() and path.stat().st_size:
+        return True
     async with sem:
-        for attempt in range(3):
+        for attempt in range(6):
+            mp3 = path.with_suffix(".mp3")
             try:
-                mp3 = path.with_suffix(".mp3")
                 await edge_tts.Communicate(text, voice, rate=prosody[0], pitch=prosody[1]).save(str(mp3))
                 subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(mp3),
                                 "-ar", "16000", "-ac", "1", str(path)], check=True)
                 mp3.unlink(missing_ok=True)
-                return
-            except Exception:
-                await asyncio.sleep(1 + attempt)
-        raise RuntimeError(f"Could not synthesize {text!r} with {voice}")
+                if path.exists() and path.stat().st_size:
+                    return True
+            except Exception as error:
+                mp3.unlink(missing_ok=True)
+                path.unlink(missing_ok=True)
+                if attempt == 5:
+                    print(f"WARNING: skipping one unavailable synthesis clip ({voice}): {error}", flush=True)
+                else:
+                    await asyncio.sleep(min(2 ** attempt, 20))
+        return False
 
 async def main():
     random.seed(19)
@@ -84,7 +90,15 @@ async def main():
                     jobs.append(save_clip(sem, phrase, voice, prosody, neg / f"{voice}__{index:05d}.wav"))
     print(f"Generating {len(jobs)} clips across {len(english)} English voices and six profiles.", flush=True)
     print("Selected voices: " + ", ".join(english), flush=True)
-    await asyncio.gather(*jobs)
+    results = await asyncio.gather(*jobs)
+    failed = sum(1 for result in results if not result)
+    print(f"Synthesis completed: {len(results) - failed}/{len(results)} clips; {failed} skipped.", flush=True)
+    for profile in PROFILES:
+        pos_count = sum(1 for p in (OUT / profile / "pos").glob("*.wav") if p.stat().st_size)
+        neg_count = sum(1 for p in (OUT / profile / "neg").glob("*.wav") if p.stat().st_size)
+        print(f"{profile}: {pos_count} positive, {neg_count} negative clips", flush=True)
+        if pos_count < 100 or neg_count < 100:
+            raise RuntimeError(f"Insufficient generated data for {profile}: {pos_count} positive, {neg_count} negative")
     print("Synthetic datasets ready. Each profile has its own positive and negative clips.", flush=True)
 
 asyncio.run(main())
