@@ -119,9 +119,10 @@ object LocalBrain {
             loadedProjectorPath = null
             loadedProfileId = null
 
-            candidate = NativeBrain()
+            val next = NativeBrain()
+            candidate = next
             val spec = SpecialistModelRegistry.forProfile(profileId)
-            val result = candidate.loadModel(
+            val result = next.loadModel(
                 modelPath = modelFile.absolutePath,
                 contextSize = spec.contextSize,
                 threads = spec.threads,
@@ -135,7 +136,7 @@ object LocalBrain {
                 return result
             }
 
-            brain = candidate
+            brain = next
             candidate = null
             loadedModelPath = modelFile.absolutePath
             loadedProjectorPath = projectorPath
