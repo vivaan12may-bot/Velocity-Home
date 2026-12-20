@@ -64,7 +64,11 @@ class CommandsTest {
             parseCommand("text +91 98765 43210 saying I'll be there soon")
         )
         assertNull("reject too-short phone numbers", parseCommand("call 12345"))
-        assertNull("do not guess contact names", parseCommand("call Alex"))
+        assertEquals(Action.CallContact("Alex"), parseCommand("call Alex"))
+        assertEquals(Action.CallContact("Mum"), parseCommand("Jarvis, call Mum."))
+        assertEquals(Action.MessageContact("Dad", "I will be home soon"), parseCommand("text Dad saying I will be home soon"))
+        assertEquals(Action.MessageContact("Alex Smith", "Running late"), parseCommand("message Alex Smith with message Running late"))
+        assertNull("specialist hand-off stays distinct", parseCommand("call FRIDAY"))
         assertNull("do not send a message without a body", parseCommand("text 9876543210"))
     }
 
