@@ -311,6 +311,47 @@ class WatcherService : AccessibilityService() {
         return lines.joinToString("\n").take(2_500).ifBlank { null }
     }
 
+    @Volatile private var phoneTaskToken = 0
+
+    /** Starts a bounded, user-requested YouTube search workflow. Each step waits for the expected UI state. */
+    private fun startYoutubeWorkflow(query: String, position: Int): Boolean {
+        if (query.isBlank() || query.length > 120 || position !in 1..5) return false
+        val token = ++phoneTaskToken
+        val launch = packageManager.getLaunchIntentForPackage(YOUTUBE) ?: return false
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(launch)
+        fun valid() = token == phoneTaskToken
+        fun findSearch(attempt: Int) {
+            if (!valid() || attempt >= 20) return
+            if (rootInActiveWindow?.packageName?.toString() == YOUTUBE &&
+                (tapVisibleLabel("Search") || tapVisibleLabel("Search YouTube"))) {
+                main.postDelayed({ typeQuery(0) }, 450)
+            } else main.postDelayed({ findSearch(attempt + 1) }, 400)
+        }
+        fun findResults(attempt: Int) {
+            if (!valid() || attempt >= 30) return
+            if (playVisibleVideoResult(position)) return
+            main.postDelayed({ findResults(attempt + 1) }, 500)
+        }
+        fun submit(attempt: Int) {
+            if (!valid() || attempt >= 12) return
+            if (submitYoutubeSearch()) main.postDelayed({ findResults(0) }, 1_200)
+            else main.postDelayed({ submit(attempt + 1) }, 300)
+        }
+        fun typeQuery(attempt: Int) {
+            if (!valid() || attempt >= 12) return
+            if (typeIntoFocusedField(query)) main.postDelayed({ submit(0) }, 250)
+            else main.postDelayed({ typeQuery(attempt + 1) }, 300)
+        }
+        main.postDelayed({ findSearch(0) }, 900)
+        return true
+    }
+
+    private fun cancelPhoneTask(): Boolean {
+        phoneTaskToken++
+        return true
+    }
+
     /** Tap one uniquely named visible control; sensitive action labels are deliberately refused. */
     private fun tapVisibleLabel(label: String): Boolean {
         val root = rootInActiveWindow ?: return false
@@ -424,6 +465,8 @@ class WatcherService : AccessibilityService() {
                 is Action.TypeText -> service.typeIntoFocusedField(action.text)
                 Action.SubmitSearch -> service.submitYoutubeSearch()
                 is Action.PlayVideoResult -> service.playVisibleVideoResult(action.position)
+                is Action.YouTubeSearchAndPlay -> service.startYoutubeWorkflow(action.query, action.position)
+                Action.StopPhoneControl -> service.cancelPhoneTask()
                 else -> false
             }
             if (Looper.myLooper() == Looper.getMainLooper()) return execute()
