@@ -472,7 +472,7 @@ fun confirmation(a: Action): String = when (a) {
     is Action.TypeText -> "Typing your text into the focused field, sir."
     Action.SubmitSearch -> "Submitting the visible search, sir."
     is Action.PlayVideoResult -> "Opening video result ${a.position}, sir."
-    is Action.YouTubeSearchAndPlay -> "Searching YouTube for ${a.query} and opening result ${a.position}, sir."
+    is Action.YouTubeSearchAndPlay -> "Starting a YouTube search for ${a.query}; I will open result ${a.position} if its video card can be identified, sir."
     Action.StopPhoneControl -> "Cancelling the pending phone task, sir."
 }
 
