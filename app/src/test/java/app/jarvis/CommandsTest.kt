@@ -56,6 +56,18 @@ class CommandsTest {
         assertNull("ordinary discussion is not navigation", parseCommand("I went back yesterday"))
     }
 
+    @Test fun explicitCallAndMessageNumberCommands() {
+        assertEquals(Action.CallNumber("+919876543210"), parseCommand("call +91 98765 43210"))
+        assertEquals(Action.CallNumber("9876543210"), parseCommand("dial 98765-43210"))
+        assertEquals(
+            Action.MessageNumber("+919876543210", "I'll be there soon"),
+            parseCommand("text +91 98765 43210 saying I'll be there soon")
+        )
+        assertNull("reject too-short phone numbers", parseCommand("call 12345"))
+        assertNull("do not guess contact names", parseCommand("call Alex"))
+        assertNull("do not send a message without a body", parseCommand("text 9876543210"))
+    }
+
     @Test fun tasks() {
         assertEquals(Action.AddTodo("buy milk"), parseCommand("Jarvis add buy milk"))
         assertEquals(Action.AddTodo("buy milk"), parseCommand("add buy milk to the list"))
