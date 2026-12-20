@@ -41,7 +41,7 @@ class OfflineModelsActivity : Activity() {
         body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(20), dp(18), dp(28))
-            setBackgroundColor(background)
+            setBackgroundColor(this@OfflineModelsActivity.background)
         }
         setContentView(ScrollView(this).apply {
             isFillViewport = true
