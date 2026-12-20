@@ -22,11 +22,6 @@ class OpenRouterDirectClient(context: Context) {
             ?: throw IllegalStateException("No OpenRouter API key is configured.")
         val spec = app.jarvis.brain.SpecialistModelRegistry.forProfile(profileId)
         require(prompt.isNotBlank()) { "The online prompt is empty." }
-        OpenRouterPromptCodec.validateImageInput(
-            profileId = profileId,
-            imageBase64 = imageBase64,
-            imageMimeType = imageMimeType
-        )
 
         val parsedMessages = OpenRouterPromptCodec.parsePrompt(prompt)
         val messages = JSONArray()
@@ -37,46 +32,14 @@ class OpenRouterDirectClient(context: Context) {
                     .put("content", message.content)
             )
         }
-
-        if (imageBase64 != null) {
-            val imageContent = JSONArray()
-                .put(
-                    JSONObject()
-                        .put("type", "text")
-                        .put("text", OpenRouterPromptCodec.lastUserText(parsedMessages))
-                )
-                .put(
-                    JSONObject()
-                        .put("type", "image_url")
-                        .put(
-                            "image_url",
-                            JSONObject().put("url", "data:$imageMimeType;base64,$imageBase64")
-                        )
-                )
-            val lastUser = (messages.length() - 1 downTo 0)
-                .firstOrNull { messages.getJSONObject(it).optString("role") == "user" }
-            if (lastUser == null) {
-                messages.put(JSONObject().put("role", "user").put("content", imageContent))
-            } else {
-                messages.getJSONObject(lastUser).put("content", imageContent)
-            }
-        }
-
-        val requestBody = JSONObject()
-            .put("model", spec.onlineModelId)
-            .put("messages", messages)
-            .put("max_tokens", 1200)
-            .put("temperature", 0.7)
-        if (profileId == "ultron") {
-            requestBody.put(
-                "tools",
-                JSONArray().put(
-                    JSONObject()
-                        .put("type", "openrouter:web_search")
-                        .put("parameters", JSONObject().put("max_total_results", 5))
-                )
-            )
-        }
+        val requestBody = OpenRouterRequestBuilder.build(
+            profileId = profileId,
+            spec = spec,
+            messages = messages,
+            imageBase64 = imageBase64,
+            imageMimeType = imageMimeType,
+            imagePrompt = OpenRouterPromptCodec.lastUserText(parsedMessages)
+        )
 
         val connection = URL(OPENROUTER_URL).openConnection() as HttpURLConnection
         try {
