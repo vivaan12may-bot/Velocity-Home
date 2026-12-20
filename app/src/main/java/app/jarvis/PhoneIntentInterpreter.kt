@@ -135,17 +135,17 @@ internal object PhoneIntentInterpreter {
     fun nextAppStep(context: Context, profileId: String, appName: String, goal: String, screen: String): AppStep? {
         if (goal.isBlank() || screen.isBlank() || screen.length > 3_500) return null
         val prompt = buildString {
-            append("<|im_start|>system\\n")
+            append("<|im_start|>system\n")
             append("You are VELOCITY's Android app-navigation controller. Choose exactly one next action based only on the visible accessibility text. ")
             append("Return one JSON object: tap with label; type with text; scroll with direction up/down; wait; done; or ask with message. ")
             append("Never invent a button or screen element. Use exact visible labels. If a control is ambiguous, use ask. ")
             append("Type only text explicitly requested by the user's goal, and only after the screen shows the intended editable field. ")
             append("Never send, submit, post, publish, share, delete, purchase, pay, transfer, call, change security settings, or access credentials. ")
             append("Do not read or repeat unrelated private content. If the goal is complete without a prohibited action, return done. ")
-            append("If you cannot safely proceed, return ask with a short explanation.\\n")
-            append("<|im_end|>\\n<|im_start|>user\\n")
-            append("App: ").append(appName).append("\\nGoal: ").append(goal).append("\\nVisible screen text:\\n").append(screen)
-            append("\\n<|im_end|>\\n<|im_start|>assistant\\n")
+            append("If you cannot safely proceed, return ask with a short explanation.\n")
+            append("<|im_end|>\n<|im_start|>user\n")
+            append("App: ").append(appName).append("\nGoal: ").append(goal).append("\nVisible screen text:\n").append(screen)
+            append("\n<|im_end|>\n<|im_start|>assistant\n")
         }
         val raw = runCatching {
             app.jarvis.brain.LocalBrain.generate(
