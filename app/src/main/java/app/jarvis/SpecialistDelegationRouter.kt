@@ -42,6 +42,12 @@ object SpecialistDelegationRouter {
         )
     )
 
+    fun routeForActiveProfile(activeProfileId: String, message: String, hasImage: Boolean = false): SpecialistDelegation? {
+        // Explicitly selected specialist identities always take priority over automatic JARVIS routing.
+        if (!activeProfileId.equals("jarvis", ignoreCase = true)) return null
+        return route(message, hasImage)
+    }
+
     fun route(message: String, hasImage: Boolean = false): SpecialistDelegation? {
         if (hasImage) return SpecialistDelegation("vision", "image analysis")
 
