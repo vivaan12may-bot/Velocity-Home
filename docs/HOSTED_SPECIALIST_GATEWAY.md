@@ -20,11 +20,21 @@ should handle any provider account and billing setup.
 
 ## Android configuration
 
-The Android app reads its bridge origin from the private `app/src/main/assets/config.json`
-when that file exists; otherwise it uses the tracked `config.example.json`. Set
-`bridgeUrl` in the private config to the hosted HTTPS origin, for example
-`https://your-deployment.example` (no trailing slash). The existing Android bridge client
-then calls the hosted `/health` and `/specialist` routes.
+The Android app reads settings from the private `app/src/main/assets/config.json`
+when that file exists; otherwise it uses the tracked `config.example.json`.
+
+Keep the two endpoints separate:
+
+- `bridgeUrl`: optional PC bridge origin for existing PC features such as journal sync,
+  news, speech, transcription and legacy chat.
+- `specialistGatewayUrl`: hosted HTTPS origin for online specialist inference, for example
+  `https://your-deployment.example` (no trailing slash).
+
+The Android specialist client calls `/health` and `/specialist` on
+`specialistGatewayUrl`. For backwards compatibility, if `specialistGatewayUrl` is absent
+from an older private config, it falls back to `bridgeUrl`. A new install should set the
+specialist gateway explicitly and should not point `bridgeUrl` at the specialist-only
+gateway, because that gateway intentionally does not implement PC bridge routes.
 
 The current build reads `bridge/.token` into `BuildConfig.BRIDGE_TOKEN`. The hosted
 deployment's `JARVIS_TOKEN` must match that build-time token. Keep `bridge/.token` out
