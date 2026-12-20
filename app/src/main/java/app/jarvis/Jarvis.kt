@@ -162,6 +162,9 @@ class Jarvis(context: Context) {
                         PhoneIntentInterpreter.Result()
                     }
                     val delegation = interpreted.delegation
+                        ?: if (imageBase64 != null && selectedProfile.id == "jarvis") {
+                            SpecialistDelegation("vision", "image analysis")
+                        } else null
                     val profile = delegation?.let { handoff ->
                         AIProfile.profiles.firstOrNull { it.id == handoff.profileId }
                     } ?: selectedProfile
