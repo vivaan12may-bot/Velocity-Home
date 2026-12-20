@@ -86,6 +86,26 @@ class OfflineModelInstallerTest {
     }
 
     @Test
+    fun removeDeletesOnlyTheSelectedSpecialistsModelAndPartialFiles() {
+        val root = Files.createTempDirectory("velocity-models-remove").toFile()
+        try {
+            val jarvis = OfflineModelCatalog.forProfile("jarvis").model.relativePath
+            val vision = OfflineModelCatalog.forProfile("vision").model.relativePath
+            root.resolve(jarvis).apply { parentFile.mkdirs(); writeText("jarvis model") }
+            root.resolve(jarvis + ".part").writeText("partial")
+            root.resolve(vision).apply { parentFile.mkdirs(); writeText("vision model") }
+
+            OfflineModelInstaller(root).remove("jarvis")
+
+            assertFalse(root.resolve(jarvis).exists())
+            assertFalse(root.resolve(jarvis + ".part").exists())
+            assertTrue(root.resolve(vision).isFile)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun installedBytesExcludesResumablePartialDownloads() {
         val root = Files.createTempDirectory("velocity-models-size").toFile()
         try {
