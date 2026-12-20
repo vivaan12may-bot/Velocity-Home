@@ -311,6 +311,53 @@ class WatcherService : AccessibilityService() {
         return lines.joinToString("\n").take(2_500).ifBlank { null }
     }
 
+    /** Tap one uniquely named visible control; sensitive action labels are deliberately refused. */
+    private fun tapVisibleLabel(label: String): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val blocked = Regex("""\\b(send|delete|remove|buy|purchase|pay|transfer|confirm|share|post|publish|call|place order|subscribe)\\b""", RegexOption.IGNORE_CASE)
+        if (blocked.containsMatchIn(label)) return false
+        val wanted = normalize(label).trim()
+        if (wanted.isBlank()) return false
+        val matches = mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
+        val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty()) {
+            val node = queue.removeFirst()
+            val words = listOfNotNull(node.text?.toString(), node.contentDescription?.toString()).map { normalize(it).trim() }
+            if (words.any { it == wanted }) matches.add(node)
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
+        }
+        val unique = matches.distinctBy { it.hashCode() }
+        if (unique.size != 1) return false
+        var target: android.view.accessibility.AccessibilityNodeInfo? = unique.single()
+        repeat(7) {
+            val node = target ?: return@repeat
+            if (node.isClickable && node.isEnabled) return node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+            target = node.parent
+        }
+        return false
+    }
+
+    /** Types only into the currently focused editable, non-password field. */
+    private fun typeIntoFocusedField(value: String): Boolean {
+        if (value.length > 500) return false
+        val root = rootInActiveWindow ?: return false
+        val node = root.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        if (!node.isEditable || node.isPassword || !node.isFocused || !node.isEnabled) return false
+        val args = android.os.Bundle().apply { putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value) }
+        return node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
+
+    /** Submit only a focused YouTube search field, never an arbitrary message or form. */
+    private fun submitYoutubeSearch(): Boolean {
+        val root = rootInActiveWindow?.takeIf { it.packageName?.toString() == YOUTUBE } ?: return false
+        val node = root.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        if (!node.isEditable || node.isPassword || !node.isFocused) return false
+        val hint = listOfNotNull(node.text?.toString(), node.contentDescription?.toString(), node.hintText?.toString()).joinToString(" ").lowercase()
+        if ("search" !in hint) return false
+        return node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_IME_ENTER)
+    }
+
     private fun clearOverlay() {
         overlay?.let { getSystemService(WindowManager::class.java).removeView(it) }
         overlay = null
@@ -336,6 +383,22 @@ class WatcherService : AccessibilityService() {
             var result: String? = null
             service.main.post { result = service.visibleScreenText(); latch.countDown() }
             return runCatching { if (latch.await(2, TimeUnit.SECONDS)) result else null }.getOrNull()
+        }
+
+        /** Explicit label taps and focused-field typing stay on the device. */
+        fun runUiAction(action: Action): Boolean {
+            val service = active ?: return false
+            fun execute(): Boolean = when (action) {
+                is Action.TapText -> service.tapVisibleLabel(action.label)
+                is Action.TypeText -> service.typeIntoFocusedField(action.text)
+                Action.SubmitSearch -> service.submitYoutubeSearch()
+                else -> false
+            }
+            if (Looper.myLooper() == Looper.getMainLooper()) return execute()
+            val latch = CountDownLatch(1)
+            var accepted = false
+            service.main.post { accepted = execute(); latch.countDown() }
+            return runCatching { latch.await(2, TimeUnit.SECONDS) && accepted }.getOrDefault(false)
         }
 
         /** User-invoked navigation only; Android still owns protected/system UI boundaries. */
