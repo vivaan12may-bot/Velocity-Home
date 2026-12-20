@@ -17,9 +17,9 @@ uv run --with edge-tts python bridge/wake/generate.py clips
 This creates separate `clips/<profile>/pos` and `clips/<profile>/neg` datasets.
 Positive clips contain that profile's name with different openers and prosody. Negative
 clips include similar-sounding words, the other five profile names, and ordinary speech.
-The generator uses publicly available Edge TTS voices; it requires internet access while
-generating audio. The resulting clips stay in the local `clips/` directory, which is
-git-ignored.
+The generator uses a bounded sample of Indian, US, UK, Australian, and Canadian English
+Edge TTS voices; it requires internet access while generating audio. The resulting clips
+stay in the local `clips/` directory, which is git-ignored.
 
 ## Train all six models
 
