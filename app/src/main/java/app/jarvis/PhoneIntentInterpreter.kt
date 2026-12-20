@@ -26,7 +26,7 @@ internal object PhoneIntentInterpreter {
             append("You are VELOCITY's intent interpreter. Understand the user's meaning and conversation context; do not rely on exact keywords. ")
             append("Return exactly one JSON object and no markdown. Choose exactly one intent. ")
             append("For a clearly directed phone operation, use one of these actions: ")
-            append("open_app with name; back; home; scroll with direction up/down; read_screen; ")
+            append("open_app with name; app_task with app_name and goal for multi-step in-app tasks; back; home; scroll with direction up/down; read_screen; ")
             append("tap with visible_label; tap_type with visible_label and text when the user explicitly asks to tap then type; type with text; submit_search; ")
             append("youtube_search_play with query and position 1..5; stop; call_contact with contact_name; message_contact with contact_name and message. ")
             append("For clear requests to call or text a named person, use call_contact or message_contact. Lookup stays local and opens the native dialler or SMS composer; never call or send directly. ")
@@ -42,7 +42,7 @@ internal object PhoneIntentInterpreter {
             append("'What can FRIDAY do?' => none; 'Ask ULTRON to research this claim' => delegate ultron; ")
             append("'I should ask EDITH to plan this sometime' => none. ")
             append("JSON formats: {\"action\":\"open_app\",\"name\":\"YouTube\"}; ")
-            append("{\"action\":\"tap_type\",\"visible_label\":\"Search\",\"text\":\"Avengers\"}; ")
+            append("{\"action\":\"app_task\",\"app_name\":\"Instagram\",\"goal\":\"Open direct messages, find babyyy, and type the requested message without sending it\"}; ")\n            append("{\"action\":\"tap_type\",\"visible_label\":\"Search\",\"text\":\"Avengers\"}; ")
             append("{\"action\":\"call_contact\",\"contact_name\":\"Mum\"}; ")
             append("{\"action\":\"message_contact\",\"contact_name\":\"Dad\",\"message\":\"I will be home soon\"}; ")
             append("{\"action\":\"delegate\",\"profile_id\":\"friday\",\"reason\":\"debugging\"}; ")
@@ -86,6 +86,11 @@ internal object PhoneIntentInterpreter {
                     )
                 )
             }
+            "app_task" -> {
+                val app = json.optString("app_name").trim()
+                val goal = json.optString("goal").trim()
+                if (app.isNotBlank() && app.length <= 80 && goal.isNotBlank() && goal.length <= 700) Result(action = Action.AppTask(app, goal)) else Result()
+            }
             "open_app" -> json.optString("name").trim()
                 .takeIf { it.isNotBlank() && it.length <= 80 }?.let { Result(action = Action.OpenApp(it)) } ?: Result()
             "back" -> Result(action = Action.GoBack)
@@ -121,6 +126,46 @@ internal object PhoneIntentInterpreter {
                 if (name.isNotBlank() && name.length <= 80 && message.isNotBlank() && message.length <= 1000) Result(action = Action.MessageContact(name, message)) else Result()
             }
             else -> Result()
+        }
+    }
+
+    data class AppStep(val action: String, val target: String = "", val text: String = "", val direction: String = "", val message: String = "")
+
+    /** Plans one next action from the current accessibility snapshot. Screen content stays on-device. */
+    fun nextAppStep(context: Context, profileId: String, appName: String, goal: String, screen: String): AppStep? {
+        if (goal.isBlank() || screen.isBlank() || screen.length > 3_500) return null
+        val prompt = buildString {
+            append("<|im_start|>system\\n")
+            append("You are VELOCITY's Android app-navigation controller. Choose exactly one next action based only on the visible accessibility text. ")
+            append("Return one JSON object: tap with label; type with text; scroll with direction up/down; wait; done; or ask with message. ")
+            append("Never invent a button or screen element. Use exact visible labels. If a control is ambiguous, use ask. ")
+            append("Type only text explicitly requested by the user's goal, and only after the screen shows the intended editable field. ")
+            append("Never send, submit, post, publish, share, delete, purchase, pay, transfer, call, change security settings, or access credentials. ")
+            append("Do not read or repeat unrelated private content. If the goal is complete without a prohibited action, return done. ")
+            append("If you cannot safely proceed, return ask with a short explanation.\\n")
+            append("<|im_end|>\\n<|im_start|>user\\n")
+            append("App: ").append(appName).append("\\nGoal: ").append(goal).append("\\nVisible screen text:\\n").append(screen)
+            append("\\n<|im_end|>\\n<|im_start|>assistant\\n")
+        }
+        val raw = runCatching {
+            app.jarvis.brain.LocalBrain.generate(
+                context = context, prompt = prompt, profileId = profileId,
+                maxTokens = 96, temperature = 0.1f, topP = 0.8f
+            )
+        }.getOrNull() ?: return null
+        if (raw.startsWith("ERROR:", ignoreCase = true)) return null
+        val start = raw.indexOf('{')
+        val end = raw.lastIndexOf('}')
+        if (start < 0 || end <= start) return null
+        val json = runCatching { JSONObject(raw.substring(start, end + 1)) }.getOrNull() ?: return null
+        return when (json.optString("action").trim().lowercase()) {
+            "tap" -> json.optString("label").trim().takeIf { it.isNotBlank() && it.length <= 100 }?.let { AppStep("tap", target = it) }
+            "type" -> json.optString("text").takeIf { it.isNotBlank() && it.length <= 500 }?.let { AppStep("type", text = it) }
+            "scroll" -> json.optString("direction").trim().lowercase().takeIf { it == "up" || it == "down" }?.let { AppStep("scroll", direction = it) }
+            "wait" -> AppStep("wait")
+            "done" -> AppStep("done")
+            "ask" -> AppStep("ask", message = json.optString("message").trim().take(240).ifBlank { "I need guidance from the current screen." })
+            else -> null
         }
     }
 }
