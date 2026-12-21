@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-21
 Repository: https://github.com/vivaan12may-bot/Velocity-Home
-Current branch: `feature/shared-device-control-all-profiles`
+Current branch: `feature/shared-device-control-main-sync`
 
 ## Current task: Shared app intelligence and UI automation
 
@@ -374,3 +374,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Merge commit: `0a6b0acafd9dd6b4288461c3e680f6b507024031`.
 - The parser preserves app, recipient and dictated message in a draft-only app task; it does not send or publish the message.
 - Instagram navigation and draft behaviour remain part of real-phone validation.
+
+
+### Rebase conflict resolution for shared device-control PR (2026-12-21)
+- PR #14 was merged to `main`, after which GitHub reported a merge conflict on PR #15 because both branches had appended to `Progress.md`.
+- Created `feature/shared-device-control-main-sync` directly from the updated `main` and ported the exact 20 changed files from the tested PR #15 branch. This preserves the merged PR #14 source and progress entry while applying the shared device-control changes on top of current main.
+- Verified the new branch is strictly ahead of `main` by 20 commits and is not behind it; no divergent main commits remain.
+- The ported Android source is byte-for-byte from the previously tested PR #15 head; a fresh CI run on the replacement PR is still required before merging.
