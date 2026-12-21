@@ -64,8 +64,9 @@ internal object PhoneIntentInterpreter {
         } else null
         val raw = app.jarvis.brain.SpecialistOnlineReplyPolicy.selectReplyText(
             profileId = activeProfileId,
-            onlineReply = onlineReply,
-            offlineReply = runCatching {
+            onlineReply = onlineReply
+        ) {
+            runCatching {
                 app.jarvis.brain.LocalBrain.generate(
                     context = context,
                     prompt = prompt,
@@ -75,7 +76,7 @@ internal object PhoneIntentInterpreter {
                     topP = 0.8f
                 )
             }.getOrElse { "ERROR: ${it.message ?: it.javaClass.simpleName}" }
-        )
+        }
 
         if (raw.startsWith("ERROR:", ignoreCase = true)) return Result()
         val start = raw.indexOf('{')
