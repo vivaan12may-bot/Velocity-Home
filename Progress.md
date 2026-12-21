@@ -262,3 +262,9 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Added a unit assertion for the `max_uses=1` cap.
 - Commits: `f19294082c4974a7eee4b9f9429f08c26ff1e60d` (request builder), `5e83fd8862cde0280673332becb56c7fd5d89648` (test).
 - Pending: exact-head Android CI and screen-vision branch synchronization.
+
+
+### Dual-brain architecture documentation refresh (2026-12-21)
+- Corrected the architecture document's stale statement that the latest CI was green; it now distinguishes earlier successful builds from the current exact-head runs still in progress.
+- Documented the ULTRON one-search-per-request / five-result cap and reiterated that online model calls are metered, not guaranteed free. Offline use remains available with no OpenRouter key configured.
+- Updated the implementation checklist with the current parent and screen-vision commit/run identifiers.
