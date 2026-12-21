@@ -156,3 +156,13 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Fixed `parseCommand` to match against normalized text while extracting email subject/body from the original utterance, preserving punctuation exactly.
 - Fix commit: `0de0d2d3e3f09fb5534bb46432505f9fb5e8d18e`.
 - Pending: verify the new exact-head Android CI run, then continue reviewing remaining PR #15 integrations and update this checklist only from verified results.
+
+
+### Reviewable calendar event creation command (2026-12-21)
+- Added deterministic parsing for `create calendar event <title> on YYYY-MM-DD from HH:mm to HH:mm [at location]`.
+- Rejects invalid dates/times, end times that are not after start, blank/oversized titles, and oversized locations.
+- Routes the action through the shared `CALENDAR_CREATE` capability and checks Android `WRITE_CALENDAR` permission.
+- Opens the Android calendar `ACTION_INSERT` composer prefilled with title, date, time and location. The user must review and tap Save; VELOCITY does not silently insert or publish an event.
+- Added parser tests for a valid event, reversed time range and invalid date.
+- Commits: `2d737110` (command model/parser/tests), `7ecf4adf` (calendar composer dispatch), `93f00166` (tests), `7369cef4` (parser syntax/regex correction).
+- Pending: verify compilation and unit tests on the latest branch head; end-to-end runtime permission and phone validation remain outstanding.
