@@ -457,8 +457,10 @@ class WatcherService : AccessibilityService() {
     /** Tap one uniquely named visible control; sensitive action labels are deliberately refused. */
     private fun tapVisibleLabel(label: String): Boolean {
         val root = rootInActiveWindow ?: return false
-        val blocked = Regex("""\b(send|submit|delete|remove|buy|purchase|pay|transfer|confirm|share|post|publish|call|place order|subscribe)\b""", RegexOption.IGNORE_CASE)
-        if (blocked.containsMatchIn(label)) return false
+        // Apply the same sensitive-screen policy to direct user-invoked taps and
+        // model-planned taps. A harmless label such as Continue is not safe on a
+        // payment, authentication, or other consequential screen.
+        if (!AppTaskSafety.allows(label, visibleScreenText(root))) return false
         val wanted = normalize(label).trim()
         if (wanted.isBlank()) return false
         val matches = mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
@@ -479,6 +481,23 @@ class WatcherService : AccessibilityService() {
             target = node.parent
         }
         return false
+    }
+
+    /** Bounded local text snapshot shared by direct and model-planned action safety checks. */
+    private fun visibleScreenText(root: android.view.accessibility.AccessibilityNodeInfo): String {
+        val output = StringBuilder()
+        val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty() && output.length < 3_500) {
+            val node = queue.removeFirst()
+            listOfNotNull(node.text?.toString(), node.contentDescription?.toString(), node.hintText?.toString())
+                .filter { it.isNotBlank() }
+                .forEach { value ->
+                    if (output.length < 3_500) output.append(value).append('\n')
+                }
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
+        }
+        return output.toString().take(3_500)
     }
 
     /** Opens an indexed visible YouTube result only when video-card metadata can be identified. */
@@ -550,6 +569,7 @@ class WatcherService : AccessibilityService() {
         val sensitiveTarget = Regex("""\b(send|submit|post|publish|buy|purchase|delete|remove|call|share|pay|transfer|confirm)\b""").containsMatchIn(target)
         if (target.isBlank() || sensitiveTarget || value.isBlank() || value.length > 500 || !tapVisibleLabel(label)) return false
         val root = rootInActiveWindow ?: return false
+        if (!AppTaskSafety.allowsTyping(visibleScreenText(root))) return false
         val node = focusedEditableField(root) ?: return false
         val args = android.os.Bundle().apply {
             putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
@@ -561,6 +581,7 @@ class WatcherService : AccessibilityService() {
     private fun typeIntoFocusedField(value: String): Boolean {
         if (value.isBlank() || value.length > 500) return false
         val root = rootInActiveWindow ?: return false
+        if (!AppTaskSafety.allowsTyping(visibleScreenText(root))) return false
         val node = focusedEditableField(root) ?: return false
         val args = android.os.Bundle().apply {
             putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
