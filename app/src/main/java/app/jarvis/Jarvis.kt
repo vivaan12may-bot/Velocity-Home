@@ -535,7 +535,8 @@ class Jarvis(context: Context) {
                 "Calendar permission is needed. Enable it in VELOCITY Settings, then ask me again, sir."
             } else {
                 val events = DeviceCalendar(ctx).upcomingEvents(limit = 20)
-                if (events.isEmpty()) "I couldn't find any upcoming calendar events, sir." else {
+                if (events == null) "I couldn't read your calendar. Check that Calendar access is still enabled and try again, sir."
+                else if (events.isEmpty()) "I couldn't find any upcoming calendar events, sir." else {
                     val formatter = DateTimeFormatter.ofPattern("EEE, d MMM · HH:mm", Locale.ENGLISH)
                     "Your upcoming calendar events:\n" + events.joinToString("\n") { event ->
                         val start = Instant.ofEpochMilli(event.startMillis).atZone(ZoneId.systemDefault()).format(formatter)
