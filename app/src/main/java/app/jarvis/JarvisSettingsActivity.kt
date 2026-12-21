@@ -5,120 +5,290 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
-import android.widget.EditText
 import android.text.InputType
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import app.jarvis.brain.OfflineModelsActivity
 
-/** JARVIS's own settings hub. System access pages are opened only from their matching controls. */
+/**
+ * VELOCITY's settings hub.
+ *
+ * Uses platform views so the screen remains lightweight and does not add a UI dependency.
+ * System-managed permissions are always handed off to their matching Android settings page.
+ */
 class JarvisSettingsActivity : Activity() {
-    private val bg = Color.rgb(7, 15, 29)
-    private val panel = Color.rgb(13, 27, 48)
-    private val cyan = Color.rgb(110, 220, 255)
-    private val textColor = Color.rgb(225, 237, 255)
-    private val muted = Color.rgb(135, 158, 190)
+    private val background = Color.rgb(8, 13, 23)
+    private val surface = Color.rgb(17, 25, 39)
+    private val elevated = Color.rgb(23, 33, 49)
+    private val accent = Color.rgb(94, 183, 255)
+    private val primaryText = Color.rgb(239, 244, 252)
+    private val secondaryText = Color.rgb(151, 166, 187)
+    private val dividerColor = Color.rgb(39, 51, 69)
     private val profiles = AIProfile.profiles
-    private lateinit var body: LinearLayout
+    private lateinit var content: LinearLayout
+    private lateinit var scroll: ScrollView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = bg
-        window.navigationBarColor = bg
-        body = LinearLayout(this).apply {
+        window.statusBarColor = background
+        window.navigationBarColor = background
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = 0
+
+        content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(18), dp(20), dp(24))
-            setBackgroundColor(bg)
+            setPadding(dp(20), 0, dp(20), dp(28))
+            setBackgroundColor(background)
         }
-        val scroll = ScrollView(this).apply {
+        scroll = ScrollView(this).apply {
             isFillViewport = true
-            addView(body)
+            clipToPadding = false
+            addView(content)
         }
         setContentView(scroll)
         render()
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::content.isInitialized) render()
+    }
+
     private fun render() {
-        body.removeAllViews()
-        body.addView(TextView(this).apply {
-            text = "VELOCITY"
-            setTextColor(cyan)
-            textSize = 26f
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-        })
-        body.addView(TextView(this).apply {
-            text = "SETTINGS"
-            setTextColor(muted)
-            textSize = 12f
-            letterSpacing = 0.18f
-            setPadding(0, dp(2), 0, dp(22))
-        })
+        content.removeAllViews()
 
-        body.addView(section("AI MODELS"))
-        body.addView(row("Offline model library", "Install and verify specialist models on demand", cyan) {
-            startActivity(Intent(this, OfflineModelsActivity::class.java))
-        })
+        val toolbar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, dp(18), 0, dp(20))
+        }
+        toolbar.addView(TextView(this).apply {
+            text = "‹"
+            textSize = 34f
+            setTextColor(primaryText)
+            gravity = android.view.Gravity.CENTER
+            setOnClickListener { finish() }
+            contentDescription = "Back"
+        }, LinearLayout.LayoutParams(dp(42), dp(48)))
+        toolbar.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(label("Settings", 25f, primaryText, true))
+            addView(label("Personalise your VELOCITY experience", 12f, secondaryText))
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        content.addView(toolbar)
 
-        val credentialStore = OpenRouterCredentialStore(this)
-        body.addView(row(
-            "Online AI connection",
-            if (credentialStore.hasCredential()) "OpenRouter key saved securely on this device" else "Add an account-owner-managed OpenRouter key for online specialists",
-            cyan
-        ) {
-            showOpenRouterKeyDialog()
-        })
-
-        body.addView(section("ACTIVE ASSISTANT").apply { setPadding(0, dp(24), 0, dp(10)) })
-        body.addView(TextView(this).apply {
-            text = "Choose which assistant profile JARVIS uses for voice and chat."
-            setTextColor(muted)
-            textSize = 13f
-            setPadding(0, 0, 0, dp(10))
-        })
         val active = AIProfile.current(this)
-        profiles.forEach { profile ->
-            body.addView(row(profile.name, if (profile.id == active.id) "ACTIVE" else profile.id.uppercase(), profile.color) {
-                AIProfile.select(this, profile)
-                Toast.makeText(this, "${profile.name} selected", Toast.LENGTH_SHORT).show()
-                render()
+        content.addView(activeProfileCard(active))
+
+        content.addView(sectionTitle("AI & INTELLIGENCE", "Manage your assistants and model connections"))
+        val aiCard = card()
+        addRow(aiCard, "◎", "AI profiles", "Choose the active assistant", active.name, active.color) {
+            showProfilePicker()
+        }
+        addDivider(aiCard)
+        addRow(
+            aiCard, "◈", "Online AI connection",
+            if (OpenRouterCredentialStore(this).hasCredential()) "A provider key is saved securely on this device"
+            else "Connect online specialists with your own provider key",
+            if (OpenRouterCredentialStore(this).hasCredential()) "Connected" else "Not set up",
+            accent
+        ) { showOpenRouterKeyDialog() }
+        addDivider(aiCard)
+        addRow(aiCard, "▤", "Offline model library", "Install and manage on-device AI models", "Manage", accent) {
+            startActivity(Intent(this, OfflineModelsActivity::class.java))
+        }
+        content.addView(aiCard)
+
+        content.addView(sectionTitle("DEVICE ACCESS", "Permissions and Android integrations"))
+        val accessCard = card()
+        addRow(accessCard, "▣", "Accessibility", accessibilityStatus(), "Open", accent) {
+            openSystem(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        }
+        addDivider(accessCard)
+        addRow(accessCard, "◉", "Notifications", "Manage notification access for app controls", "Open", accent) {
+            openSystem(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+        }
+        addDivider(accessCard)
+        addRow(accessCard, "◷", "Usage access", "Allow Screen Time statistics", "Open", accent) {
+            openSystem(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+        }
+        addDivider(accessCard)
+        addRow(accessCard, "▦", "Calendar", calendarStatus(), "Manage", accent) {
+            requestCalendarPermissions()
+        }
+        addDivider(accessCard)
+        addRow(accessCard, "⌁", "Call status", "View call-state diagnostics and assistant readiness", "View", accent) {
+            startActivity(Intent(this, CallStatusActivity::class.java))
+        }
+        addDivider(accessCard)
+        addRow(accessCard, "⚙", "App permissions", "Microphone and other VELOCITY permissions", "Android", accent) {
+            openSystem(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName")
+        }
+        content.addView(accessCard)
+
+        content.addView(sectionTitle("ABOUT", "App information and support"))
+        val aboutCard = card()
+        addRow(aboutCard, "ⓘ", "About VELOCITY", "Version, build and application information", "View", accent) {
+            openSystem(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName")
+        }
+        content.addView(aboutCard)
+
+        content.addView(TextView(this).apply {
+            text = "Some options open Android system settings. VELOCITY cannot grant itself protected permissions."
+            setTextColor(secondaryText)
+            textSize = 11f
+            setPadding(dp(4), dp(18), dp(4), dp(12))
+        })
+        content.addView(TextView(this).apply {
+            text = "VELOCITY"
+            setTextColor(Color.rgb(91, 111, 137))
+            textSize = 11f
+            letterSpacing = 0.18f
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(4))
+        })
+    }
+
+    private fun activeProfileCard(profile: AIProfile.Profile): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(17), dp(18), dp(17))
+            background = rounded(elevated, 18, profile.color)
+            addView(label("ACTIVE ASSISTANT", 10f, secondaryText, true).apply {
+                letterSpacing = 0.13f
             })
+            val line = LinearLayout(this@JarvisSettingsActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(0, dp(10), 0, dp(2))
+            }
+            line.addView(TextView(this@JarvisSettingsActivity).apply {
+                text = profile.name.take(1)
+                textSize = 23f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(background)
+                gravity = android.view.Gravity.CENTER
+                background = rounded(profile.color, 50)
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            line.addView(LinearLayout(this@JarvisSettingsActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(13), 0, 0, 0)
+                addView(label(profile.name, 19f, primaryText, true))
+                addView(label("Your current VELOCITY assistant", 12f, secondaryText))
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            line.addView(TextView(this@JarvisSettingsActivity).apply {
+                text = "CHANGE  ›"
+                textSize = 10f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(profile.color)
+                setOnClickListener { showProfilePicker() }
+            })
+            addView(line)
+            setOnClickListener { showProfilePicker() }
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(26) }
+        }
+    }
+
+    private fun sectionTitle(title: String, subtitle: String): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(3), dp(2), dp(10))
+            addView(label(title, 11f, accent, true).apply { letterSpacing = 0.12f })
+            addView(label(subtitle, 12f, secondaryText).apply { setPadding(0, dp(3), 0, 0) })
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) }
         }
 
-        body.addView(section("ACCESS & PERMISSIONS").apply { setPadding(0, dp(24), 0, dp(10)) })
-        body.addView(row("Notification access", "Manage muted app notifications", cyan) {
-            openSystem(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-        })
-        body.addView(row("Usage access", "Enable Screen Time statistics", cyan) {
-            openSystem(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-        })
-        body.addView(row("Calendar access", "Allow all six AI profiles to read events; event creation opens a reviewable draft", cyan) {
-            requestCalendarPermissions()
-        })
-        body.addView(row("Call status", "Live cellular call and JARVIS readiness", cyan) {
-            startActivity(Intent(this, CallStatusActivity::class.java))
-        })
-        body.addView(row("Accessibility control", accessibilityStatus(), cyan) {
-            openSystem(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-        })
-        body.addView(row("App permissions", "Microphone and other permissions", cyan) {
-            openSystem(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName")
-        })
+    private fun card() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = rounded(surface, 16)
+        setPadding(dp(14), dp(3), dp(14), dp(3))
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(23) }
+    }
 
-        body.addView(section("JARVIS").apply { setPadding(0, dp(24), 0, dp(10)) })
-        body.addView(row("About this app", "Version and Android app details", cyan) {
-            openSystem(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName")
+    private fun addRow(
+        parent: LinearLayout,
+        glyph: String,
+        title: String,
+        detail: String,
+        status: String,
+        tint: Int,
+        action: () -> Unit
+    ) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, dp(13), 0, dp(13))
+            isClickable = true
+            isFocusable = true
+            background = selectableBackground()
+            setOnClickListener { action() }
+        }
+        row.addView(TextView(this).apply {
+            text = glyph
+            textSize = 19f
+            setTextColor(tint)
+            gravity = android.view.Gravity.CENTER
+            background = rounded(Color.argb(28, Color.red(tint), Color.green(tint), Color.blue(tint)), 12)
+        }, LinearLayout.LayoutParams(dp(40), dp(40)))
+        row.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, dp(8), 0)
+            addView(label(title, 14f, primaryText, true))
+            addView(label(detail, 11f, secondaryText).apply {
+                maxLines = 2
+                setPadding(0, dp(3), 0, 0)
+            })
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(TextView(this).apply {
+            text = status
+            textSize = 10f
+            setTextColor(tint)
+            gravity = android.view.Gravity.CENTER
+            maxLines = 1
+            setPadding(dp(7), dp(5), dp(2), dp(5))
         })
-        body.addView(TextView(this).apply {
-            text = "Tap a profile to make it active. Access controls open the relevant Android permission page."
-            setTextColor(muted)
-            textSize = 11f
-            setPadding(0, dp(18), 0, dp(12))
+        row.addView(TextView(this).apply {
+            text = "›"
+            textSize = 23f
+            setTextColor(secondaryText)
+            gravity = android.view.Gravity.CENTER
+        }, LinearLayout.LayoutParams(dp(19), dp(36)))
+        parent.addView(row)
+    }
+
+    private fun addDivider(parent: LinearLayout) {
+        parent.addView(android.view.View(this).apply {
+            setBackgroundColor(dividerColor)
+            layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply {
+                leftMargin = dp(52)
+                rightMargin = dp(2)
+            }
         })
-        body.addView(row("BACK TO HOME", "Return to VELOCITY launcher", textColor) { finish() })
+    }
+
+    private fun showProfilePicker() {
+        val active = AIProfile.current(this)
+        val names = profiles.map { profile ->
+            if (profile.id == active.id) "✓  ${profile.name}  ·  Current" else profile.name
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Choose assistant")
+            .setItems(names) { _, which ->
+                AIProfile.select(this, profiles[which])
+                Toast.makeText(this, "${profiles[which].name} selected", Toast.LENGTH_SHORT).show()
+                render()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun showOpenRouterKeyDialog() {
@@ -127,9 +297,15 @@ class JarvisSettingsActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setSingleLine(true)
         }
+        val store = OpenRouterCredentialStore(this)
         val dialog = AlertDialog.Builder(this)
-            .setTitle("Configure online AI")
-            .setMessage("The key is encrypted with Android Keystore and stored on this device. When online AI is used, your prompt, relevant conversation/context and any attached image are sent to OpenRouter and the selected model provider. Online model usage may cost money: the account owner must set a strict credit limit before saving a key. Do not share the key in chat or commit it to source control. Use offline models to avoid provider calls.")
+            .setTitle("Online AI connection")
+            .setMessage(
+                "The key is encrypted with Android Keystore and stored on this device. " +
+                    "When online AI is used, prompts and relevant context are sent to OpenRouter and the selected model provider. " +
+                    "Online model usage may cost money. The account owner should set a strict credit limit before saving a key. " +
+                    "Never share the key or commit it to source control. Offline models avoid provider calls."
+            )
             .setView(field)
             .setPositiveButton("Save", null)
             .setNegativeButton("Cancel", null)
@@ -137,18 +313,16 @@ class JarvisSettingsActivity : Activity() {
             .create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                runCatching { OpenRouterCredentialStore(this).save(field.text.toString()) }
+                runCatching { store.save(field.text.toString()) }
                     .onSuccess {
                         Toast.makeText(this, "Online AI key saved securely", Toast.LENGTH_SHORT).show()
                         dialog.dismiss()
                         render()
                     }
-                    .onFailure {
-                        field.error = it.message ?: "Could not save the key"
-                    }
+                    .onFailure { field.error = it.message ?: "Could not save the key" }
             }
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                OpenRouterCredentialStore(this).clear()
+                store.clear()
                 Toast.makeText(this, "Online AI key removed", Toast.LENGTH_SHORT).show()
                 dialog.dismiss()
                 render()
@@ -157,77 +331,26 @@ class JarvisSettingsActivity : Activity() {
         dialog.show()
     }
 
-    private fun section(label: String) = TextView(this).apply {
-        text = label
-        setTextColor(cyan)
-        textSize = 11f
-        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-        setPadding(0, dp(2), 0, dp(10))
-    }
-
-    private fun row(title: String, detail: String, accent: Int, action: () -> Unit) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(14), dp(13), dp(14), dp(13))
-        background = android.graphics.drawable.GradientDrawable().apply {
-            setColor(panel)
-            cornerRadius = dp(9).toFloat()
-            setStroke(dp(1), Color.argb(75, Color.red(accent), Color.green(accent), Color.blue(accent)))
-        }
-        val heading = TextView(this@JarvisSettingsActivity).apply {
-            text = title
-            setTextColor(accent)
-            textSize = 15f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        }
-        val sub = TextView(this@JarvisSettingsActivity).apply {
-            text = detail
-            setTextColor(muted)
-            textSize = 11f
-            setPadding(0, dp(4), 0, 0)
-        }
-        addView(heading)
-        addView(sub)
-        isClickable = true
-        isFocusable = true
-        setOnClickListener { action() }
-        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
-    }
-
-    private fun openSystem(action: String, data: String? = null) {
-        runCatching {
-            startActivity(Intent(action).apply {
-                if (data != null) this.data = android.net.Uri.parse(data)
-            })
-        }.onFailure {
-            Toast.makeText(this, "That settings page isn't available on this device", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-
     private fun accessibilityStatus(): String {
-        val service = android.content.ComponentName(this, WatcherService::class.java).flattenToString()
+        val component = android.content.ComponentName(this, WatcherService::class.java).flattenToString()
         val enabled = Settings.Secure.getString(
             contentResolver,
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ).orEmpty().split(':').any { it.equals(service, ignoreCase = true) }
-        return if (enabled) {
-            "Enabled · screen reading and supported app controls are available"
-        } else {
-            "Not enabled · tap to open Android Accessibility Settings"
-        }
+        ).orEmpty().split(':').any { it.equals(component, ignoreCase = true) }
+        return if (enabled) "Enabled · screen tools available" else "Not enabled · required for screen tools"
     }
 
+    private fun calendarStatus(): String =
+        if (checkSelfPermission(android.Manifest.permission.READ_CALENDAR) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) "Calendar read access granted" else "Grant access to read calendar events"
+
     private fun requestCalendarPermissions() {
-        // Reading events needs READ_CALENDAR. Creating an event uses ACTION_INSERT,
-        // so Android's calendar app owns the save step and no WRITE_CALENDAR grant is needed.
-        val permissions = arrayOf(android.Manifest.permission.READ_CALENDAR)
-        val missing = permissions.filter {
-            checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED
-        }
-        if (missing.isEmpty()) {
+        val permission = android.Manifest.permission.READ_CALENDAR
+        if (checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             Toast.makeText(this, "Calendar access is already enabled", Toast.LENGTH_SHORT).show()
         } else {
-            requestPermissions(missing.toTypedArray(), 4102)
+            requestPermissions(arrayOf(permission), 4102)
         }
     }
 
@@ -238,17 +361,54 @@ class JarvisSettingsActivity : Activity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 4102) {
-            val readGranted = permissions.indices.any { index ->
+            val granted = permissions.indices.any { index ->
                 permissions[index] == android.Manifest.permission.READ_CALENDAR &&
                     grantResults.getOrNull(index) == android.content.pm.PackageManager.PERMISSION_GRANTED
             }
             Toast.makeText(
                 this,
-                if (readGranted) "Calendar reading enabled. Event drafts can be reviewed and saved in your calendar app."
-                else "Calendar reading was not granted. You can enable it later in VELOCITY Settings; event drafts still open for review.",
+                if (granted) "Calendar reading enabled"
+                else "Calendar permission was not granted. You can enable it later in Android settings.",
                 Toast.LENGTH_LONG
             ).show()
+            render()
         }
+    }
+
+    private fun openSystem(action: String, data: String? = null) {
+        runCatching {
+            startActivity(Intent(action).apply {
+                if (data != null) this.data = Uri.parse(data)
+            })
+        }.onFailure {
+            Toast.makeText(this, "That Android settings page isn't available on this device", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun label(
+        value: String,
+        size: Float,
+        color: Int,
+        bold: Boolean = false
+    ) = TextView(this).apply {
+        text = value
+        textSize = size
+        setTextColor(color)
+        if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        includeFontPadding = true
+    }
+
+    private fun rounded(color: Int, radiusDp: Int, stroke: Int? = null) =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radiusDp).toFloat()
+            if (stroke != null) setStroke(dp(1), Color.argb(115, Color.red(stroke), Color.green(stroke), Color.blue(stroke)))
+        }
+
+    private fun selectableBackground(): android.graphics.drawable.Drawable? {
+        val out = android.util.TypedValue()
+        theme.resolveAttribute(android.R.attr.selectableItemBackground, out, true)
+        return if (out.resourceId != 0) getDrawable(out.resourceId) else null
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
