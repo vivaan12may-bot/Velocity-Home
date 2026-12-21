@@ -401,11 +401,20 @@ class WatcherService : AccessibilityService() {
                 if (token != phoneTaskToken) return@post
                 when (next?.action) {
                     "tap" -> {
-                        if (tapVisibleLabel(next.target)) main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 650)
-                        else main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
+                        if (!AppTaskSafety.allows(next.target, snapshot)) {
+                            phoneTaskToken++
+                            Live.line(ChatLine("jarvis", "caution", "I stopped because this screen may involve a sensitive account, credential, payment, or consequential action. Please review it manually."), Store(this).activeChat().id)
+                        } else if (tapVisibleLabel(next.target)) {
+                            main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 650)
+                        } else {
+                            main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
+                        }
                     }
                     "type" -> {
-                        if (typeIntoFocusedField(next.text)) {
+                        if (!AppTaskSafety.allowsTyping(snapshot)) {
+                            phoneTaskToken++
+                            Live.line(ChatLine("jarvis", "caution", "I stopped because this screen may contain sensitive account or credential information. No text was entered."), Store(this).activeChat().id)
+                        } else if (typeIntoFocusedField(next.text)) {
                             if (next.purpose == "search") {
                                 main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 650)
                             } else {
