@@ -37,7 +37,7 @@ object DeviceCapabilityPolicy {
     private val profileIds = setOf("jarvis", "ultron", "friday", "edith", "ava", "vision")
 
     /** Every profile receives the same capability set; only its specialist prompt differs. */
-    val sharedCapabilities: Set<DeviceCapability> = DeviceCapability.entries.toSet()
+    val sharedCapabilities: Set<DeviceCapability> = DeviceCapability.values().toSet()
 
     /** True only for a known VELOCITY profile and a capability in the shared contract. */
     fun canAccess(profileId: String, capability: DeviceCapability): Boolean =
