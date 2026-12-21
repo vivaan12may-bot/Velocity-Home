@@ -8,6 +8,12 @@ import java.time.LocalDateTime
 class CommandsTest {
     private fun alarm(h: Int, m: Int = 0, tomorrow: Boolean = false) = Action.SetAlarm(h, m, tomorrow)
 
+    @Test fun calendarReadCommandsBecomeSharedCalendarActions() {
+        assertEquals(Action.ReadCalendar, parseCommand("Jarvis, what's on my calendar?"))
+        assertEquals(Action.ReadCalendar, parseCommand("show my calendar"))
+        assertEquals(Action.ReadCalendar, parseCommand("what events do I have tomorrow?"))
+    }
+
     @Test fun alarms() {
         assertEquals(alarm(8, 0, true), parseCommand("Set an alarm for 8 tomorrow"))
         assertEquals(alarm(8, 0, true), parseCommand("Jarvis, set an alarm for 8 tomorrow morning."))
