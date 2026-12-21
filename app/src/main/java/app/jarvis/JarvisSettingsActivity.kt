@@ -173,7 +173,7 @@ class JarvisSettingsActivity : Activity() {
                 text = profile.name.take(1)
                 textSize = 23f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(background)
+                setTextColor(this@JarvisSettingsActivity.background)
                 gravity = android.view.Gravity.CENTER
                 background = rounded(profile.color, 50)
             }, LinearLayout.LayoutParams(dp(48), dp(48)))
