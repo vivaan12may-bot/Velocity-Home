@@ -101,7 +101,10 @@ class JarvisSettingsActivity : Activity() {
         body.addView(row("Call status", "Live cellular call and JARVIS readiness", cyan) {
             startActivity(Intent(this, CallStatusActivity::class.java))
         })
-        body.addView(row("Accessibility control", accessibilityStatus(), cyan) {\n            openSystem(Settings.ACTION_ACCESSIBILITY_SETTINGS)\n        })\n        body.addView(row("App permissions", "Microphone and other permissions", cyan) {
+        body.addView(row("Accessibility control", accessibilityStatus(), cyan) {
+            openSystem(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        })
+        body.addView(row("App permissions", "Microphone and other permissions", cyan) {
             openSystem(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName")
         })
 
