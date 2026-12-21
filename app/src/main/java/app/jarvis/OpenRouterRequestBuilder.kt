@@ -48,7 +48,7 @@ internal object OpenRouterRequestBuilder {
                 JSONArray().put(
                     JSONObject()
                         .put("type", "openrouter:web_search")
-                        .put("parameters", JSONObject().put("max_total_results", 5))
+                        .put("parameters", JSONObject().put("max_total_results", 5).put("max_uses", 1))
                 )
             )
         }
