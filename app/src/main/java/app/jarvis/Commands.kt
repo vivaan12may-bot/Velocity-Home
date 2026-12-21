@@ -397,7 +397,8 @@ fun parseCommand(spoken: String, today: LocalDate = LocalDate.now(), now: LocalD
         val query = cutCommand(text, match, 1).trim()
         if (query.isNotBlank() && query.length <= 200) return Action.BrowserSearch(query)
     }
-    if (OPEN_EMAIL_INBOX.matches(n)) return Action.OpenEmailInbox\n    DRAFT_EMAIL.find(normalize(rawText))?.let { match ->
+    if (OPEN_EMAIL_INBOX.matches(n)) return Action.OpenEmailInbox
+    DRAFT_EMAIL.find(normalize(rawText))?.let { match ->
         val address = match.groupValues[1].trim()
         val subject = cutCommand(rawText, match, 2).trim()
         val body = cutCommand(rawText, match, 3).trim()
