@@ -431,6 +431,21 @@ class Jarvis(context: Context) {
         Action.ListenPlan -> if (VoiceService.current?.dictate(plan = true) != null) null else "The microphone is off, sir. You can turn it on from the home screen."
         is Action.OpenApp -> openInstalledApp(a.name)
         is Action.AppTask -> if (WatcherService.runUiAction(a)) null else "I could not start app control. Enable VELOCITY Accessibility in Android Settings and make sure the app is installed, sir."
+        is Action.DraftEmail -> {
+            if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, DeviceCapability.MAIL_DRAFT)) {
+                "Email drafting is not available to the active profile, sir."
+            } else try {
+                ctx.startActivity(
+                    Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${a.address}"))
+                        .putExtra(Intent.EXTRA_SUBJECT, a.subject)
+                        .putExtra(Intent.EXTRA_TEXT, a.body)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                "I've prepared the email draft. Review the recipient, subject and message in your mail app; it has not been sent, sir."
+            } catch (_: ActivityNotFoundException) {
+                "I couldn't find a mail app to open, sir."
+            }
+        }
         Action.ReadCalendar -> {
             if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, DeviceCapability.CALENDAR_READ)) {
                 "Calendar access is not available to the active profile, sir."
