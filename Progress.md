@@ -340,3 +340,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Changed the time filter to include events whose end time is still in the future, so an event already in progress is not omitted.
 - This does not yet expand recurring-event instances; Android provider recurrence behaviour and device data still require phone validation.
 - Parent branch commit records this change; the screen-vision branch must carry the same source and progress update before its next CI run.
+
+
+### Enforce navigation capability on app launches and global navigation (2026-12-21)
+- Static review found that direct `OpenApp`, Back, Home and Scroll actions did not pass through the shared `APP_NAVIGATION` capability gate, even though app-task launches and direct screen interactions were gated.
+- Added the shared profile check before launching a named installed app and before accessibility-service global navigation/scroll actions. Unknown profile IDs now fail closed on these paths too.
+- Stop/cancel remains exempt from interaction permissions so a running task can always be stopped.
+- This is a policy consistency fix; Android permission and app-level boundaries still apply. Exact-head CI and phone validation are required.
