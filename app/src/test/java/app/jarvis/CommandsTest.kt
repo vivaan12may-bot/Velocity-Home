@@ -20,6 +20,27 @@ class CommandsTest {
         )
     }
 
+    @Test fun supportedYoutubeAndInstagramLinksOpenThroughAppLinks() {
+        assertEquals(
+            Action.OpenWebLink("https://youtu.be/abc123"),
+            parseCommand("open https://youtu.be/abc123")
+        )
+        assertEquals(
+            Action.OpenWebLink("https://www.instagram.com/reel/example"),
+            parseCommand("visit https://www.instagram.com/reel/example")
+        )
+        assertEquals(
+            Action.OpenWebLink("https://m.youtube.com/watch?v=abc123"),
+            parseCommand("go to https://m.youtube.com/watch?v=abc123")
+        )
+    }
+
+    @Test fun rejectsInsecureAndUnapprovedWebLinks() {
+        assertEquals(null, parseCommand("open http://youtube.com/watch?v=abc123"))
+        assertEquals(null, parseCommand("open https://example.com"))
+        assertEquals(null, parseCommand("open https://youtube.com.evil.example/video"))
+    }
+
     @Test fun emailInboxCommandsOpenTheInstalledEmailApp() {
         assertEquals(Action.OpenEmailInbox, parseCommand("open email inbox"))
         assertEquals(Action.OpenEmailInbox, parseCommand("show my mail inbox"))
