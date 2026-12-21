@@ -389,3 +389,11 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Updated PR #16's description to include the OCR safety-parity fix, current branch commit `09ecb2f7077f3fdb26f16906a570dc5a3fb8e2a3`, and in-progress exact-code CI run `50789153761`.
 - No review submissions or unresolved inline review threads were found on PRs #15 or #16.
 - PR #15 and PR #16 remain open and unmerged; do not merge until non-phone review/CI is complete and the remaining gate is phone testing.
+
+
+### Correct exact-head CI references (2026-12-21)
+- Rechecked the live PR metadata: PR #15 head is `2fb9459b191ded0a13784cc8cd21560cf3f0de54`, not the older `79c6034` recorded in its previous description.
+- Confirmed exact-head run `50787225936` for PR #15 completed successfully, including Android unit tests, APK assembly, cleanup and artifact upload.
+- Refreshed PR #15's validation record to cite that exact-head run.
+- PR #16's latest branch commit is `b80a428b8fc7ef8a0cb7db478e666bed5e4dcf1d`; the latest code/test commit is covered by run `50789153761`, which is still running through unit tests and APK build.
+- Refreshed PR #16's validation record without claiming a pass before the workflow completes.
