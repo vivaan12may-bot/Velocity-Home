@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.AlarmClock
+import android.provider.CalendarContract
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -459,6 +460,31 @@ class Jarvis(context: Context) {
                 "I've prepared the email draft. Review the recipient, subject and message in your mail app; it has not been sent, sir."
             } catch (_: ActivityNotFoundException) {
                 "I couldn't find a mail app to open, sir."
+            }
+        }
+        is Action.CreateCalendarEvent -> {
+            if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, DeviceCapability.CALENDAR_CREATE)) {
+                "Calendar creation is not available to the active profile, sir."
+            } else if (ctx.checkSelfPermission(android.Manifest.permission.WRITE_CALENDAR) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                "Calendar write permission is needed. Enable Calendar access in VELOCITY Settings, then ask me again, sir."
+            } else try {
+                val date = LocalDate.parse(a.date)
+                val start = java.time.LocalTime.parse(a.startTime)
+                val end = java.time.LocalTime.parse(a.endTime)
+                val zone = ZoneId.systemDefault()
+                val beginMillis = date.atTime(start).atZone(zone).toInstant().toEpochMilli()
+                val endMillis = date.atTime(end).atZone(zone).toInstant().toEpochMilli()
+                ctx.startActivity(Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+                    .putExtra(CalendarContract.Events.TITLE, a.title)
+                    .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, beginMillis)
+                    .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endMillis)
+                    .putExtra(CalendarContract.Events.EVENT_LOCATION, a.location)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "The event draft is open. Review the details and tap Save in your calendar app, sir."
+            } catch (_: ActivityNotFoundException) {
+                "I couldn't find a calendar app to open, sir."
+            } catch (_: Exception) {
+                "I couldn't prepare that event. Please check the date and time, sir."
             }
         }
         Action.ReadCalendar -> {
