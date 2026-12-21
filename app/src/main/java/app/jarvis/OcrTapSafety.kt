@@ -11,8 +11,10 @@ internal object OcrTapSafety {
 
     internal fun allows(label: String, screenText: String): Boolean {
         if (label.isBlank()) return false
+        // Keep OCR fallback at least as restrictive as semantic accessibility actions.
+        // The OCR-specific guard also blocks short credential labels such as PIN.
         if (blockedContext.containsMatchIn(label)) return false
         if (blockedContext.containsMatchIn(screenText)) return false
-        return true
+        return AppTaskSafety.allows(label, screenText)
     }
 }
