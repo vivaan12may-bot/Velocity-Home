@@ -302,9 +302,11 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - The screen-vision branch has been synchronized onto the latest parent tree with merge commit `84330afb337830e5bb312fcb2e138ed4797cdcd0`; it is two commits ahead and zero behind the parent. Its fresh exact-head CI is still to be confirmed.
 - Phone testing, live provider checks, model benchmarks, and the explicitly excluded call-takeover work remain separate from this CI result.
 
-
-### Screen-vision stack refreshed after parent review changes (2026-12-21)
-- Re-synchronized PR #16 onto the latest PR #15 tree, carrying the shared CONTACTS_READ capability gate and corrected dual-brain CI documentation into the screen-vision branch.
-- The screen-vision branch is now three commits ahead and zero behind its parent; GitHub reports PR #16 mergeable.
-- Latest synchronized head before this progress entry: `3808ee1db8fa5b7a39f39470433b1a2dbd19cc99`.
-- The parent branch's latest Android CI run `50780328270` is still in progress. A successful run for the synchronized screen-vision head is not yet confirmed.
+### Latest exact-head CI confirmation (2026-12-21)
+- PR #15 latest head `e0cc3e06bd9daf2aea2fcc3c0ae4fec82ae0f621`: Android workflow run `50780328270` completed successfully.
+- PR #16 latest head `2425c5d5fe7b01ba3416527f17166d1f6f20eb87`: Android workflow run `50780417398` completed successfully.
+- Both exact-head runs passed legacy gateway regression tests, Android unit tests, debug APK assembly, pinned llama.cpp source restore, temporary-source cleanup, and APK artifact upload.
+- PR #16 is based on the latest PR #15 head and compares as four commits ahead, zero behind. Both PRs remain open and unmerged.
+- CI success confirms build/test pipeline only; it does not replace real-device validation, provider/account configuration, offline model installation, or cross-app testing.
+- Remaining non-phone work includes completing static review of the PR diffs and resolving any concrete code/configuration gaps. Phone-only validation has not yet been reached.
+- Call takeover remains explicitly out of scope and untouched.
