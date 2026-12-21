@@ -181,3 +181,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - The status is read from Android's settings state and is not treated as proof that every app exposes usable accessibility content. Device verification is still required.
 - Change commit: `ace44089c07e4ac15cec032fd427e46e78aca04e`.
 - Pending: validate Kotlin compilation and unit tests in CI for the updated PR #15 head.
+
+
+### Accessibility settings source correction (2026-12-21)
+- Corrected the Accessibility control row's Kotlin source formatting. The previous edit had inserted escaped newline characters into the source rather than real line breaks.
+- The row and its status helper are now represented as normal Kotlin statements; no change to permission behaviour.
+- Fix commit: `253916989aefd217a0425ca54dc1a951ff7d307a`.
+- CI must validate this correction before the settings change is considered build-verified.
