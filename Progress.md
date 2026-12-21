@@ -376,3 +376,9 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Code commits: `2b88e932f8b529219c49407d6dc9e0fbd1b7a28a` (shared safety enforcement) and `621ddfe35b31c5e3506f4fb6b638c080053a461d` (regression tests).
 - Previous exact-head Android CI for PR #16 passed on head `7fa2a38cdea8d1915d90bed85e9f608843bd814b` (run `50783796037`). The two new commits require fresh exact-head CI; no pass is claimed for them yet.
 - Phone testing remains outstanding. This change does not expand the set of actions the planner may perform.
+
+
+### Close superseded YouTube search PR (2026-12-21)
+- Reviewed the remaining open PR #8. Its only change was the YouTube search-field resolver and focus/type/submit flow, and the same implementation is already present in `main`.
+- Closed PR #8 as superseded (not merged) and left an explanatory audit comment; no source change was needed.
+- The active phone-control stack remains PR #15 plus PR #16. Phone validation is still outstanding.
