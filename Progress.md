@@ -325,3 +325,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Existing `AppTaskSafetyTest` already covers benign labels on sensitive screens and blocks typing on credential/payment screens; the runtime enforcement now uses that policy consistently.
 - Change commit: `43fc7a93f89a6604ce22e07570cda20b96789dda`.
 - Fresh exact-head Android CI is required. No phone behaviour is claimed until tested on-device.
+
+### Enforce capability policy before direct screen access and app launch (2026-12-21)
+- Static review found that direct screen reads and direct accessibility actions relied on the accessibility service being enabled but did not consistently check the active profile's shared capability contract. App-task capability checks occurred after the target app had already been launched.
+- Updated `WatcherService` to check `SCREEN_READ` before returning visible screen text, and both `SCREEN_READ` and `APP_INTERACTION` before dispatching direct UI actions or launching an app task.
+- The explicit stop/cancel action remains available so a task can always be stopped even if a profile is not authorised.
+- Change commit: `f0028fe115f619def37fa35dd50ec10bf3b300a1`.
+- Fresh exact-head Android CI is required. This is a static enforcement improvement; no phone behaviour is claimed until on-device testing.
