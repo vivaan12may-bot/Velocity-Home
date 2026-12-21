@@ -310,3 +310,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - CI success confirms build/test pipeline only; it does not replace real-device validation, provider/account configuration, offline model installation, or cross-app testing.
 - Remaining non-phone work includes completing static review of the PR diffs and resolving any concrete code/configuration gaps. Phone-only validation has not yet been reached.
 - Call takeover remains explicitly out of scope and untouched.
+
+### Screen-vision branch sync and CI refresh (2026-12-21)
+- After recording the successful exact-head CI results, merged the updated PR #15 branch into PR #16's history without changing its screen-vision implementation.
+- Screen-vision branch sync commit: `ccbb3f805ccb76f7f9efbdf07a822f24a12b12fe`. The sync carries the current `Progress.md` entry and has both the prior screen-vision head and latest shared-device-control head as parents.
+- PR #16's previous exact-head CI run `50780417398` passed at `2425c5d5fe7b01ba3416527f17166d1f6f20eb87`; the new sync head requires a fresh exact-head run.
+- PR #15 exact-head CI remains green at `e0cc3e06bd9daf2aea2fcc3c0ae4fec82ae0f621` (run `50780328270`).
+- PRs remain open and unmerged. Static review and remaining non-phone integration work continue; phone-only validation has not yet been reached.
