@@ -29,9 +29,9 @@ class DeviceCalendar(private val context: Context) {
     fun upcomingEvents(
         fromMillis: Long = System.currentTimeMillis(),
         limit: Int = 50
-    ): List<DeviceCalendarEvent> {
+    ): List<DeviceCalendarEvent>? {
         if (context.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
-            return emptyList()
+            return null
         }
 
         val projection = arrayOf(
@@ -42,8 +42,9 @@ class DeviceCalendar(private val context: Context) {
             CalendarContract.Events.EVENT_LOCATION,
             CalendarContract.Events.DESCRIPTION
         )
+        // Include events already in progress, not only events whose start is in the future.
         val selection =
-            "${CalendarContract.Events.DTSTART} >= ? AND ${CalendarContract.Events.DELETED} = 0"
+            "${CalendarContract.Events.DTEND} >= ? AND ${CalendarContract.Events.DELETED} = 0"
 
         return runCatching {
             context.contentResolver.query(
@@ -75,8 +76,8 @@ class DeviceCalendar(private val context: Context) {
                         )
                     }
                 }
-            }.orEmpty()
-        }.getOrDefault(emptyList())
+            } ?: return null
+        }.getOrNull()
     }
 
     fun createEvent(

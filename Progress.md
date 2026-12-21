@@ -333,9 +333,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Change commit: `f0028fe115f619def37fa35dd50ec10bf3b300a1`.
 - Fresh exact-head Android CI is required. This is a static enforcement improvement; no phone behaviour is claimed until on-device testing.
 
-### Carry shared capability and sensitive-screen guards into screen-vision branch (2026-12-21)
-- Verified the screen-vision branch's combined `WatcherService` still contained an older parent version after the history sync; parent commits were present in ancestry but the merged file tree had not carried the newer parent file contents.
-- Applied the same shared capability checks to the screen-vision version: screen reads require `SCREEN_READ`; direct UI actions require both `SCREEN_READ` and `APP_INTERACTION`; app tasks are rejected before launching an app if the active profile is not authorised.
-- Applied the sensitive-screen policy to direct visible-label taps and typing in the screen-vision version too. OCR fallback retains its dedicated OCR safety gate.
-- Screen-vision branch implementation commit: `a50327a8dc7d3daa3e45442d1138ac7e6f285e61`.
-- Fresh exact-head CI is required for the updated screen-vision branch.
+
+### Calendar read failure and ongoing-event handling (2026-12-21)
+- Static review found that the Calendar provider adapter converted provider/query failures into an empty event list, which could incorrectly tell the user that no events exist.
+- Changed the adapter to distinguish an unavailable/failed read (null) from a successful read with zero events (empty list); the voice response now gives a permission/provider recovery message for the former.
+- Changed the time filter to include events whose end time is still in the future, so an event already in progress is not omitted.
+- This does not yet expand recurring-event instances; Android provider recurrence behaviour and device data still require phone validation.
+- Parent branch commit records this change; the screen-vision branch must carry the same source and progress update before its next CI run.
