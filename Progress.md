@@ -205,3 +205,11 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Updated PR #15's description to include the implemented Calendar, browser-search, email-draft, foreground inbox handoff, and permission-settings work, while clearly distinguishing foreground visible-screen reading from Gmail OAuth/API access.
 - PR #16's exact-head workflow run `50757913747` completed successfully: unit tests, debug APK build and APK artifact upload all passed for head `039573f12c10077b40ee430b55fda9b1b62aa06d`.
 - PR #15's email/permission implementation CI is still queued or running; the latest implementation-source run is `50759056357` (source commit `8202820a06019d642f89906908ae2a21b7d30f42`). Do not mark the PR #15 changes build-verified until this run completes successfully.
+
+
+### Android CI temporary source cleanup fix (2026-12-21)
+- The latest PR #15 workflow completed Android unit tests and APK assembly successfully, and uploaded the APK, but GitHub Actions then marked the job failed during `actions/checkout` post-job cleanup.
+- Root cause: the workflow cloned pinned llama.cpp into `third_party/llama.cpp` inside the checkout. Checkout cleanup attempted submodule processing and reported that this temporary path had no matching `.gitmodules` entry.
+- Added an unconditional cleanup step after the build to remove the temporary llama.cpp clone and its now-empty parent directory before checkout's post-job cleanup.
+- Workflow fix commit: `4e72ca813711b377758c6d1fa253be7817915000`.
+- Pending: rerun and confirm the full workflow concludes successfully, not merely that the build task succeeds.
