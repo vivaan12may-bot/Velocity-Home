@@ -1,0 +1,103 @@
+package app.jarvis
+
+import android.Manifest
+import android.content.ContentValues
+import android.content.Context
+import android.content.pm.PackageManager
+import android.provider.CalendarContract
+import java.time.ZoneId
+
+data class DeviceCalendarEvent(
+    val id: Long,
+    val title: String,
+    val startMillis: Long,
+    val endMillis: Long,
+    val location: String,
+    val description: String
+)
+
+sealed class CalendarActionResult {
+    data class Success(val eventId: Long) : CalendarActionResult()
+    data object PermissionRequired : CalendarActionResult()
+    data object ConfirmationRequired : CalendarActionResult()
+    data object InvalidEvent : CalendarActionResult()
+    data class Failed(val reason: String) : CalendarActionResult()
+}
+
+/** Android Calendar provider adapter shared by all VELOCITY profiles. */
+class DeviceCalendar(private val context: Context) {
+    fun upcomingEvents(fromMillis: Long = System.currentTimeMillis(), limit: Int = 50): List<DeviceCalendarEvent> {
+        if (context.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) return emptyList()
+        val projection = arrayOf(
+            CalendarContract.Events._ID, CalendarContract.Events.TITLE,
+            CalendarContract.Events.DTSTART, CalendarContract.Events.DTEND,
+            CalendarContract.Events.EVENT_LOCATION, CalendarContract.Events.DESCRIPTION
+        )
+        val selection = "\${CalendarContract.Events.DTSTART} >= ? AND \${CalendarContract.Events.DELETED} = 0"
+        return runCatching {
+            context.contentResolver.query(
+                CalendarContract.Events.CONTENT_URI, projection, selection,
+                arrayOf(fromMillis.toString()), "\${CalendarContract.Events.DTSTART} ASC"
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(CalendarContract.Events._ID)
+                val titleCol = cursor.getColumnIndexOrThrow(CalendarContract.Events.TITLE)
+                val startCol = cursor.getColumnIndexOrThrow(CalendarContract.Events.DTSTART)
+                val endCol = cursor.getColumnIndexOrThrow(CalendarContract.Events.DTEND)
+                val locationCol = cursor.getColumnIndexOrThrow(CalendarContract.Events.EVENT_LOCATION)
+                val descriptionCol = cursor.getColumnIndexOrThrow(CalendarContract.Events.DESCRIPTION)
+                buildList {
+                    while (cursor.moveToNext() && size < limit.coerceIn(1, 100)) {
+                        add(DeviceCalendarEvent(
+                            cursor.getLong(idCol), cursor.getString(titleCol).orEmpty(),
+                            cursor.getLong(startCol), cursor.getLong(endCol),
+                            cursor.getString(locationCol).orEmpty(), cursor.getString(descriptionCol).orEmpty()
+                        ))
+                    }
+                }
+            }.orEmpty()
+        }.getOrDefault(emptyList())
+    }
+
+    fun createEvent(
+        title: String, startMillis: Long, endMillis: Long,
+        timeZone: ZoneId = ZoneId.systemDefault(), location: String = "",
+        description: String = "", userConfirmed: Boolean = false
+    ): CalendarActionResult {
+        if (!userConfirmed) return CalendarActionResult.ConfirmationRequired
+        if (title.isBlank() || title.length > 200 || startMillis <= 0L || endMillis <= startMillis) {
+            return CalendarActionResult.InvalidEvent
+        }
+        if (context.checkSelfPermission(Manifest.permission.WRITE_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
+            return CalendarActionResult.PermissionRequired
+        }
+        return runCatching {
+            val values = ContentValues().apply {
+                put(CalendarContract.Events.TITLE, title.trim())
+                put(CalendarContract.Events.DTSTART, startMillis)
+                put(CalendarContract.Events.DTEND, endMillis)
+                put(CalendarContract.Events.EVENT_TIMEZONE, timeZone.id)
+                put(CalendarContract.Events.EVENT_LOCATION, location.take(300))
+                put(CalendarContract.Events.DESCRIPTION, description.take(2000))
+                put(CalendarContract.Events.CALENDAR_ID, primaryWritableCalendarId())
+                put(CalendarContract.Events.AVAILABILITY, CalendarContract.Events.AVAILABILITY_BUSY)
+            }
+            val uri = context.contentResolver.insert(CalendarContract.Events.CONTENT_URI, values)
+                ?: return@runCatching CalendarActionResult.Failed("Android did not create the calendar event.")
+            CalendarActionResult.Success(uri.lastPathSegment?.toLongOrNull() ?: -1L)
+        }.getOrElse { error ->
+            CalendarActionResult.Failed(error.message ?: "Calendar provider operation failed.")
+        }
+    }
+
+    private fun primaryWritableCalendarId(): Long {
+        val projection = arrayOf(CalendarContract.Calendars._ID)
+        val selection = "\${CalendarContract.Calendars.VISIBLE} = 1 AND \${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL} >= ?"
+        return context.contentResolver.query(
+            CalendarContract.Calendars.CONTENT_URI, projection, selection,
+            arrayOf(CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR.toString()),
+            "\${CalendarContract.Calendars.IS_PRIMARY} DESC, \${CalendarContract.Calendars._ID} ASC"
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getLong(0) else null
+        } ?: throw IllegalStateException("No writable calendar is available.")
+    }
+}
