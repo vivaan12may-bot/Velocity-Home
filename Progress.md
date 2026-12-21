@@ -430,3 +430,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Created `feature/universal-screen-vision-main-sync` from `feature/shared-device-control-main-sync` and ported the exact nine screen-vision/OCR files from the previously CI-tested PR #16 branch.
 - Preserved the OCR safety-parity change and its regression tests. Parent shared device-control code is inherited from the new parent branch; no call-takeover or wake-word model work was included.
 - A new PR and fresh exact-head Android CI are required before merge.
+
+
+### Replacement screen-vision PR opened (2026-12-21)
+- Opened PR #18 from `feature/universal-screen-vision-main-sync` to `main`, stacked on the conflict-free shared device-control branch from PR #17.
+- PR #18 includes the shared device-control changes plus the nine screen-vision/OCR files ported from the previously tested PR #16 branch.
+- Fresh exact-head Android CI run `50791643076` was started for PR #18 head `fa1940d5cf84fb01e7216e57f27582fd30049405`; the run is still in progress. This progress-only update will require CI on the latest branch head as well.
+- Old PRs #15 and #16 are retained temporarily until the replacement PRs pass CI; they are not merge targets.
