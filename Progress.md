@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-21
 Repository: https://github.com/vivaan12may-bot/Velocity-Home
-Current branch: `feature/shared-device-control-main-sync`
+Current branch: `feature/shared-device-control-all-profiles`
 
 ## Current task: Shared app intelligence and UI automation
 
@@ -369,6 +369,42 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - This reduces unused privileged surface and aligns the manifest with the actual implementation. Exact-head CI is required.
 
 
+### OCR fallback safety parity review (2026-12-21)
+- Static review found that screenshot-derived OCR taps used only the OCR-specific text guard, while ordinary accessibility taps also used the broader shared `AppTaskSafety` policy.
+- Updated `OcrTapSafety` to apply both guards. OCR fallback now also refuses shared-policy cases such as sign-out labels and billing/security-settings screens, while retaining OCR-specific credential checks such as PIN.
+- Added unit tests for sign-out labels, billing screens and security-settings screens.
+- Code commits: `2b88e932f8b529219c49407d6dc9e0fbd1b7a28a` (shared safety enforcement) and `621ddfe35b31c5e3506f4fb6b638c080053a461d` (regression tests).
+- Previous exact-head Android CI for PR #16 passed on head `7fa2a38cdea8d1915d90bed85e9f608843bd814b` (run `50783796037`). The two new commits require fresh exact-head CI; no pass is claimed for them yet.
+- Phone testing remains outstanding. This change does not expand the set of actions the planner may perform.
+
+
+### Close superseded YouTube search PR (2026-12-21)
+- Reviewed the remaining open PR #8. Its only change was the YouTube search-field resolver and focus/type/submit flow, and the same implementation is already present in `main`.
+- Closed PR #8 as superseded (not merged) and left an explanatory audit comment; no source change was needed.
+- The active phone-control stack remains PR #15 plus PR #16. Phone validation is still outstanding.
+
+
+### Refresh pull-request verification records (2026-12-21)
+- Updated PR #15's description to record the exact-head successful Android run `50783620574` and clarify the remaining real-device scope.
+- Updated PR #16's description to include the OCR safety-parity fix, current branch commit `09ecb2f7077f3fdb26f16906a570dc5a3fb8e2a3`, and in-progress exact-code CI run `50789153761`.
+- No review submissions or unresolved inline review threads were found on PRs #15 or #16.
+- PR #15 and PR #16 remain open and unmerged; do not merge until non-phone review/CI is complete and the remaining gate is phone testing.
+
+
+### Correct exact-head CI references (2026-12-21)
+- Rechecked the live PR metadata: PR #15 head is `2fb9459b191ded0a13784cc8cd21560cf3f0de54`, not the older `79c6034` recorded in its previous description.
+- Confirmed exact-head run `50787225936` for PR #15 completed successfully, including Android unit tests, APK assembly, cleanup and artifact upload.
+- Refreshed PR #15's validation record to cite that exact-head run.
+- PR #16's latest branch commit is `b80a428b8fc7ef8a0cb7db478e666bed5e4dcf1d`; the latest code/test commit is covered by run `50789153761`, which is still running through unit tests and APK build.
+- Refreshed PR #16's validation record without claiming a pass before the workflow completes.
+
+
+### Clarify PR #16 validation commit (2026-12-21)
+- Updated PR #16's validation section to identify the exact source/test commit covered by run `50789153761` and distinguish later progress-only commits.
+- This avoids describing a documentation-only branch update as if it had changed the Android source under test.
+- Run `50789153761` was still in the Android unit-test/debug-APK step at the last check.
+
+
 ### Merge compound app-message routing (2026-12-21)
 - Merged PR #14 into `main` after exact-head Android CI run `50789574705` passed all steps, including unit tests, debug APK build, cleanup and artifact upload.
 - Merge commit: `0a6b0acafd9dd6b4288461c3e680f6b507024031`.
@@ -388,3 +424,9 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - PR #17 is based directly on current `main`; GitHub reports it mergeable and the branch is not behind.
 - New exact-head Android workflow run `50791443871` is queued for PR #17 head `bc2338394dfe51e88dd0aed552f8863e92dd99b3`.
 - The original PR #15 remains open temporarily as a fallback until the replacement PR's exact-head CI completes.
+
+
+### Rebase screen-vision work onto conflict-free shared-device branch (2026-12-21)
+- Created `feature/universal-screen-vision-main-sync` from `feature/shared-device-control-main-sync` and ported the exact nine screen-vision/OCR files from the previously CI-tested PR #16 branch.
+- Preserved the OCR safety-parity change and its regression tests. Parent shared device-control code is inherited from the new parent branch; no call-takeover or wake-word model work was included.
+- A new PR and fresh exact-head Android CI are required before merge.
