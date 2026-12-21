@@ -477,3 +477,11 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - VELOCITY-specific entries are limited to app permissions, accessibility, call diagnostics and offline model library. No AI profile selector is shown.
 - Latest replacement implementation commit: `9ee6c6ce7e8108afaea783efd431a80241585beb`.
 - Pending: verify exact-head CI, resolve compile/test failures, inspect on-device layout and deep links. This page is not merged into `main` and has not been phone-tested.
+
+
+## 2026-12-21 — Add Home screen setting
+- Added a dedicated **Home screen** row under **Apps** in the Android-style Settings directory.
+- The row opens Android's Home app/default launcher settings so the user can choose the default home app where the device exposes that page.
+- Corrected **Navigation & gestures** so it no longer incorrectly opens the Home app chooser; it now tries the system navigation settings action and falls back to Android Settings when unavailable.
+- Updated in `feature/professional-settings-page`; commit: `5f1e0e1d8efa9fd97231ec22c513d64572a9e4f3`.
+- Android CI and on-device behavior still need verification. No phone testing is claimed.
