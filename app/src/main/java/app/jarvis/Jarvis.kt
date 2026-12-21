@@ -431,6 +431,22 @@ class Jarvis(context: Context) {
         Action.ListenPlan -> if (VoiceService.current?.dictate(plan = true) != null) null else "The microphone is off, sir. You can turn it on from the home screen."
         is Action.OpenApp -> openInstalledApp(a.name)
         is Action.AppTask -> if (WatcherService.runUiAction(a)) null else "I could not start app control. Enable VELOCITY Accessibility in Android Settings and make sure the app is installed, sir."
+        is Action.BrowserSearch -> {
+            if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, DeviceCapability.BROWSER_ACCESS)) {
+                "Browser access is not available to the active profile, sir."
+            } else try {
+                val searchUri = Uri.Builder()
+                    .scheme("https")
+                    .authority("www.google.com")
+                    .path("/search")
+                    .appendQueryParameter("q", a.query)
+                    .build()
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, searchUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                null
+            } catch (_: ActivityNotFoundException) {
+                "I couldn't find a browser to open, sir."
+            }
+        }
         is Action.DraftEmail -> {
             if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, DeviceCapability.MAIL_DRAFT)) {
                 "Email drafting is not available to the active profile, sir."
