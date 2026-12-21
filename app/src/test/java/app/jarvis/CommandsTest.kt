@@ -20,6 +20,12 @@ class CommandsTest {
         )
     }
 
+    @Test fun emailInboxCommandsOpenTheInstalledEmailApp() {
+        assertEquals(Action.OpenEmailInbox, parseCommand("open email inbox"))
+        assertEquals(Action.OpenEmailInbox, parseCommand("show my mail inbox"))
+        assertEquals(Action.OpenEmailInbox, parseCommand("check my email"))
+    }
+
     @Test fun calendarReadCommandsBecomeSharedCalendarActions() {
         assertEquals(Action.ReadCalendar, parseCommand("Jarvis, what's on my calendar?"))
         assertEquals(Action.ReadCalendar, parseCommand("show my calendar"))
