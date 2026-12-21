@@ -276,3 +276,11 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Added the missing `.gitmodules` entry for `https://github.com/ggml-org/llama.cpp.git`. The workflow continues to explicitly checkout the same pinned commit and remove the temporary clone before post-job cleanup.
 - Metadata commit: `186152ef0e940aea716a6e9fbce4c0bb50b6e4f9`.
 - Pending: exact-head CI must confirm both Android tests/build and checkout cleanup now finish successfully.
+
+
+### Calendar permission minimisation and denial recovery (2026-12-21)
+- Removed the unnecessary `WRITE_CALENDAR` runtime-permission gate from event creation. VELOCITY uses Android's `ACTION_INSERT` calendar composer and the user reviews and saves the event in their calendar app; this handoff does not require VELOCITY to write directly to the Calendar provider.
+- Settings now requests only `READ_CALENDAR`, which is required to list events. The permission result message distinguishes read permission from the reviewable event-draft handoff and explains how to recover after denial.
+- The unused direct-provider `DeviceCalendar.createEvent` adapter remains permission-gated; it is not invoked by the current user-facing event-creation action.
+- Commits: `1f06fd8385f0078fd506fe7b3e556f77147c6c46` (event handoff), `9d6e3df203f5b1b936ce81fe8b1ee6fba9eb740e` (permission UI).
+- Pending: exact-head CI and phone validation of grant/deny flows.
