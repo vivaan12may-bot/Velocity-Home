@@ -106,3 +106,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - The parser creates `Action.AppTask` with the recipient and exact dictated message preserved in the goal; the existing app-task engine remains responsible for screen-aware navigation and draft-only typing.
 - Added unit tests for colon and “saying” forms, including preservation of the final question mark, and retained the simple app-launch test.
 - Pending: run Android unit tests and debug APK CI on this fix, inspect the workflow result, then phone-test Instagram accessibility navigation. This is not yet confirmed working on-device.
+
+
+### Merge compound app-message routing (2026-12-21)
+- Merged PR #14 into `main` after exact-head Android CI run `50789574705` passed all steps, including unit tests, debug APK build, cleanup and artifact upload.
+- Merge commit: `0a6b0acafd9dd6b4288461c3e680f6b507024031`.
+- The parser preserves app, recipient and dictated message in a draft-only app task; it does not send or publish the message.
+- Instagram navigation and draft behaviour remain part of real-phone validation.
