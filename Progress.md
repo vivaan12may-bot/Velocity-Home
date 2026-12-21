@@ -382,3 +382,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Reviewed the remaining open PR #8. Its only change was the YouTube search-field resolver and focus/type/submit flow, and the same implementation is already present in `main`.
 - Closed PR #8 as superseded (not merged) and left an explanatory audit comment; no source change was needed.
 - The active phone-control stack remains PR #15 plus PR #16. Phone validation is still outstanding.
+
+
+### Refresh pull-request verification records (2026-12-21)
+- Updated PR #15's description to record the exact-head successful Android run `50783620574` and clarify the remaining real-device scope.
+- Updated PR #16's description to include the OCR safety-parity fix, current branch commit `09ecb2f7077f3fdb26f16906a570dc5a3fb8e2a3`, and in-progress exact-code CI run `50789153761`.
+- No review submissions or unresolved inline review threads were found on PRs #15 or #16.
+- PR #15 and PR #16 remain open and unmerged; do not merge until non-phone review/CI is complete and the remaining gate is phone testing.
