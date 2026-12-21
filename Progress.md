@@ -347,3 +347,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Added the shared profile check before launching a named installed app and before accessibility-service global navigation/scroll actions. Unknown profile IDs now fail closed on these paths too.
 - Stop/cancel remains exempt from interaction permissions so a running task can always be stopped.
 - This is a policy consistency fix; Android permission and app-level boundaries still apply. Exact-head CI and phone validation are required.
+
+
+### Honour requested calendar date ranges (2026-12-21)
+- Static review found that calendar phrases mentioning today, tomorrow or this week were parsed as a generic upcoming-events request, so the spoken range was ignored.
+- `ReadCalendar` now carries an explicit range; the provider query filters events by overlap with the requested local-day/week window, while generic calendar requests retain the upcoming-events behaviour.
+- Added parser tests for today, tomorrow, this week and generic upcoming requests.
+- Recurring-event expansion and actual provider behaviour still require phone validation; this change does not claim that recurring instances are fully surfaced.
