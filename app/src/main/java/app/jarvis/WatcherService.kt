@@ -388,6 +388,13 @@ class WatcherService : AccessibilityService() {
             return
         }
         val profileId = runCatching { AIProfile.current(this).id }.getOrDefault("jarvis")
+        if (!DeviceCapabilityPolicy.canAccess(profileId, DeviceCapability.SCREEN_READ) ||
+            !DeviceCapabilityPolicy.canAccess(profileId, DeviceCapability.APP_INTERACTION)
+        ) {
+            phoneTaskToken++
+            Live.line(ChatLine("jarvis", "caution", "This AI profile is not authorised by VELOCITY's shared device capability policy. No action was taken."), Store(this).activeChat().id)
+            return
+        }
         thread {
             val next = PhoneIntentInterpreter.nextAppStep(this, profileId, appLabel, goal, snapshot)
             main.post {
