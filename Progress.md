@@ -452,3 +452,43 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - The two feature PRs are now merged. A final combined `main` workflow run must still be checked before marking the automated merge/build milestone complete.
 - Remaining validation is on a real Android phone: runtime permission flows, accessibility behaviour across apps, OCR/screenshot behaviour, online/offline provider and model paths, and the combined end-to-end test. No phone testing is claimed.
 - Wake-word model work and call takeover remain intentionally out of scope and untouched.
+
+
+### Professional VELOCITY Settings page (2026-12-21)
+- Started branch `feature/professional-settings-page` from `main`.
+- Rebuilt `JarvisSettingsActivity.kt` as a structured Android-style settings hub with a top app bar, active assistant card, grouped settings surfaces, clear descriptions, status text and navigation affordances.
+- Preserved the existing functional destinations and actions: AI profile selection, encrypted OpenRouter key save/remove, offline model library, Android accessibility/notification/usage settings, calendar runtime permission, call diagnostics and app details.
+- Added live status text for accessibility and calendar permission state; the screen refreshes when returning from Android settings.
+- Kept Android system permission grants under Android's control; VELOCITY only opens the relevant system page or requests the declared runtime permission.
+- Change commit: `eb07f34fc2ce2dc6881c097b78ab25b0b378deb1`.
+- Pending: inspect the full diff, run Android unit tests and debug APK CI against the exact branch head, fix any failures, then open/review a PR. No local build or phone UI validation has been performed for this change yet.
+
+
+### Settings implementation static review (2026-12-21)
+- Reviewed the settings-page diff and corrected the active-profile badge text colour reference before CI.
+- Latest settings branch head: `0bd8d2ccf3b9d31a7ba56d02a95530e03ff30f08`.
+- This is a source-level review only; Android compilation, automated tests and device rendering remain unverified.
+
+
+### Settings scope correction — full Android Settings directory (2026-12-21)
+- The initial settings draft was not the requested design: it focused on AI profiles. That draft has been replaced; the AI profile picker and six-profile selection UI have been removed from this page.
+- New design is a full Android Settings-style directory with searchable categories: Network & internet, Connected devices, Apps, Notifications, Battery, Storage, Sound & vibration, Display, Wallpaper & style, Security & privacy, Location, Safety & emergency, Passwords & accounts, Digital Wellbeing, System, About phone, plus a separate VELOCITY section.
+- Device-wide settings entries deep-link into Android's own Settings screens. Availability varies by Android version and phone manufacturer; unsupported destinations fall back to the closest available Android settings page or the main Settings app.
+- VELOCITY-specific entries are limited to app permissions, accessibility, call diagnostics and offline model library. No AI profile selector is shown.
+- Latest replacement implementation commit: `9ee6c6ce7e8108afaea783efd431a80241585beb`.
+- Pending: verify exact-head CI, resolve compile/test failures, inspect on-device layout and deep links. This page is not merged into `main` and has not been phone-tested.
+
+
+## 2026-12-21 — Add Home screen setting
+- Added a dedicated **Home screen** row under **Apps** in the Android-style Settings directory.
+- The row opens Android's Home app/default launcher settings so the user can choose the default home app where the device exposes that page.
+- Corrected **Navigation & gestures** so it no longer incorrectly opens the Home app chooser; it now tries the system navigation settings action and falls back to Android Settings when unavailable.
+- Updated in `feature/professional-settings-page`; commit: `5f1e0e1d8efa9fd97231ec22c513d64572a9e4f3`.
+- Android CI and on-device behavior still need verification. No phone testing is claimed.
+
+
+## 2026-12-21 — Make Home screen a top-level Settings category
+- Corrected the Home screen placement: it is now its own top-level Settings section, not nested under Apps.
+- The Home screen row opens Android's default Home app / launcher selection settings where supported.
+- Commit: `7f7d664ad9aea25b6ca9122edf56f21f01020bea`.
+- CI and device verification remain pending; no phone testing is claimed.
