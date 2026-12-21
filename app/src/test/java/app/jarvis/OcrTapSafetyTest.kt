@@ -21,6 +21,15 @@ class OcrTapSafetyTest {
         assertFalse(OcrTapSafety.allows("Next", "Sign in\nPassword\nNext"))
     }
 
+    @Test fun blocksSignOutLabelsFromSharedPolicy() {
+        assertFalse(OcrTapSafety.allows("Sign out", "Account settings"))
+    }
+
+    @Test fun blocksBillingAndSecurityScreensFromSharedPolicy() {
+        assertFalse(OcrTapSafety.allows("Continue", "Billing details\nContinue"))
+        assertFalse(OcrTapSafety.allows("Open", "Security settings\nOpen"))
+    }
+
     @Test fun blocksBlankLabels() {
         assertFalse(OcrTapSafety.allows(" ", "Home"))
     }
