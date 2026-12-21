@@ -1,6 +1,6 @@
 # VELOCITY Dual-Brain Architecture and Model Matrix
 
-Status: six-specialist runtime implementation is present on the feature branch and the latest CI build is green. Live provider access, target-phone verification, and local-model benchmarking remain pending. No model weights or API credentials are downloaded or committed by this document.
+Status: six-specialist runtime implementation is present on the feature branch. Earlier parent and screen-vision builds have passed, but the newest exact-head PR #15 and PR #16 workflows are still running; do not treat this revision as CI-verified until both finish. Live provider access, target-phone verification, and local-model benchmarking remain pending. No model weights or API credentials are downloaded or committed by this document.
 
 ## Locked product decisions
 
@@ -33,7 +33,7 @@ OpenRouter exposes an OpenAI-compatible HTTPS API. VELOCITY sends specialist req
 
 The account owner supplies an OpenRouter API key in **Settings → Online AI connection**. The app encrypts the key at rest using AES-GCM with a non-exportable Android Keystore key. The plaintext credential is used only in memory to authenticate the HTTPS request. It is never compiled into the APK, committed to the repository, or sent to this assistant. The key remains a user-held credential, so it should be managed by the account owner, protected with provider-side usage limits, and removed from the device if compromised. Android Keystore protects stored data; it does not make a running app immune to compromise.
 
-The optional `bridgeUrl` remains separate and is only for legacy PC features such as journal sync, news, speech and transcription. It is not involved in online specialist inference.
+The optional `bridgeUrl` remains separate and is only for legacy PC features such as journal sync, news, speech and transcription. It is not involved in online specialist inference. Online model inference is metered and is not guaranteed free; leaving the key unset keeps requests on the offline path. The account owner must set provider-side limits before enabling online use.
 
 ## Direct dual-brain request flow
 ## Automatic routing state machine
@@ -82,11 +82,11 @@ These are metered API services, not a promise of free use. The settings dialog w
 4. [x] Implement online-first automatic selection with offline fallback at request boundaries.
 5. [ ] Have the account owner configure an OpenRouter key on the phone and verify live calls for all six model IDs.
 6. [x] Remove the hosted gateway as a runtime requirement; direct online inference does not require the PC to remain on.
-7. [x] Add ULTRON's OpenRouter web-search server tool and append returned source links.
+7. [x] Add ULTRON's OpenRouter web-search server tool and append returned source links. Each request is capped at one search call and five total results; provider/tool charges may still apply.
 8. [x] Implement EDITH's deterministic schedule planner using the existing offline schedule parser and validated schedule-store writes; real-device behaviour remains part of final phone verification.
 9. [x] Add online VISION image picker and camera capture, shared compression, validation and model forwarding (live provider/device test pending).
 10. [x] Implement and compile offline VISION `libmtmd` + projector loading + JNI image input; target-phone inference test remains pending.
-11. [x] Latest CI #50615285581 passed on commit `b3a94a9eaa047b95a109dd7cc51bee13f85a6104`, including Python regression tests, Android unit tests, debug APK build, and artifact upload.
+11. [ ] Exact-head CI for the latest parent commit `57051507b9b34b38a82e6c3085ee7a8f2c1e1288` (run `50763621325`) and synchronized screen-vision commit `d93e76d0ba17741d5d1fcd25e33d7acd9c5455cc` (run `50763665140`) is still running; earlier revisions passed, but this current revision is not yet verified.
 12. [ ] Run the final combined phone test, including live provider requests, online/offline switching, credential storage, offline model installation/loading/removal, memory separation, and online/offline VISION image paths.
 13. [ ] Benchmark all local candidates on the OPPO; promote none until quality, memory, latency, stability, and storage gates pass.
 
