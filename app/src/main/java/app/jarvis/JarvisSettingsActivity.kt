@@ -122,6 +122,7 @@ class JarvisSettingsActivity : Activity() {
         )),
         SettingSection("Apps", listOf(
             SettingEntry("▦", "Recently opened apps", "Manage installed apps and app permissions", Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS, fallback = Settings.ACTION_APPLICATION_SETTINGS),
+            SettingEntry("⌂", "Home screen", "Choose the default home app and launcher", Settings.ACTION_HOME_SETTINGS, fallback = Settings.ACTION_APPLICATION_SETTINGS),
             SettingEntry("⊞", "Default apps", "Choose browser, phone, assistant and other defaults", "android.settings.MANAGE_DEFAULT_APPS_SETTINGS", fallback = Settings.ACTION_APPLICATION_SETTINGS),
             SettingEntry("⛨", "App permissions", "Review permissions granted to applications", "android.settings.APP_PERMISSION_SETTINGS", fallback = Settings.ACTION_APPLICATION_SETTINGS)
         )),
@@ -159,7 +160,7 @@ class JarvisSettingsActivity : Activity() {
             SettingEntry("⌨", "Languages & input", "Language, keyboard and voice input", Settings.ACTION_LOCALE_SETTINGS, fallback = Settings.ACTION_SETTINGS),
             SettingEntry("◷", "Date & time", "Time zone, clock and date preferences", Settings.ACTION_DATE_SETTINGS),
             SettingEntry("♿", "Accessibility", "Screen reader, display and interaction controls", Settings.ACTION_ACCESSIBILITY_SETTINGS),
-            SettingEntry("⌂", "Navigation & gestures", "System navigation and gesture preferences", Settings.ACTION_HOME_SETTINGS, fallback = Settings.ACTION_SETTINGS),
+            SettingEntry("⌖", "Navigation & gestures", "System navigation and gesture preferences", "android.settings.SYSTEM_NAVIGATION_SETTINGS", fallback = Settings.ACTION_SETTINGS),
             SettingEntry("↻", "System update", "Check Android system update options", "android.settings.SYSTEM_UPDATE_SETTINGS", fallback = Settings.ACTION_SETTINGS)
         )),
         SettingSection("About phone", listOf(
