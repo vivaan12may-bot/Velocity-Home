@@ -43,6 +43,7 @@ class OpenRouterRequestBuilderTest {
             5,
             tool.getJSONObject("parameters").getInt("max_total_results")
         )
+        assertEquals(1, tool.getJSONObject("parameters").getInt("max_uses"))
     }
 
     @Test
