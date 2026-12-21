@@ -4,8 +4,8 @@ import app.jarvis.OnlineBrainReply
 
 /**
  * Accepts an online response only when it came from the exact model registered
- * for the requested VELOCITY identity. A null result tells the caller to use
- * that same identity's offline model.
+ * for the requested VELOCITY identity. Invalid or unavailable online replies
+ * fall back lazily to that same identity's offline response.
  */
 object SpecialistOnlineReplyPolicy {
     fun accept(profileId: String, reply: OnlineBrainReply?): OnlineBrainReply? {
@@ -17,4 +17,10 @@ object SpecialistOnlineReplyPolicy {
                 !it.text.startsWith("ERROR:", ignoreCase = true)
         }
     }
+
+    fun selectReplyText(
+        profileId: String,
+        onlineReply: OnlineBrainReply?,
+        offlineReply: () -> String
+    ): String = accept(profileId, onlineReply)?.text ?: offlineReply()
 }
