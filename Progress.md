@@ -268,3 +268,11 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Corrected the architecture document's stale statement that the latest CI was green; it now distinguishes earlier successful builds from the current exact-head runs still in progress.
 - Documented the ULTRON one-search-per-request / five-result cap and reiterated that online model calls are metered, not guaranteed free. Offline use remains available with no OpenRouter key configured.
 - Updated the implementation checklist with the current parent and screen-vision commit/run identifiers.
+
+
+### Repair llama.cpp submodule metadata for Actions cleanup (2026-12-21)
+- CI logs confirmed `third_party/llama.cpp` is a Git gitlink pinned to `f6621d0ad3d8627b92c774de4f72971c376219a8`, but the repository had no `.gitmodules` file describing its URL.
+- The build workflow's cleanup removed the temporary working directory, but checkout's post-job submodule cleanup still failed because the tracked gitlink had no URL mapping.
+- Added the missing `.gitmodules` entry for `https://github.com/ggml-org/llama.cpp.git`. The workflow continues to explicitly checkout the same pinned commit and remove the temporary clone before post-job cleanup.
+- Metadata commit: `186152ef0e940aea716a6e9fbce4c0bb50b6e4f9`.
+- Pending: exact-head CI must confirm both Android tests/build and checkout cleanup now finish successfully.
