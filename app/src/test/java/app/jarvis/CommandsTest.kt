@@ -48,9 +48,11 @@ class CommandsTest {
     }
 
     @Test fun calendarReadCommandsBecomeSharedCalendarActions() {
-        assertEquals(Action.ReadCalendar, parseCommand("Jarvis, what's on my calendar?"))
-        assertEquals(Action.ReadCalendar, parseCommand("show my calendar"))
-        assertEquals(Action.ReadCalendar, parseCommand("what events do I have tomorrow?"))
+        assertEquals(Action.ReadCalendar("upcoming"), parseCommand("Jarvis, what's on my calendar?"))
+        assertEquals(Action.ReadCalendar("upcoming"), parseCommand("show my calendar"))
+        assertEquals(Action.ReadCalendar("tomorrow"), parseCommand("what events do I have tomorrow?"))
+        assertEquals(Action.ReadCalendar("today"), parseCommand("what events do I have today?"))
+        assertEquals(Action.ReadCalendar("this_week"), parseCommand("what appointments do I have this week?"))
     }
 
     @Test fun calendarCreateCommandsBecomeReviewableEventActions() {
