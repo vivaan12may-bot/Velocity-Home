@@ -101,7 +101,7 @@ class JarvisSettingsActivity : Activity() {
         body.addView(row("Call status", "Live cellular call and JARVIS readiness", cyan) {
             startActivity(Intent(this, CallStatusActivity::class.java))
         })
-        body.addView(row("Accessibility control", "Enable VELOCITY screen reading, labelled taps, typing and scrolling for supported apps", cyan) {\n            openSystem(Settings.ACTION_ACCESSIBILITY_SETTINGS)\n        })\n        body.addView(row("App permissions", "Microphone and other permissions", cyan) {
+        body.addView(row("Accessibility control", accessibilityStatus(), cyan) {\n            openSystem(Settings.ACTION_ACCESSIBILITY_SETTINGS)\n        })\n        body.addView(row("App permissions", "Microphone and other permissions", cyan) {
             openSystem(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName")
         })
 
@@ -200,6 +200,19 @@ class JarvisSettingsActivity : Activity() {
         }
     }
 
+
+    private fun accessibilityStatus(): String {
+        val service = android.content.ComponentName(this, WatcherService::class.java).flattenToString()
+        val enabled = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty().split(':').any { it.equals(service, ignoreCase = true) }
+        return if (enabled) {
+            "Enabled · screen reading and supported app controls are available"
+        } else {
+            "Not enabled · tap to open Android Accessibility Settings"
+        }
+    }
 
     private fun requestCalendarPermissions() {
         val permissions = arrayOf(
