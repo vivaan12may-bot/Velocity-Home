@@ -238,3 +238,12 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Added tests proving that a valid online response does not invoke offline inference and that an invalid online response does.
 - Fix commits: `4222ee1a5fdc9544187f38384dea41f7442dd4f9`, `43a3efbfb41868e917c12b1aa1f9a7fae22f381d`, `46158429d99f7c6626fed3ecf34a3d30ba21dcec`.
 - Pending: exact-head Android CI and propagation to the screen-vision branch.
+
+
+### Safe YouTube and Instagram link handoff (2026-12-21)
+- Added a deterministic `open/visit/go to <URL>` command for HTTPS YouTube and Instagram links, including `youtu.be`, mobile subdomains and Instagram short-link hosts.
+- URLs are parsed and validated before opening: HTTPS only, no embedded user-info, standard port only, and an explicit YouTube/Instagram host allow-list. Unsupported or insecure URLs are refused by this command rather than misinterpreted as app names.
+- Dispatch checks the shared BROWSER_ACCESS capability and hands the URL to Android `ACTION_VIEW`, allowing installed app links or the browser to handle it. VELOCITY does not bypass sign-in or app restrictions.
+- Added parser tests for YouTube, Instagram, mobile YouTube, HTTP rejection and lookalike-domain rejection.
+- Commits: `330bb407f58a953ec9f62c7a26286bfc461d3bd4` (parser/action), `59971264b6138ce91e642d1578c368ce16fcd7bc` (Android dispatch), `da17419de76f4a1c700b70940467bf43ce717293` (tests).
+- Pending: exact-head CI and phone validation of Android App Links behaviour.
