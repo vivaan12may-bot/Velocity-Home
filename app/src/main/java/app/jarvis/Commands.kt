@@ -362,7 +362,10 @@ private fun cutCommand(text: String, match: MatchResult, group: Int): String =
     text.substring(match.groups[group]!!.range).trim().replace(Regex("\\s+app$", RegexOption.IGNORE_CASE), "").trim()
 
 fun parseCommand(spoken: String, today: LocalDate = LocalDate.now(), now: LocalDateTime? = null): Action? {
-    val text = withoutWakeWord(spoken).trimEnd('.', '!', '?', ',', ' ')
+    // Keep the original utterance intact for payload extraction. The normalized command
+    // may trim sentence punctuation for matching, but dictated email bodies must retain it.
+    val rawText = withoutWakeWord(spoken).trim()
+    val text = rawText.trimEnd('.', '!', '?', ',', ' ')
     val n = normalize(text)
     if (asksReminder(n)) parseReminder(text, today, now)?.let { return it }
     REMIND_REMOVE.find(n)?.let { return parseReminder(text, today, now) }
@@ -373,10 +376,10 @@ fun parseCommand(spoken: String, today: LocalDate = LocalDate.now(), now: LocalD
         val query = cutCommand(text, match, 1).trim()
         if (query.isNotBlank() && query.length <= 200) return Action.BrowserSearch(query)
     }
-    DRAFT_EMAIL.find(n)?.let { match ->
+    DRAFT_EMAIL.find(normalize(rawText))?.let { match ->
         val address = match.groupValues[1].trim()
-        val subject = cutCommand(text, match, 2).trim()
-        val body = cutCommand(text, match, 3).trim()
+        val subject = cutCommand(rawText, match, 2).trim()
+        val body = cutCommand(rawText, match, 3).trim()
         if (address.length <= 254 && subject.isNotBlank() && body.isNotBlank()) return Action.DraftEmail(address, subject, body)
     }
     PHONE_CALL_NUMBER.find(n)?.let { m ->
