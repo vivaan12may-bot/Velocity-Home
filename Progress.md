@@ -132,3 +132,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Wired it to Android's mailto composer through ACTION_SENDTO. VELOCITY opens the user's configured mail app with the fields prefilled and explicitly reports that it has not sent the email; the user reviews and sends it manually.
 - Enforced the shared MAIL_DRAFT capability for the active profile and added a parser test.
 - This is draft handoff only, not inbox reading/search, OAuth integration, or automatic sending.
+
+
+### Browser search action (2026-12-21)
+- Added deterministic browser-search commands (for example, “search the web for …” and “google …”).
+- The dispatcher enforces the shared BROWSER_ACCESS capability and opens an HTTPS search URL through Android ACTION_VIEW, handing navigation to the user's installed browser.
+- Existing screen-aware AppTask remains the multi-step website interaction path; this addition does not claim universal browser automation or bypass site sign-in/permission boundaries.
+- Added parser tests. Also added explicit success confirmations for the new calendar-read and email-draft actions; email drafts remain unsent until the user reviews and sends them.
