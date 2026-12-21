@@ -456,7 +456,8 @@ class Jarvis(context: Context) {
                 val approved = host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtu.be" ||
                     host == "instagram.com" || host.endsWith(".instagram.com") ||
                     host == "instagr.am" || host.endsWith(".instagr.am")
-                if (link.scheme != "https" || link.userInfo != null || !approved) {
+                if (!link.scheme.equals("https", ignoreCase = true) || link.userInfo != null ||
+                    (link.port != -1 && link.port != 443) || !approved) {
                     "I only open HTTPS links from YouTube and Instagram through this command, sir."
                 } else if (Intent(Intent.ACTION_VIEW, link).resolveActivity(ctx.packageManager) == null) {
                     "I couldn't find an app or browser to open that link, sir."
