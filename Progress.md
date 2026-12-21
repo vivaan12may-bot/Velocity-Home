@@ -468,3 +468,12 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Reviewed the settings-page diff and corrected the active-profile badge text colour reference before CI.
 - Latest settings branch head: `0bd8d2ccf3b9d31a7ba56d02a95530e03ff30f08`.
 - This is a source-level review only; Android compilation, automated tests and device rendering remain unverified.
+
+
+### Settings scope correction — full Android Settings directory (2026-12-21)
+- The initial settings draft was not the requested design: it focused on AI profiles. That draft has been replaced; the AI profile picker and six-profile selection UI have been removed from this page.
+- New design is a full Android Settings-style directory with searchable categories: Network & internet, Connected devices, Apps, Notifications, Battery, Storage, Sound & vibration, Display, Wallpaper & style, Security & privacy, Location, Safety & emergency, Passwords & accounts, Digital Wellbeing, System, About phone, plus a separate VELOCITY section.
+- Device-wide settings entries deep-link into Android's own Settings screens. Availability varies by Android version and phone manufacturer; unsupported destinations fall back to the closest available Android settings page or the main Settings app.
+- VELOCITY-specific entries are limited to app permissions, accessibility, call diagnostics and offline model library. No AI profile selector is shown.
+- Latest replacement implementation commit: `9ee6c6ce7e8108afaea783efd431a80241585beb`.
+- Pending: verify exact-head CI, resolve compile/test failures, inspect on-device layout and deep links. This page is not merged into `main` and has not been phone-tested.
