@@ -381,3 +381,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Created `feature/shared-device-control-main-sync` directly from the updated `main` and ported the exact 20 changed files from the tested PR #15 branch. This preserves the merged PR #14 source and progress entry while applying the shared device-control changes on top of current main.
 - Verified the new branch is strictly ahead of `main` by 20 commits and is not behind it; no divergent main commits remain.
 - The ported Android source is byte-for-byte from the previously tested PR #15 head; a fresh CI run on the replacement PR is still required before merging.
+
+
+### Replacement shared device-control PR opened (2026-12-21)
+- Opened PR #17 from `feature/shared-device-control-main-sync` to `main` because PR #15 became non-mergeable after PR #14's merge-log update touched the same progress file.
+- PR #17 is based directly on current `main`; GitHub reports it mergeable and the branch is not behind.
+- New exact-head Android workflow run `50791443871` is queued for PR #17 head `bc2338394dfe51e88dd0aed552f8863e92dd99b3`.
+- The original PR #15 remains open temporarily as a fallback until the replacement PR's exact-head CI completes.
