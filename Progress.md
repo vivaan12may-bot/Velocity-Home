@@ -125,3 +125,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Wired the action into the shared Jarvis execution dispatcher. It checks the active profile against the shared CALENDAR_READ capability and checks Android READ_CALENDAR permission before querying the provider.
 - Calendar results are formatted locally on-device (up to 20 upcoming events); no event content is sent to an online model.
 - Added parser unit tests for the supported command forms. Calendar event creation remains a separate pending integration because it needs an explicit confirmation flow before the provider insert.
+
+
+### Reviewable email draft action (2026-12-21)
+- Added a deterministic command for preparing an email draft to a specified email address with an explicit subject and body.
+- Wired it to Android's mailto composer through ACTION_SENDTO. VELOCITY opens the user's configured mail app with the fields prefilled and explicitly reports that it has not sent the email; the user reviews and sends it manually.
+- Enforced the shared MAIL_DRAFT capability for the active profile and added a parser test.
+- This is draft handoff only, not inbox reading/search, OAuth integration, or automatic sending.
