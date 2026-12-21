@@ -347,3 +347,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Added the shared profile check before launching a named installed app and before accessibility-service global navigation/scroll actions. Unknown profile IDs now fail closed on these paths too.
 - Stop/cancel remains exempt from interaction permissions so a running task can always be stopped.
 - This is a policy consistency fix; Android permission and app-level boundaries still apply. Exact-head CI and phone validation are required.
+
+
+### Preserve screen-vision implementation while syncing navigation policy (2026-12-21)
+- A branch-tree verification caught that the first parent-to-child sync had replaced the screen-vision `WatcherService` with the parent accessibility-only version.
+- Restored the screen-vision implementation from its verified pre-sync commit, preserving on-device ML Kit OCR and OCR text-line fallback, then reapplied the shared APP_NAVIGATION gate to Back, Home and Scroll.
+- The child branch retains the parent's calendar read reliability fix in `DeviceCalendar.kt` and `Jarvis.kt`; this Progress entry records the corrected screen-vision tree state.
+- Fresh exact-head CI is required; do not treat the prior child CI result as validation of this repaired tree.
