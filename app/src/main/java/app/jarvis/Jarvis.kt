@@ -726,17 +726,17 @@ class Jarvis(context: Context) {
             return "Contact access is not available to the active profile, sir."
         }
         return try {
-        ctx.startActivity(Intent(ctx, ContactActionActivity::class.java)
-            .putExtra(ContactActionActivity.EXTRA_MODE, mode)
-            .putExtra(ContactActionActivity.EXTRA_NAME, name)
-            .putExtra(ContactActionActivity.EXTRA_MESSAGE, message)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        null
-    } catch (_: ActivityNotFoundException) {
-        "I could not open the contact chooser, sir."
-    } catch (_: SecurityException) {
-        "Android did not allow contact lookup, sir."
-    }
+            ctx.startActivity(Intent(ctx, ContactActionActivity::class.java)
+                .putExtra(ContactActionActivity.EXTRA_MODE, mode)
+                .putExtra(ContactActionActivity.EXTRA_NAME, name)
+                .putExtra(ContactActionActivity.EXTRA_MESSAGE, message)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            null
+        } catch (_: ActivityNotFoundException) {
+            "I could not open the contact chooser, sir."
+        } catch (_: SecurityException) {
+            "Android did not allow contact lookup, sir."
+        }
     }
 
     private fun setAlarm(a: Action.SetAlarm): String? {
