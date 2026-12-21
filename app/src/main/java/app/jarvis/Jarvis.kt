@@ -447,6 +447,29 @@ class Jarvis(context: Context) {
                 "I couldn't find a browser to open, sir."
             }
         }
+        is Action.OpenWebLink -> {
+            if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, DeviceCapability.BROWSER_ACCESS)) {
+                "Browser access is not available to the active profile, sir."
+            } else try {
+                val link = Uri.parse(a.url)
+                val host = link.host?.lowercase(Locale.ROOT).orEmpty()
+                val approved = host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtu.be" ||
+                    host == "instagram.com" || host.endsWith(".instagram.com") ||
+                    host == "instagr.am" || host.endsWith(".instagr.am")
+                if (link.scheme != "https" || link.userInfo != null || !approved) {
+                    "I only open HTTPS links from YouTube and Instagram through this command, sir."
+                } else if (Intent(Intent.ACTION_VIEW, link).resolveActivity(ctx.packageManager) == null) {
+                    "I couldn't find an app or browser to open that link, sir."
+                } else {
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    null
+                }
+            } catch (_: ActivityNotFoundException) {
+                "I couldn't find an app or browser to open that link, sir."
+            } catch (_: SecurityException) {
+                "Android did not allow that link to open, sir."
+            }
+        }
         is Action.DraftEmail -> {
             if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, DeviceCapability.MAIL_DRAFT)) {
                 "Email drafting is not available to the active profile, sir."
