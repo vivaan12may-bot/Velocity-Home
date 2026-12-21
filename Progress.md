@@ -106,3 +106,13 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - The parser creates `Action.AppTask` with the recipient and exact dictated message preserved in the goal; the existing app-task engine remains responsible for screen-aware navigation and draft-only typing.
 - Added unit tests for colon and “saying” forms, including preservation of the final question mark, and retained the simple app-launch test.
 - Pending: run Android unit tests and debug APK CI on this fix, inspect the workflow result, then phone-test Instagram accessibility navigation. This is not yet confirmed working on-device.
+
+### Shared device-control foundation for all six AI profiles (2026-12-21)
+- Started branch `feature/shared-device-control-all-profiles` from the compound-command routing fix branch, preserving that fix in the proposed stack.
+- Added `DeviceCapabilityPolicy`: JARVIS, ULTRON, FRIDAY, EDITH, AVA and VISION share the same capability contract; their specialities affect reasoning/model selection, not device access.
+- The shared contract currently names screen reading, app navigation/interactions, browser access, mail read/draft, calendar read/create, contacts, notifications and media controls.
+- Added an execution-policy hook in `WatcherService` so app-task screen reading and interaction are checked against the shared profile policy.
+- Added unit tests covering all six profiles, all declared capabilities, rejection of unknown profiles and confirmation requirements for consequential operations.
+- Important: this is the shared access-policy foundation, not proof that every integration is implemented. Mail/calendar providers, OAuth-backed email access, browser workflows, runtime permission onboarding and per-app adapters remain to be built and verified. Android still enforces platform permissions and app-level restrictions.
+- PR #14 compound-command routing fix has a successful Android CI run `50746773347` for head `9a9fd96dde00f645f023e23851b2c2147503af1b`; it remains unmerged pending the wider device-control work and phone validation.
+- Pending for this branch: Android unit tests/debug APK CI, code review, then implement and test concrete service adapters before claiming full device control.
