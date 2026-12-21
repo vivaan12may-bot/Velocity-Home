@@ -49,7 +49,7 @@ sealed class Action {
     /** A bounded, screen-aware task in an installed app; never sends or publishes. */
     data class AppTask(val appName: String, val goal: String) : Action()
     /** Reads upcoming events from the Android Calendar provider after permission is granted. */
-    data object ReadCalendar : Action()
+    data class ReadCalendar(val range: String = "upcoming") : Action()
     /** Opens the installed default email app; visible content is read separately on explicit request. */
     data object OpenEmailInbox : Action()
     data class CreateCalendarEvent(val title: String, val date: String, val startTime: String, val endTime: String, val location: String = "") : Action()
@@ -379,7 +379,15 @@ fun parseCommand(spoken: String, today: LocalDate = LocalDate.now(), now: LocalD
     REMIND_REMOVE.find(n)?.let { return parseReminder(text, today, now) }
     if (Regex("""\balarm\b|\bwake\s+me\b""").containsMatchIn(n)) return parseAlarm(n)
     if (PLAN_TOMORROW.containsMatchIn(n)) return Action.PlanTomorrow
-    if (Regex("""^(?:what(?:'s| is) on my calendar|show (?:me )?(?:my )?calendar|what (?:events|appointments) do i have(?: today| tomorrow| this week)?|list my upcoming events)$""").matches(n)) return Action.ReadCalendar
+    if (Regex("""^(?:what(?:'s| is) on my calendar|show (?:me )?(?:my )?calendar|what (?:events|appointments) do i have(?: today| tomorrow| this week)?|list my upcoming events)$""").matches(n)) {
+        val range = when {
+            n.endsWith(" tomorrow") -> "tomorrow"
+            n.endsWith(" today") -> "today"
+            n.endsWith(" this week") -> "this_week"
+            else -> "upcoming"
+        }
+        return Action.ReadCalendar(range)
+    }
     CREATE_CALENDAR_EVENT.find(text)?.let { match ->
         val title = match.groupValues[1].trim().trim('"', '\'')
         val date = match.groupValues[2]
@@ -585,7 +593,12 @@ fun confirmation(a: Action): String = when (a) {
     is Action.SetSchedule -> "I have written the hourly plan, sir."
     is Action.OpenApp -> "Opening ${a.name}, sir."
     is Action.AppTask -> "Opening ${a.appName} and working through the requested steps. I will stop before sending or publishing anything."
-    Action.ReadCalendar -> "Checking your upcoming calendar events, sir."
+    is Action.ReadCalendar -> when (a.range) {
+        "today" -> "Checking today's calendar events, sir."
+        "tomorrow" -> "Checking tomorrow's calendar events, sir."
+        "this_week" -> "Checking this week's calendar events, sir."
+        else -> "Checking your upcoming calendar events, sir."
+    }
     Action.OpenEmailInbox -> "Opening your email app. I can read only the visible inbox screen when you explicitly ask me to read the screen, sir."
     is Action.CreateCalendarEvent -> "Opening a calendar event draft for ${a.title} on ${a.date}. Review it and tap Save yourself, sir."
     is Action.DraftEmail -> "Opening a reviewable email draft for ${a.address}; it will not be sent automatically, sir."
