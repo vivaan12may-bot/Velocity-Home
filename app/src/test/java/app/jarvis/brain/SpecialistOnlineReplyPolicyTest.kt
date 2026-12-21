@@ -34,4 +34,35 @@ class SpecialistOnlineReplyPolicyTest {
         assertNull(SpecialistOnlineReplyPolicy.accept("ava", OnlineBrainReply("ERROR: provider failed", expected)))
         assertNull(SpecialistOnlineReplyPolicy.accept("ava", null))
     }
+
+    @Test
+    fun usesTheSameSpecialistsOfflineReplyWhenOnlineReplyIsMissingOrInvalid() {
+        val offline = "Offline specialist result"
+        val wrongModel = SpecialistModelRegistry.forProfile("ultron").onlineModelId
+        assertEquals(
+            offline,
+            SpecialistOnlineReplyPolicy.selectReplyText(
+                "friday",
+                OnlineBrainReply("Wrong online result", wrongModel),
+                offline
+            )
+        )
+        assertEquals(
+            offline,
+            SpecialistOnlineReplyPolicy.selectReplyText("friday", null, offline)
+        )
+    }
+
+    @Test
+    fun prefersTheVerifiedOnlineReplyForTheSameSpecialist() {
+        val model = SpecialistModelRegistry.forProfile("edith").onlineModelId
+        assertEquals(
+            "Verified online result",
+            SpecialistOnlineReplyPolicy.selectReplyText(
+                "edith",
+                OnlineBrainReply("Verified online result", model),
+                "Offline result"
+            )
+        )
+    }
 }
