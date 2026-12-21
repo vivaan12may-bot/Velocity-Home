@@ -397,3 +397,9 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Refreshed PR #15's validation record to cite that exact-head run.
 - PR #16's latest branch commit is `b80a428b8fc7ef8a0cb7db478e666bed5e4dcf1d`; the latest code/test commit is covered by run `50789153761`, which is still running through unit tests and APK build.
 - Refreshed PR #16's validation record without claiming a pass before the workflow completes.
+
+
+### Clarify PR #16 validation commit (2026-12-21)
+- Updated PR #16's validation section to identify the exact source/test commit covered by run `50789153761` and distinguish later progress-only commits.
+- This avoids describing a documentation-only branch update as if it had changed the Android source under test.
+- Run `50789153761` was still in the Android unit-test/debug-APK step at the last check.
