@@ -8,6 +8,13 @@ import java.time.LocalDateTime
 class CommandsTest {
     private fun alarm(h: Int, m: Int = 0, tomorrow: Boolean = false) = Action.SetAlarm(h, m, tomorrow)
 
+    @Test fun emailDraftCommandsOpenAReviewableDraftAction() {
+        assertEquals(
+            Action.DraftEmail("alex@example.com", "Project update", "The build is ready."),
+            parseCommand("draft email to alex@example.com subject Project update body The build is ready.")
+        )
+    }
+
     @Test fun calendarReadCommandsBecomeSharedCalendarActions() {
         assertEquals(Action.ReadCalendar, parseCommand("Jarvis, what's on my calendar?"))
         assertEquals(Action.ReadCalendar, parseCommand("show my calendar"))
