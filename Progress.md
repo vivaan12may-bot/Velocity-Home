@@ -485,3 +485,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Corrected **Navigation & gestures** so it no longer incorrectly opens the Home app chooser; it now tries the system navigation settings action and falls back to Android Settings when unavailable.
 - Updated in `feature/professional-settings-page`; commit: `5f1e0e1d8efa9fd97231ec22c513d64572a9e4f3`.
 - Android CI and on-device behavior still need verification. No phone testing is claimed.
+
+
+## 2026-12-21 — Make Home screen a top-level Settings category
+- Corrected the Home screen placement: it is now its own top-level Settings section, not nested under Apps.
+- The Home screen row opens Android's default Home app / launcher selection settings where supported.
+- Commit: `7f7d664ad9aea25b6ca9122edf56f21f01020bea`.
+- CI and device verification remain pending; no phone testing is claimed.
