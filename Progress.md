@@ -188,3 +188,14 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - The row and its status helper are now represented as normal Kotlin statements; no change to permission behaviour.
 - Fix commit: `253916989aefd217a0425ca54dc1a951ff7d307a`.
 - CI must validate this correction before the settings change is considered build-verified.
+
+
+### Email inbox foreground handoff (2026-12-21)
+- Added an explicit `open email inbox` / `show my mail inbox` / `check my email` command and a dedicated action.
+- The action checks the shared `MAIL_READ` capability, then opens Android's installed email app through `CATEGORY_APP_EMAIL`. It does not request Gmail OAuth scopes, scrape provider databases, or access hidden mail.
+- The user can then explicitly say `read screen`; the existing AccessibilityService returns only visible, non-editable, non-password screen text and keeps it on-device. This supports visible inbox content only and depends on the mail app's accessibility tree.
+- Added parser tests for the supported inbox-opening phrases.
+- Implementation commits: `ff0fe734` (action/parser), `44ca31cf` (dispatcher), `596bfd95` (tests).
+- Kotlin source formatting corrections: `98313906`, `1071ca7b`, and `8202820a`. These fixed escaped newline characters introduced in the action/parser/confirmation insertions; CI must validate the final source.
+- This is a safe foreground inbox handoff, not full Gmail API/OAuth integration, background inbox sync, attachment access, or provider-independent mail search. Those remain unimplemented.
+- Pending: exact-head Android unit tests and APK build; then test with an installed email app and verify the screen-reading boundary on-device.
