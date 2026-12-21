@@ -8,6 +8,61 @@ import java.time.LocalDateTime
 class CommandsTest {
     private fun alarm(h: Int, m: Int = 0, tomorrow: Boolean = false) = Action.SetAlarm(h, m, tomorrow)
 
+    @Test fun browserSearchCommandsBecomeBrowserActions() {
+        assertEquals(Action.BrowserSearch("Android calendar provider"), parseCommand("search the web for Android calendar provider"))
+        assertEquals(Action.BrowserSearch("Kotlin documentation"), parseCommand("google Kotlin documentation"))
+    }
+
+    @Test fun emailDraftCommandsOpenAReviewableDraftAction() {
+        assertEquals(
+            Action.DraftEmail("alex@example.com", "Project update", "The build is ready."),
+            parseCommand("draft email to alex@example.com subject Project update body The build is ready.")
+        )
+    }
+
+    @Test fun supportedYoutubeAndInstagramLinksOpenThroughAppLinks() {
+        assertEquals(
+            Action.OpenWebLink("https://youtu.be/abc123"),
+            parseCommand("open https://youtu.be/abc123")
+        )
+        assertEquals(
+            Action.OpenWebLink("https://www.instagram.com/reel/example"),
+            parseCommand("visit https://www.instagram.com/reel/example")
+        )
+        assertEquals(
+            Action.OpenWebLink("https://m.youtube.com/watch?v=abc123"),
+            parseCommand("go to https://m.youtube.com/watch?v=abc123")
+        )
+    }
+
+    @Test fun rejectsInsecureAndUnapprovedWebLinks() {
+        assertEquals(null, parseCommand("open http://youtube.com/watch?v=abc123"))
+        assertEquals(null, parseCommand("open https://example.com"))
+        assertEquals(null, parseCommand("open https://youtube.com.evil.example/video"))
+    }
+
+    @Test fun emailInboxCommandsOpenTheInstalledEmailApp() {
+        assertEquals(Action.OpenEmailInbox, parseCommand("open email inbox"))
+        assertEquals(Action.OpenEmailInbox, parseCommand("show my mail inbox"))
+        assertEquals(Action.OpenEmailInbox, parseCommand("check my email"))
+    }
+
+    @Test fun calendarReadCommandsBecomeSharedCalendarActions() {
+        assertEquals(Action.ReadCalendar("upcoming"), parseCommand("Jarvis, what's on my calendar?"))
+        assertEquals(Action.ReadCalendar("upcoming"), parseCommand("show my calendar"))
+        assertEquals(Action.ReadCalendar("tomorrow"), parseCommand("what events do I have tomorrow?"))
+        assertEquals(Action.ReadCalendar("today"), parseCommand("what events do I have today?"))
+        assertEquals(Action.ReadCalendar("this_week"), parseCommand("what appointments do I have this week?"))
+    }
+
+    @Test fun calendarCreateCommandsBecomeReviewableEventActions() {
+        assertEquals(
+            Action.CreateCalendarEvent("Project review", "2026-12-23", "14:00", "15:30", "Meeting room"),
+            parseCommand("create calendar event Project review on 2026-12-23 from 14:00 to 15:30 at Meeting room")
+        )
+        assertNull(parseCommand("create calendar event Project review on 2026-12-23 from 15:30 to 14:00"))
+        assertNull(parseCommand("create calendar event Project review on 2026-99-99 from 14:00 to 15:30"))
+    }
     @Test fun alarms() {
         assertEquals(alarm(8, 0, true), parseCommand("Set an alarm for 8 tomorrow"))
         assertEquals(alarm(8, 0, true), parseCommand("Jarvis, set an alarm for 8 tomorrow morning."))

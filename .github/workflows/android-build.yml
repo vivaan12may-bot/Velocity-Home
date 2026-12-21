@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - main
+      - feature/shared-device-control-all-profiles
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
@@ -57,6 +58,12 @@ jobs:
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
+
+      - name: Remove temporary llama.cpp checkout before checkout cleanup
+        if: always()
+        run: |
+          rm -rf third_party/llama.cpp
+          rmdir third_party 2>/dev/null || true
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

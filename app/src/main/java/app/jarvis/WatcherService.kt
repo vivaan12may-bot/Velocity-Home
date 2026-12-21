@@ -349,6 +349,10 @@ class WatcherService : AccessibilityService() {
 
     /** Launches an app, then repeatedly observes its UI and asks the offline brain for one safe next step. */
     private fun startAppTask(appName: String, goal: String): Boolean {
+        val profileId = runCatching { AIProfile.current(this).id }.getOrDefault("")
+        if (!DeviceCapabilityPolicy.canAccess(profileId, DeviceCapability.SCREEN_READ) ||
+            !DeviceCapabilityPolicy.canAccess(profileId, DeviceCapability.APP_INTERACTION)
+        ) return false
         if (appName.isBlank() || appName.length > 80 || goal.isBlank() || goal.length > 700) return false
         val query = normalize(appName).removeSuffix(" app").trim()
         val matches = runCatching {
@@ -388,17 +392,33 @@ class WatcherService : AccessibilityService() {
             return
         }
         val profileId = runCatching { AIProfile.current(this).id }.getOrDefault("jarvis")
+        if (!DeviceCapabilityPolicy.canAccess(profileId, DeviceCapability.SCREEN_READ) ||
+            !DeviceCapabilityPolicy.canAccess(profileId, DeviceCapability.APP_INTERACTION)
+        ) {
+            phoneTaskToken++
+            Live.line(ChatLine("jarvis", "caution", "This AI profile is not authorised by VELOCITY's shared device capability policy. No action was taken."), Store(this).activeChat().id)
+            return
+        }
         thread {
             val next = PhoneIntentInterpreter.nextAppStep(this, profileId, appLabel, goal, snapshot)
             main.post {
                 if (token != phoneTaskToken) return@post
                 when (next?.action) {
                     "tap" -> {
-                        if (tapVisibleLabel(next.target)) main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 650)
-                        else main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
+                        if (!AppTaskSafety.allows(next.target, snapshot)) {
+                            phoneTaskToken++
+                            Live.line(ChatLine("jarvis", "caution", "I stopped because this screen may involve a sensitive account, credential, payment, or consequential action. Please review it manually."), Store(this).activeChat().id)
+                        } else if (tapVisibleLabel(next.target)) {
+                            main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 650)
+                        } else {
+                            main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
+                        }
                     }
                     "type" -> {
-                        if (typeIntoFocusedField(next.text)) {
+                        if (!AppTaskSafety.allowsTyping(snapshot)) {
+                            phoneTaskToken++
+                            Live.line(ChatLine("jarvis", "caution", "I stopped because this screen may contain sensitive account or credential information. No text was entered."), Store(this).activeChat().id)
+                        } else if (typeIntoFocusedField(next.text)) {
                             if (next.purpose == "search") {
                                 main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 650)
                             } else {
@@ -441,8 +461,10 @@ class WatcherService : AccessibilityService() {
     /** Tap one uniquely named visible control; sensitive action labels are deliberately refused. */
     private fun tapVisibleLabel(label: String): Boolean {
         val root = rootInActiveWindow ?: return false
-        val blocked = Regex("""\b(send|submit|delete|remove|buy|purchase|pay|transfer|confirm|share|post|publish|call|place order|subscribe)\b""", RegexOption.IGNORE_CASE)
-        if (blocked.containsMatchIn(label)) return false
+        // Apply the same sensitive-screen policy to direct user-invoked taps and
+        // model-planned taps. A harmless label such as Continue is not safe on a
+        // payment, authentication, or other consequential screen.
+        if (!AppTaskSafety.allows(label, visibleScreenText(root))) return false
         val wanted = normalize(label).trim()
         if (wanted.isBlank()) return false
         val matches = mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
@@ -463,6 +485,23 @@ class WatcherService : AccessibilityService() {
             target = node.parent
         }
         return false
+    }
+
+    /** Bounded local text snapshot shared by direct and model-planned action safety checks. */
+    private fun visibleScreenText(root: android.view.accessibility.AccessibilityNodeInfo): String {
+        val output = StringBuilder()
+        val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty() && output.length < 3_500) {
+            val node = queue.removeFirst()
+            listOfNotNull(node.text?.toString(), node.contentDescription?.toString(), node.hintText?.toString())
+                .filter { it.isNotBlank() }
+                .forEach { value ->
+                    if (output.length < 3_500) output.append(value).append('\n')
+                }
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
+        }
+        return output.toString().take(3_500)
     }
 
     /** Opens an indexed visible YouTube result only when video-card metadata can be identified. */
@@ -534,6 +573,7 @@ class WatcherService : AccessibilityService() {
         val sensitiveTarget = Regex("""\b(send|submit|post|publish|buy|purchase|delete|remove|call|share|pay|transfer|confirm)\b""").containsMatchIn(target)
         if (target.isBlank() || sensitiveTarget || value.isBlank() || value.length > 500 || !tapVisibleLabel(label)) return false
         val root = rootInActiveWindow ?: return false
+        if (!AppTaskSafety.allowsTyping(visibleScreenText(root))) return false
         val node = focusedEditableField(root) ?: return false
         val args = android.os.Bundle().apply {
             putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
@@ -545,6 +585,7 @@ class WatcherService : AccessibilityService() {
     private fun typeIntoFocusedField(value: String): Boolean {
         if (value.isBlank() || value.length > 500) return false
         val root = rootInActiveWindow ?: return false
+        if (!AppTaskSafety.allowsTyping(visibleScreenText(root))) return false
         val node = focusedEditableField(root) ?: return false
         val args = android.os.Bundle().apply {
             putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
@@ -636,17 +677,29 @@ class WatcherService : AccessibilityService() {
         /** Screen text stays on-device and is returned only after an explicit user command. */
         fun readVisibleScreen(): String? {
             val service = active ?: return null
-            if (Looper.myLooper() == Looper.getMainLooper()) return service.visibleScreenText()
+            fun readIfAllowed(): String? {
+                val profileId = runCatching { AIProfile.current(service).id }.getOrDefault("")
+                if (!DeviceCapabilityPolicy.canAccess(profileId, DeviceCapability.SCREEN_READ)) return null
+                return service.visibleScreenText()
+            }
+            if (Looper.myLooper() == Looper.getMainLooper()) return readIfAllowed()
             val latch = CountDownLatch(1)
             var result: String? = null
-            service.main.post { result = service.visibleScreenText(); latch.countDown() }
+            service.main.post { result = readIfAllowed(); latch.countDown() }
             return runCatching { if (latch.await(2, TimeUnit.SECONDS)) result else null }.getOrNull()
         }
 
         /** Explicit label taps and focused-field typing stay on the device. */
         fun runUiAction(action: Action): Boolean {
             val service = active ?: return false
-            fun execute(): Boolean = when (action) {
+            fun execute(): Boolean {
+                if (action != Action.StopPhoneControl) {
+                    val profileId = runCatching { AIProfile.current(service).id }.getOrDefault("")
+                    if (!DeviceCapabilityPolicy.canAccess(profileId, DeviceCapability.SCREEN_READ) ||
+                        !DeviceCapabilityPolicy.canAccess(profileId, DeviceCapability.APP_INTERACTION)
+                    ) return false
+                }
+                return when (action) {
                 is Action.TapText -> service.tapVisibleLabel(action.label)
                 is Action.TapAndType -> service.tapAndType(action.label, action.text)
                 is Action.TypeText -> service.typeIntoFocusedField(action.text)
@@ -656,6 +709,7 @@ class WatcherService : AccessibilityService() {
                 is Action.AppTask -> service.startAppTask(action.appName, action.goal)
                 Action.StopPhoneControl -> service.cancelPhoneTask()
                 else -> false
+                }
             }
             if (Looper.myLooper() == Looper.getMainLooper()) return execute()
             val latch = CountDownLatch(1)
@@ -667,7 +721,10 @@ class WatcherService : AccessibilityService() {
         /** User-invoked navigation only; Android still owns protected/system UI boundaries. */
         fun runPhoneControl(action: Action): Boolean {
             val service = active ?: return false
-            fun execute(): Boolean = when (action) {
+            fun execute(): Boolean {
+                val profileId = runCatching { AIProfile.current(service).id }.getOrDefault("")
+                if (!DeviceCapabilityPolicy.canAccess(profileId, DeviceCapability.APP_NAVIGATION)) return false
+                return when (action) {
                 Action.GoBack -> service.performGlobalAction(GLOBAL_ACTION_BACK)
                 Action.GoHome -> service.performGlobalAction(GLOBAL_ACTION_HOME)
                 is Action.Scroll -> {
@@ -683,6 +740,7 @@ class WatcherService : AccessibilityService() {
                     )
                 }
                 else -> false
+                }
             }
             if (Looper.myLooper() == Looper.getMainLooper()) return execute()
             val latch = CountDownLatch(1)

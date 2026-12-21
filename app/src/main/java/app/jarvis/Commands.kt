@@ -48,6 +48,17 @@ sealed class Action {
     data class OpenApp(val name: String) : Action()
     /** A bounded, screen-aware task in an installed app; never sends or publishes. */
     data class AppTask(val appName: String, val goal: String) : Action()
+    /** Reads upcoming events from the Android Calendar provider after permission is granted. */
+    data class ReadCalendar(val range: String = "upcoming") : Action()
+    /** Opens the installed default email app; visible content is read separately on explicit request. */
+    data object OpenEmailInbox : Action()
+    data class CreateCalendarEvent(val title: String, val date: String, val startTime: String, val endTime: String, val location: String = "") : Action()
+    /** Opens a mail composer with a prepared draft; sending remains a user action. */
+    data class DraftEmail(val address: String, val subject: String, val body: String) : Action()
+    /** Opens a web search in the user's browser; page interaction remains screen-aware. */
+    data class BrowserSearch(val query: String) : Action()
+    /** Opens a user-supplied HTTPS YouTube or Instagram link through Android App Links. */
+    data class OpenWebLink(val url: String) : Action()
     data object GoBack : Action()
     data object GoHome : Action()
     data class Scroll(val direction: String) : Action()
@@ -103,6 +114,11 @@ private val PHONE_TYPE = Regex("""^(?:type|enter|write)(?:\s+text)?(?:\s+|:\s*)(
 private val PHONE_SUBMIT_SEARCH = Regex("""^(?:submit|run) (?:the )?search$|^(?:search|go) now$""")
 private val PHONE_READ = Regex("""^(?:read|describe) (?:the )?(?:current )?screen$|^what is on screen$|^what am i looking at$""")
 private val PHONE_SCROLL = Regex("""^(?:scroll|swipe)\s+(up|down)(?:\s+(?:a\s+bit|please))?$""")
+private val CREATE_CALENDAR_EVENT = Regex("""^(?:create|add|schedule) (?:a )?calendar event (.+?) on (\d{4}-\d{2}-\d{2}) from (\d{1,2}:\d{2}) to (\d{1,2}:\d{2})(?: at (.+))?$""", RegexOption.IGNORE_CASE)
+private val BROWSER_SEARCH = Regex("""^(?:search (?:the )?web for|search (?:the )?browser for|google) (.{2,200})$""", RegexOption.IGNORE_CASE)
+private val OPEN_WEB_LINK = Regex("""^(?:open|visit|go to)\s+(https?://\S+|www\.\S+)$""", RegexOption.IGNORE_CASE)
+private val OPEN_EMAIL_INBOX = Regex("""^(?:open|show) (?:my )?(?:email inbox|mail inbox|email app|mail app)$|^check my email$""", RegexOption.IGNORE_CASE)
+private val DRAFT_EMAIL = Regex("""^draft (?:an )?email to ([a-z0-9.!#$%&'*+/=?^_{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}) subject (.{1,160}?) body (.{1,2000})$""", RegexOption.IGNORE_CASE)
 private val OPEN_APP = Regex("""^(?:please\s+)?(?:open|launch|start|switch\s+to)\s+(?:the\s+)?(.+?)(?:\s+app)?$""")
 private val OPEN_APP_MESSAGE_TASK = Regex(
     """^(?:please\s+)?(?:open|launch|start|switch\s+to)\s+(?:the\s+)?(.+?)\s+and\s+(?:message|dm)\s+(.+?)\s*(?::|\b(?:saying|with message)\b)\s*(.+)$""",
@@ -354,12 +370,68 @@ private fun cutCommand(text: String, match: MatchResult, group: Int): String =
     text.substring(match.groups[group]!!.range).trim().replace(Regex("\\s+app$", RegexOption.IGNORE_CASE), "").trim()
 
 fun parseCommand(spoken: String, today: LocalDate = LocalDate.now(), now: LocalDateTime? = null): Action? {
-    val text = withoutWakeWord(spoken).trimEnd('.', '!', '?', ',', ' ')
+    // Keep the original utterance intact for payload extraction. The normalized command
+    // may trim sentence punctuation for matching, but dictated email bodies must retain it.
+    val rawText = withoutWakeWord(spoken).trim()
+    val text = rawText.trimEnd('.', '!', '?', ',', ' ')
     val n = normalize(text)
     if (asksReminder(n)) parseReminder(text, today, now)?.let { return it }
     REMIND_REMOVE.find(n)?.let { return parseReminder(text, today, now) }
     if (Regex("""\balarm\b|\bwake\s+me\b""").containsMatchIn(n)) return parseAlarm(n)
     if (PLAN_TOMORROW.containsMatchIn(n)) return Action.PlanTomorrow
+    if (Regex("""^(?:what(?:'s| is) on my calendar|show (?:me )?(?:my )?calendar|what (?:events|appointments) do i have(?: today| tomorrow| this week)?|list my upcoming events)$""").matches(n)) {
+        val range = when {
+            n.endsWith(" tomorrow") -> "tomorrow"
+            n.endsWith(" today") -> "today"
+            n.endsWith(" this week") -> "this_week"
+            else -> "upcoming"
+        }
+        return Action.ReadCalendar(range)
+    }
+    CREATE_CALENDAR_EVENT.find(text)?.let { match ->
+        val title = match.groupValues[1].trim().trim('"', '\'')
+        val date = match.groupValues[2]
+        val start = match.groupValues[3]
+        val end = match.groupValues[4]
+        val location = match.groupValues.getOrNull(5).orEmpty().trim()
+        val valid = runCatching {
+            java.time.LocalDate.parse(date)
+            val from = LocalTime.parse(start)
+            val until = LocalTime.parse(end)
+            until.isAfter(from)
+        }.getOrDefault(false)
+        if (title.isNotBlank() && title.length <= 200 && location.length <= 300 && valid) {
+            return Action.CreateCalendarEvent(title, date, start, end, location)
+        }
+    }
+    OPEN_WEB_LINK.find(text)?.let { match ->
+        val supplied = cutCommand(text, match, 1).trim().trimEnd('.', ',', '!', '?')
+        val candidate = if (supplied.startsWith("www.", ignoreCase = true)) "https://$supplied" else supplied
+        val uri = runCatching { java.net.URI(candidate) }.getOrNull()
+        val host = uri?.host?.lowercase(java.util.Locale.ROOT)
+        val approvedHost = host != null && (
+            host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtu.be" ||
+                host == "instagram.com" || host.endsWith(".instagram.com") ||
+                host == "instagr.am" || host.endsWith(".instagr.am")
+            )
+        if (uri != null && uri.scheme.equals("https", ignoreCase = true) &&
+            uri.userInfo == null && (uri.port == -1 || uri.port == 443) && approvedHost
+        ) {
+            return Action.OpenWebLink(uri.toASCIIString())
+        }
+        return null
+    }
+    BROWSER_SEARCH.find(n)?.let { match ->
+        val query = cutCommand(text, match, 1).trim()
+        if (query.isNotBlank() && query.length <= 200) return Action.BrowserSearch(query)
+    }
+    if (OPEN_EMAIL_INBOX.matches(n)) return Action.OpenEmailInbox
+    DRAFT_EMAIL.find(normalize(rawText))?.let { match ->
+        val address = match.groupValues[1].trim()
+        val subject = cutCommand(rawText, match, 2).trim()
+        val body = cutCommand(rawText, match, 3).trim()
+        if (address.length <= 254 && subject.isNotBlank() && body.isNotBlank()) return Action.DraftEmail(address, subject, body)
+    }
     PHONE_CALL_NUMBER.find(n)?.let { m ->
         val number = m.groupValues[1].filter { it.isDigit() || it == '+' }
         val digits = number.count { it.isDigit() }
@@ -521,6 +593,17 @@ fun confirmation(a: Action): String = when (a) {
     is Action.SetSchedule -> "I have written the hourly plan, sir."
     is Action.OpenApp -> "Opening ${a.name}, sir."
     is Action.AppTask -> "Opening ${a.appName} and working through the requested steps. I will stop before sending or publishing anything."
+    is Action.ReadCalendar -> when (a.range) {
+        "today" -> "Checking today's calendar events, sir."
+        "tomorrow" -> "Checking tomorrow's calendar events, sir."
+        "this_week" -> "Checking this week's calendar events, sir."
+        else -> "Checking your upcoming calendar events, sir."
+    }
+    Action.OpenEmailInbox -> "Opening your email app. I can read only the visible inbox screen when you explicitly ask me to read the screen, sir."
+    is Action.CreateCalendarEvent -> "Opening a calendar event draft for ${a.title} on ${a.date}. Review it and tap Save yourself, sir."
+    is Action.DraftEmail -> "Opening a reviewable email draft for ${a.address}; it will not be sent automatically, sir."
+    is Action.BrowserSearch -> "Searching the web for ${a.query}, sir."
+    is Action.OpenWebLink -> "Opening the supplied YouTube or Instagram link, sir."
     is Action.CallNumber -> "Opening the dialler for ${a.number}. Review the number and tap Call yourself, sir."
     is Action.MessageNumber -> "Opening the message composer for ${a.number}. Review the recipient and message, then tap Send yourself, sir."
     is Action.CallContact -> "Finding ${a.name} in your contacts, sir."

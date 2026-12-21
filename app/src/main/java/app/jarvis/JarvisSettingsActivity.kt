@@ -95,8 +95,14 @@ class JarvisSettingsActivity : Activity() {
         body.addView(row("Usage access", "Enable Screen Time statistics", cyan) {
             openSystem(Settings.ACTION_USAGE_ACCESS_SETTINGS)
         })
+        body.addView(row("Calendar access", "Allow all six AI profiles to read events; event creation opens a reviewable draft", cyan) {
+            requestCalendarPermissions()
+        })
         body.addView(row("Call status", "Live cellular call and JARVIS readiness", cyan) {
             startActivity(Intent(this, CallStatusActivity::class.java))
+        })
+        body.addView(row("Accessibility control", accessibilityStatus(), cyan) {
+            openSystem(Settings.ACTION_ACCESSIBILITY_SETTINGS)
         })
         body.addView(row("App permissions", "Microphone and other permissions", cyan) {
             openSystem(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName")
@@ -194,6 +200,54 @@ class JarvisSettingsActivity : Activity() {
             })
         }.onFailure {
             Toast.makeText(this, "That settings page isn't available on this device", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+
+    private fun accessibilityStatus(): String {
+        val service = android.content.ComponentName(this, WatcherService::class.java).flattenToString()
+        val enabled = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty().split(':').any { it.equals(service, ignoreCase = true) }
+        return if (enabled) {
+            "Enabled · screen reading and supported app controls are available"
+        } else {
+            "Not enabled · tap to open Android Accessibility Settings"
+        }
+    }
+
+    private fun requestCalendarPermissions() {
+        // Reading events needs READ_CALENDAR. Creating an event uses ACTION_INSERT,
+        // so Android's calendar app owns the save step and no WRITE_CALENDAR grant is needed.
+        val permissions = arrayOf(android.Manifest.permission.READ_CALENDAR)
+        val missing = permissions.filter {
+            checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) {
+            Toast.makeText(this, "Calendar access is already enabled", Toast.LENGTH_SHORT).show()
+        } else {
+            requestPermissions(missing.toTypedArray(), 4102)
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 4102) {
+            val readGranted = permissions.indices.any { index ->
+                permissions[index] == android.Manifest.permission.READ_CALENDAR &&
+                    grantResults.getOrNull(index) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            }
+            Toast.makeText(
+                this,
+                if (readGranted) "Calendar reading enabled. Event drafts can be reviewed and saved in your calendar app."
+                else "Calendar reading was not granted. You can enable it later in VELOCITY Settings; event drafts still open for review.",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 

@@ -55,11 +55,18 @@ internal object PhoneIntentInterpreter {
             append("\n<|im_end|>\n<|im_start|>assistant\n")
         }
 
-        val raw = runCatching {
-            val client = OpenRouterDirectClient(context)
-            if (client.hasCredential()) {
-                client.specialistChat(activeProfileId, prompt).text
-            } else {
+        // Automatic dual-brain routing applies to intent classification too:
+        // accept only this specialist's registered online model, otherwise fall back
+        // to the same specialist's offline weights instead of silently dropping intent.
+        val client = OpenRouterDirectClient(context)
+        val onlineReply = if (client.hasCredential()) {
+            runCatching { client.specialistChat(activeProfileId, prompt) }.getOrNull()
+        } else null
+        val raw = app.jarvis.brain.SpecialistOnlineReplyPolicy.selectReplyText(
+            profileId = activeProfileId,
+            onlineReply = onlineReply
+        ) {
+            runCatching {
                 app.jarvis.brain.LocalBrain.generate(
                     context = context,
                     prompt = prompt,
@@ -68,8 +75,8 @@ internal object PhoneIntentInterpreter {
                     temperature = 0.1f,
                     topP = 0.8f
                 )
-            }
-        }.getOrNull() ?: return Result()
+            }.getOrElse { "ERROR: ${it.message ?: it.javaClass.simpleName}" }
+        }
 
         if (raw.startsWith("ERROR:", ignoreCase = true)) return Result()
         val start = raw.indexOf('{')

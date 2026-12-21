@@ -8,9 +8,12 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.AlarmClock
+import android.provider.CalendarContract
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.Instant
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArraySet
@@ -426,8 +429,135 @@ class Jarvis(context: Context) {
         }
         Action.Listen -> if (VoiceService.current?.dictate() != null) null else "The microphone is off, sir. You can turn it on from the home screen."
         Action.ListenPlan -> if (VoiceService.current?.dictate(plan = true) != null) null else "The microphone is off, sir. You can turn it on from the home screen."
-        is Action.OpenApp -> openInstalledApp(a.name)
+        is Action.OpenApp -> {
+            if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, DeviceCapability.APP_NAVIGATION)) {
+                "App navigation is not available to the active profile, sir."
+            } else openInstalledApp(a.name)
+        }
         is Action.AppTask -> if (WatcherService.runUiAction(a)) null else "I could not start app control. Enable VELOCITY Accessibility in Android Settings and make sure the app is installed, sir."
+        is Action.BrowserSearch -> {
+            if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, DeviceCapability.BROWSER_ACCESS)) {
+                "Browser access is not available to the active profile, sir."
+            } else try {
+                val searchUri = Uri.Builder()
+                    .scheme("https")
+                    .authority("www.google.com")
+                    .path("/search")
+                    .appendQueryParameter("q", a.query)
+                    .build()
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, searchUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                null
+            } catch (_: ActivityNotFoundException) {
+                "I couldn't find a browser to open, sir."
+            }
+        }
+        is Action.OpenWebLink -> {
+            if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, DeviceCapability.BROWSER_ACCESS)) {
+                "Browser access is not available to the active profile, sir."
+            } else try {
+                val link = Uri.parse(a.url)
+                val host = link.host?.lowercase(Locale.ROOT).orEmpty()
+                val approved = host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtu.be" ||
+                    host == "instagram.com" || host.endsWith(".instagram.com") ||
+                    host == "instagr.am" || host.endsWith(".instagr.am")
+                if (!link.scheme.equals("https", ignoreCase = true) || link.userInfo != null ||
+                    (link.port != -1 && link.port != 443) || !approved) {
+                    "I only open HTTPS links from YouTube and Instagram through this command, sir."
+                } else if (Intent(Intent.ACTION_VIEW, link).resolveActivity(ctx.packageManager) == null) {
+                    "I couldn't find an app or browser to open that link, sir."
+                } else {
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    null
+                }
+            } catch (_: ActivityNotFoundException) {
+                "I couldn't find an app or browser to open that link, sir."
+            } catch (_: SecurityException) {
+                "Android did not allow that link to open, sir."
+            }
+        }
+        is Action.DraftEmail -> {
+            if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, DeviceCapability.MAIL_DRAFT)) {
+                "Email drafting is not available to the active profile, sir."
+            } else try {
+                ctx.startActivity(
+                    Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${a.address}"))
+                        .putExtra(Intent.EXTRA_SUBJECT, a.subject)
+                        .putExtra(Intent.EXTRA_TEXT, a.body)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                "I've prepared the email draft. Review the recipient, subject and message in your mail app; it has not been sent, sir."
+            } catch (_: ActivityNotFoundException) {
+                "I couldn't find a mail app to open, sir."
+            }
+        }
+        Action.OpenEmailInbox -> {
+            if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, DeviceCapability.MAIL_READ)) {
+                "Email access is not available to the active profile, sir."
+            } else try {
+                val emailIntent = Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_APP_EMAIL)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (emailIntent.resolveActivity(ctx.packageManager) == null) {
+                    "I couldn't find an installed email app, sir."
+                } else {
+                    ctx.startActivity(emailIntent)
+                    "I've opened your email app. Say \"read screen\" to read the visible inbox content locally. I cannot access hidden messages or attachments through this screen view, sir."
+                }
+            } catch (_: ActivityNotFoundException) {
+                "I couldn't find an installed email app, sir."
+            } catch (_: SecurityException) {
+                "Android did not allow the email app to open, sir."
+            }
+        }
+        is Action.CreateCalendarEvent -> {
+            if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, DeviceCapability.CALENDAR_CREATE)) {
+                "Calendar creation is not available to the active profile, sir."
+            } else try {
+                val date = LocalDate.parse(a.date)
+                val start = java.time.LocalTime.parse(a.startTime)
+                val end = java.time.LocalTime.parse(a.endTime)
+                val zone = ZoneId.systemDefault()
+                val beginMillis = date.atTime(start).atZone(zone).toInstant().toEpochMilli()
+                val endMillis = date.atTime(end).atZone(zone).toInstant().toEpochMilli()
+                ctx.startActivity(Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+                    .putExtra(CalendarContract.Events.TITLE, a.title)
+                    .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, beginMillis)
+                    .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endMillis)
+                    .putExtra(CalendarContract.Events.EVENT_LOCATION, a.location)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "The event draft is open. Review the details and tap Save in your calendar app, sir."
+            } catch (_: ActivityNotFoundException) {
+                "I couldn't find a calendar app to open, sir."
+            } catch (_: Exception) {
+                "I couldn't prepare that event. Please check the date and time, sir."
+            }
+        }
+        is Action.ReadCalendar -> {
+            if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, DeviceCapability.CALENDAR_READ)) {
+                "Calendar access is not available to the active profile, sir."
+            } else if (ctx.checkSelfPermission(android.Manifest.permission.READ_CALENDAR) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                "Calendar permission is needed. Enable it in VELOCITY Settings, then ask me again, sir."
+            } else {
+                val zone = ZoneId.systemDefault()
+                val today = LocalDate.now(zone)
+                val (from, until, heading) = when (a.range) {
+                    "today" -> Triple(today.atStartOfDay(zone).toInstant().toEpochMilli(), today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(), "today")
+                    "tomorrow" -> Triple(today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(), today.plusDays(2).atStartOfDay(zone).toInstant().toEpochMilli(), "tomorrow")
+                    "this_week" -> Triple(today.atStartOfDay(zone).toInstant().toEpochMilli(), today.plusDays(7).atStartOfDay(zone).toInstant().toEpochMilli(), "this week")
+                    else -> Triple(System.currentTimeMillis(), null, "upcoming")
+                }
+                val events = DeviceCalendar(ctx).upcomingEvents(fromMillis = from, untilMillis = until, limit = 20)
+                if (events == null) "I couldn't read your calendar. Check that Calendar access is still enabled and try again, sir."
+                else if (events.isEmpty()) "I couldn't find any $heading calendar events, sir." else {
+                    val formatter = DateTimeFormatter.ofPattern("EEE, d MMM · HH:mm", Locale.ENGLISH)
+                    "Your $heading calendar events:\n" + events.joinToString("\n") { event ->
+                        val start = Instant.ofEpochMilli(event.startMillis).atZone(zone).format(formatter)
+                        val end = Instant.ofEpochMilli(event.endMillis).atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH))
+                        "• $start–$end  ${event.title.ifBlank { "Untitled event" }}" + event.location.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+                    }
+                }
+            }
+        }
         is Action.CallNumber -> try {
             ctx.startActivity(
                 Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", a.number, null))
@@ -604,17 +734,22 @@ class Jarvis(context: Context) {
         }
     }
 
-    private fun startContactAction(mode: String, name: String, message: String?): String? = try {
-        ctx.startActivity(Intent(ctx, ContactActionActivity::class.java)
-            .putExtra(ContactActionActivity.EXTRA_MODE, mode)
-            .putExtra(ContactActionActivity.EXTRA_NAME, name)
-            .putExtra(ContactActionActivity.EXTRA_MESSAGE, message)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        null
-    } catch (_: ActivityNotFoundException) {
-        "I could not open the contact chooser, sir."
-    } catch (_: SecurityException) {
-        "Android did not allow contact lookup, sir."
+    private fun startContactAction(mode: String, name: String, message: String?): String? {
+        if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, DeviceCapability.CONTACTS_READ)) {
+            return "Contact access is not available to the active profile, sir."
+        }
+        return try {
+            ctx.startActivity(Intent(ctx, ContactActionActivity::class.java)
+                .putExtra(ContactActionActivity.EXTRA_MODE, mode)
+                .putExtra(ContactActionActivity.EXTRA_NAME, name)
+                .putExtra(ContactActionActivity.EXTRA_MESSAGE, message)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            null
+        } catch (_: ActivityNotFoundException) {
+            "I could not open the contact chooser, sir."
+        } catch (_: SecurityException) {
+            "Android did not allow contact lookup, sir."
+        }
     }
 
     private fun setAlarm(a: Action.SetAlarm): String? {
