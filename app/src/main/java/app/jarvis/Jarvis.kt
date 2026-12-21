@@ -508,8 +508,6 @@ class Jarvis(context: Context) {
         is Action.CreateCalendarEvent -> {
             if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, DeviceCapability.CALENDAR_CREATE)) {
                 "Calendar creation is not available to the active profile, sir."
-            } else if (ctx.checkSelfPermission(android.Manifest.permission.WRITE_CALENDAR) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                "Calendar write permission is needed. Enable Calendar access in VELOCITY Settings, then ask me again, sir."
             } else try {
                 val date = LocalDate.parse(a.date)
                 val start = java.time.LocalTime.parse(a.startTime)
