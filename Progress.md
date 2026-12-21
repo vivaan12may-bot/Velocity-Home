@@ -148,3 +148,11 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Static review confirms the compound Instagram-message parser appears once and is evaluated before the simple app-open parser. Parser tests cover both colon and “saying” forms.
 - Remaining implementation gaps: mail inbox read/search and OAuth integration; calendar event creation command plus explicit user-confirmation UI; broader messaging/contact and browser task integrations. The current email feature prepares a draft only, calendar reads upcoming events only, and browser search opens a browser query.
 - Do not merge PR #15 until the latest exact-head Android CI passes and the code review is complete. Phone testing remains required; Instagram has not been validated on the user's device.
+
+
+### Email draft punctuation regression fix (2026-12-21)
+- Latest PR #15 Android CI run `50753283581` completed with one failing unit test: `CommandsTest.emailDraftCommandsOpenAReviewableDraftAction`.
+- Root cause: the general command matcher trimmed terminal punctuation before extracting the dictated email body, dropping the final period from `The build is ready.`.
+- Fixed `parseCommand` to match against normalized text while extracting email subject/body from the original utterance, preserving punctuation exactly.
+- Fix commit: `0de0d2d3e3f09fb5534bb46432505f9fb5e8d18e`.
+- Pending: verify the new exact-head Android CI run, then continue reviewing remaining PR #15 integrations and update this checklist only from verified results.
