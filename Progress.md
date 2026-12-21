@@ -293,3 +293,11 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Change commits: `a1ef31539f4f880eca0dca677df2c81a4a22e548` (policy gate) and `0ea722e3dc5048c05b024cf76cd83021ad12d073` (formatting).
 - The previous exact-head PR #15 run `50764554788` passed unit tests, APK assembly, temporary-source cleanup and artifact upload for the earlier head. This contact-policy change is newer and still requires a fresh exact-head CI run.
 - Phone validation remains outstanding. Gmail OAuth/API integration and broader app-specific browser workflows are not implemented; do not describe them as complete.
+
+
+### Exact-head CI status and architecture documentation correction (2026-12-21)
+- Confirmed PR #15 run `50764554788` and PR #16 run `50764634896` both completed successfully, including Android unit tests, debug APK assembly, llama.cpp temporary-source cleanup, and artifact upload.
+- Corrected the dual-brain architecture document, which still referenced older in-progress run IDs and did not distinguish the later contact-policy change from the passing CI heads.
+- Newer parent head `1f364d14f09f83c82205e61dab1183bd7bc2adf2` includes the contact-policy guard and updated progress record. Its fresh Android CI run `50780182811` is in progress; no pass is claimed yet.
+- The screen-vision branch has been synchronized onto the latest parent tree with merge commit `84330afb337830e5bb312fcb2e138ed4797cdcd0`; it is two commits ahead and zero behind the parent. Its fresh exact-head CI is still to be confirmed.
+- Phone testing, live provider checks, model benchmarks, and the explicitly excluded call-takeover work remain separate from this CI result.
