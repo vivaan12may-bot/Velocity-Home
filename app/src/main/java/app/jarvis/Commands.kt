@@ -48,6 +48,8 @@ sealed class Action {
     data class OpenApp(val name: String) : Action()
     /** A bounded, screen-aware task in an installed app; never sends or publishes. */
     data class AppTask(val appName: String, val goal: String) : Action()
+    /** Reads upcoming events from the Android Calendar provider after permission is granted. */
+    data object ReadCalendar : Action()
     data object GoBack : Action()
     data object GoHome : Action()
     data class Scroll(val direction: String) : Action()
@@ -360,6 +362,7 @@ fun parseCommand(spoken: String, today: LocalDate = LocalDate.now(), now: LocalD
     REMIND_REMOVE.find(n)?.let { return parseReminder(text, today, now) }
     if (Regex("""\balarm\b|\bwake\s+me\b""").containsMatchIn(n)) return parseAlarm(n)
     if (PLAN_TOMORROW.containsMatchIn(n)) return Action.PlanTomorrow
+    if (Regex("""^(?:what(?:'s| is) on my calendar|show (?:me )?(?:my )?calendar|what (?:events|appointments) do i have(?: today| tomorrow| this week)?|list my upcoming events)$""").matches(n)) return Action.ReadCalendar
     PHONE_CALL_NUMBER.find(n)?.let { m ->
         val number = m.groupValues[1].filter { it.isDigit() || it == '+' }
         val digits = number.count { it.isDigit() }
