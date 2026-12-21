@@ -26,6 +26,14 @@ class CommandsTest {
         assertEquals(Action.ReadCalendar, parseCommand("what events do I have tomorrow?"))
     }
 
+    @Test fun calendarCreateCommandsBecomeReviewableEventActions() {
+        assertEquals(
+            Action.CreateCalendarEvent("Project review", "2026-12-23", "14:00", "15:30", "Meeting room"),
+            parseCommand("create calendar event Project review on 2026-12-23 from 14:00 to 15:30 at Meeting room")
+        )
+        assertNull(parseCommand("create calendar event Project review on 2026-12-23 from 15:30 to 14:00"))
+        assertNull(parseCommand("create calendar event Project review on 2026-99-99 from 14:00 to 15:30"))
+    }
     @Test fun alarms() {
         assertEquals(alarm(8, 0, true), parseCommand("Set an alarm for 8 tomorrow"))
         assertEquals(alarm(8, 0, true), parseCommand("Jarvis, set an alarm for 8 tomorrow morning."))
