@@ -1,8 +1,8 @@
 # VELOCITY — Project Progress
 
-Last updated: 2026-12-20
+Last updated: 2026-12-21
 Repository: https://github.com/vivaan12may-bot/Velocity-Home
-Current branch: `feature/shared-app-intelligence-engine`
+Current branch: `feature/shared-device-control-all-profiles`
 
 ## Current task: Shared app intelligence and UI automation
 
@@ -139,3 +139,12 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - The dispatcher enforces the shared BROWSER_ACCESS capability and opens an HTTPS search URL through Android ACTION_VIEW, handing navigation to the user's installed browser.
 - Existing screen-aware AppTask remains the multi-step website interaction path; this addition does not claim universal browser automation or bypass site sign-in/permission boundaries.
 - Added parser tests. Also added explicit success confirmations for the new calendar-read and email-draft actions; email drafts remain unsent until the user reviews and sends them.
+
+
+### CI compile fix and review checkpoint (2026-12-21)
+- The first full Android CI run for PR #15, run `50751770833`, reached Kotlin compilation and failed because `Jarvis.kt` imported `DateTimeFormatter` twice. The legacy gateway regression tests and Android setup steps passed; the APK upload was skipped because compilation failed.
+- Removed the duplicate import with a full-file replacement. Fix commit: `daf0e647c01fc2ca4cbecb1db939f44c3bb0b18a`.
+- The follow-up Android CI run `50753225380` is queued for the corrected branch head. Its result is not yet known.
+- Static review confirms the compound Instagram-message parser appears once and is evaluated before the simple app-open parser. Parser tests cover both colon and “saying” forms.
+- Remaining implementation gaps: mail inbox read/search and OAuth integration; calendar event creation command plus explicit user-confirmation UI; broader messaging/contact and browser task integrations. The current email feature prepares a draft only, calendar reads upcoming events only, and browser search opens a browser query.
+- Do not merge PR #15 until the latest exact-head Android CI passes and the code review is complete. Phone testing remains required; Instagram has not been validated on the user's device.
