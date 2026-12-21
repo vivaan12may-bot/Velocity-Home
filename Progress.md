@@ -462,3 +462,9 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Kept Android system permission grants under Android's control; VELOCITY only opens the relevant system page or requests the declared runtime permission.
 - Change commit: `eb07f34fc2ce2dc6881c097b78ab25b0b378deb1`.
 - Pending: inspect the full diff, run Android unit tests and debug APK CI against the exact branch head, fix any failures, then open/review a PR. No local build or phone UI validation has been performed for this change yet.
+
+
+### Settings implementation static review (2026-12-21)
+- Reviewed the settings-page diff and corrected the active-profile badge text colour reference before CI.
+- Latest settings branch head: `0bd8d2ccf3b9d31a7ba56d02a95530e03ff30f08`.
+- This is a source-level review only; Android compilation, automated tests and device rendering remain unverified.
