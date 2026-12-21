@@ -10,7 +10,7 @@ class DeviceCapabilityPolicyTest {
         val profiles = listOf("jarvis", "ultron", "friday", "edith", "ava", "vision")
         assertEquals(6, DeviceCapabilityPolicy.knownProfiles().size)
         profiles.forEach { profile ->
-            DeviceCapability.entries.forEach { capability ->
+            DeviceCapability.values().forEach { capability ->
                 assertTrue("$profile should access $capability", DeviceCapabilityPolicy.canAccess(profile, capability))
             }
         }
@@ -22,7 +22,7 @@ class DeviceCapabilityPolicyTest {
     }
 
     @Test fun consequentialOperationsAlwaysRequireConfirmation() {
-        DeviceOperation.entries.forEach {
+        DeviceOperation.values().forEach {
             assertTrue("$it must require user confirmation", DeviceCapabilityPolicy.requiresUserConfirmation(it))
         }
     }
