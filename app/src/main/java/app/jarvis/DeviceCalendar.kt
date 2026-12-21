@@ -43,7 +43,8 @@ class DeviceCalendar(private val context: Context) {
             CalendarContract.Events.EVENT_LOCATION,
             CalendarContract.Events.DESCRIPTION
         )
-        // Include events already in progress, not only events whose start is in the future.
+        // Include events already in progress and, for bounded ranges, only events
+        // that overlap the requested interval.
         val selection = if (untilMillis == null) {
             "${CalendarContract.Events.DTEND} >= ? AND ${CalendarContract.Events.DELETED} = 0"
         } else {
@@ -55,38 +56,43 @@ class DeviceCalendar(private val context: Context) {
             arrayOf(fromMillis.toString(), untilMillis.toString())
         }
 
-        return runCatching {
+        val cursor = try {
             context.contentResolver.query(
                 CalendarContract.Events.CONTENT_URI,
                 projection,
                 selection,
                 selectionArgs,
                 "${CalendarContract.Events.DTSTART} ASC"
-            )?.use { cursor ->
-                val idCol = cursor.getColumnIndexOrThrow(CalendarContract.Events._ID)
-                val titleCol = cursor.getColumnIndexOrThrow(CalendarContract.Events.TITLE)
-                val startCol = cursor.getColumnIndexOrThrow(CalendarContract.Events.DTSTART)
-                val endCol = cursor.getColumnIndexOrThrow(CalendarContract.Events.DTEND)
-                val locationCol = cursor.getColumnIndexOrThrow(CalendarContract.Events.EVENT_LOCATION)
-                val descriptionCol = cursor.getColumnIndexOrThrow(CalendarContract.Events.DESCRIPTION)
-                val safeLimit = limit.coerceIn(1, 100)
+            )
+        } catch (_: Exception) {
+            return null
+        } ?: return null
 
-                buildList {
-                    while (size < safeLimit && cursor.moveToNext()) {
-                        add(
-                            DeviceCalendarEvent(
-                                id = cursor.getLong(idCol),
-                                title = cursor.getString(titleCol).orEmpty(),
-                                startMillis = cursor.getLong(startCol),
-                                endMillis = cursor.getLong(endCol),
-                                location = cursor.getString(locationCol).orEmpty(),
-                                description = cursor.getString(descriptionCol).orEmpty()
-                            )
-                        )
-                    }
+        return try {
+            cursor.use { rows ->
+                val idCol = rows.getColumnIndexOrThrow(CalendarContract.Events._ID)
+                val titleCol = rows.getColumnIndexOrThrow(CalendarContract.Events.TITLE)
+                val startCol = rows.getColumnIndexOrThrow(CalendarContract.Events.DTSTART)
+                val endCol = rows.getColumnIndexOrThrow(CalendarContract.Events.DTEND)
+                val locationCol = rows.getColumnIndexOrThrow(CalendarContract.Events.EVENT_LOCATION)
+                val descriptionCol = rows.getColumnIndexOrThrow(CalendarContract.Events.DESCRIPTION)
+                val safeLimit = limit.coerceIn(1, 100)
+                val events = ArrayList<DeviceCalendarEvent>(safeLimit)
+                while (events.size < safeLimit && rows.moveToNext()) {
+                    events += DeviceCalendarEvent(
+                        id = rows.getLong(idCol),
+                        title = rows.getString(titleCol).orEmpty(),
+                        startMillis = rows.getLong(startCol),
+                        endMillis = rows.getLong(endCol),
+                        location = rows.getString(locationCol).orEmpty(),
+                        description = rows.getString(descriptionCol).orEmpty()
+                    )
                 }
-            } ?: return null
-        }.getOrNull()
+                events
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun createEvent(

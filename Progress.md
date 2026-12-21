@@ -354,3 +354,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - `ReadCalendar` now carries an explicit range; the provider query filters events by overlap with the requested local-day/week window, while generic calendar requests retain the upcoming-events behaviour.
 - Added parser tests for today, tomorrow, this week and generic upcoming requests.
 - Recurring-event expansion and actual provider behaviour still require phone validation; this change does not claim that recurring instances are fully surfaced.
+
+
+### Calendar query Kotlin inference correction (2026-12-21)
+- Exact-head CI exposed a Kotlin type-inference error in the nullable Calendar provider query implementation introduced during the read-failure/range correction.
+- Rewrote the full `DeviceCalendar.kt` adapter to use an explicitly typed nullable cursor and a concrete `ArrayList<DeviceCalendarEvent>` result inside `Cursor.use`, preserving provider-failure versus empty-result distinction, ongoing-event inclusion and date-range overlap filtering.
+- The failed runs `50786240681` (PR #15) and `50786365720` (PR #16) both failed at `:app:compileDebugKotlin` on this same adapter inference error; no unrelated failure was reported in their logs.
+- Fresh exact-head CI is required for both branches after this fix.
