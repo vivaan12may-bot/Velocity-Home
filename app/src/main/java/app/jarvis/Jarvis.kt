@@ -462,6 +462,25 @@ class Jarvis(context: Context) {
                 "I couldn't find a mail app to open, sir."
             }
         }
+        Action.OpenEmailInbox -> {
+            if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, DeviceCapability.MAIL_READ)) {
+                "Email access is not available to the active profile, sir."
+            } else try {
+                val emailIntent = Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_APP_EMAIL)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (emailIntent.resolveActivity(ctx.packageManager) == null) {
+                    "I couldn't find an installed email app, sir."
+                } else {
+                    ctx.startActivity(emailIntent)
+                    "I've opened your email app. Say \"read screen\" to read the visible inbox content locally. I cannot access hidden messages or attachments through this screen view, sir."
+                }
+            } catch (_: ActivityNotFoundException) {
+                "I couldn't find an installed email app, sir."
+            } catch (_: SecurityException) {
+                "Android did not allow the email app to open, sir."
+            }
+        }
         is Action.CreateCalendarEvent -> {
             if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, DeviceCapability.CALENDAR_CREATE)) {
                 "Calendar creation is not available to the active profile, sir."
