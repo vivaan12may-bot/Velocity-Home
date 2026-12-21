@@ -95,6 +95,9 @@ class JarvisSettingsActivity : Activity() {
         body.addView(row("Usage access", "Enable Screen Time statistics", cyan) {
             openSystem(Settings.ACTION_USAGE_ACCESS_SETTINGS)
         })
+        body.addView(row("Calendar access", "Allow all six AI profiles to read events and create confirmed events", cyan) {
+            requestCalendarPermissions()
+        })
         body.addView(row("Call status", "Live cellular call and JARVIS readiness", cyan) {
             startActivity(Intent(this, CallStatusActivity::class.java))
         })
@@ -194,6 +197,39 @@ class JarvisSettingsActivity : Activity() {
             })
         }.onFailure {
             Toast.makeText(this, "That settings page isn't available on this device", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+
+    private fun requestCalendarPermissions() {
+        val permissions = arrayOf(
+            android.Manifest.permission.READ_CALENDAR,
+            android.Manifest.permission.WRITE_CALENDAR
+        )
+        val missing = permissions.filter {
+            checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) {
+            Toast.makeText(this, "Calendar access is already enabled", Toast.LENGTH_SHORT).show()
+        } else {
+            requestPermissions(missing.toTypedArray(), 4102)
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 4102) {
+            val granted = grantResults.isNotEmpty() &&
+                grantResults.all { it == android.content.pm.PackageManager.PERMISSION_GRANTED }
+            Toast.makeText(
+                this,
+                if (granted) "Calendar access enabled for all VELOCITY profiles" else "Calendar access was not granted",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
