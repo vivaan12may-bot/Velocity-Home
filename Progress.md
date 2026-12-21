@@ -367,3 +367,12 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Confirmed user-facing event creation uses Android's reviewable `ACTION_INSERT` calendar composer; VELOCITY does not insert events directly into the Calendar provider.
 - Removed the unused direct-write adapter/result types and the unnecessary `WRITE_CALENDAR` manifest permission. Calendar reading still uses `READ_CALENDAR`; event drafts remain user-reviewed and user-saved in the calendar app.
 - This reduces unused privileged surface and aligns the manifest with the actual implementation. Exact-head CI is required.
+
+
+### OCR fallback safety parity review (2026-12-21)
+- Static review found that screenshot-derived OCR taps used only the OCR-specific text guard, while ordinary accessibility taps also used the broader shared `AppTaskSafety` policy.
+- Updated `OcrTapSafety` to apply both guards. OCR fallback now also refuses shared-policy cases such as sign-out labels and billing/security-settings screens, while retaining OCR-specific credential checks such as PIN.
+- Added unit tests for sign-out labels, billing screens and security-settings screens.
+- Code commits: `2b88e932f8b529219c49407d6dc9e0fbd1b7a28a` (shared safety enforcement) and `621ddfe35b31c5e3506f4fb6b638c080053a461d` (regression tests).
+- Previous exact-head Android CI for PR #16 passed on head `7fa2a38cdea8d1915d90bed85e9f608843bd814b` (run `50783796037`). The two new commits require fresh exact-head CI; no pass is claimed for them yet.
+- Phone testing remains outstanding. This change does not expand the set of actions the planner may perform.
