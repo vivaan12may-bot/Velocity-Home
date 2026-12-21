@@ -361,3 +361,9 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Rewrote the full `DeviceCalendar.kt` adapter to use an explicitly typed nullable cursor and a concrete `ArrayList<DeviceCalendarEvent>` result inside `Cursor.use`, preserving provider-failure versus empty-result distinction, ongoing-event inclusion and date-range overlap filtering.
 - The failed runs `50786240681` (PR #15) and `50786365720` (PR #16) both failed at `:app:compileDebugKotlin` on this same adapter inference error; no unrelated failure was reported in their logs.
 - Fresh exact-head CI is required for both branches after this fix.
+
+
+### Remove unused direct calendar-write surface (2026-12-21)
+- Confirmed user-facing event creation uses Android's reviewable `ACTION_INSERT` calendar composer; VELOCITY does not insert events directly into the Calendar provider.
+- Removed the unused direct-write adapter/result types and the unnecessary `WRITE_CALENDAR` manifest permission. Calendar reading still uses `READ_CALENDAR`; event drafts remain user-reviewed and user-saved in the calendar app.
+- This reduces unused privileged surface and aligns the manifest with the actual implementation. Exact-head CI is required.
