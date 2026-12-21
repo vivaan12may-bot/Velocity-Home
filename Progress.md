@@ -230,3 +230,11 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Extended `SpecialistOnlineReplyPolicy` with a shared reply-selection function and added unit tests for missing/invalid online responses and successful verified online responses.
 - Implementation commits: `d482954a1ad20595c09d9b05d25ff75d469825f5` (intent routing), `3cc99a262921396e594009767beaae04d37ac114` (routing policy), `08998a6e919b4e4a827fb3f7cf24a7a9cacd02e0` (unit tests).
 - Pending: exact-head Android CI on PR #15 and propagation into the synchronized screen-vision stack; no phone validation is claimed.
+
+
+### Dual-brain inference efficiency correction (2026-12-21)
+- Made the intent-interpreter offline fallback lazy. The previous helper accepted an already-computed offline reply, which meant the offline model would run even after a valid online response arrived.
+- The online response is now validated first; offline inference runs only if the online response is missing, invalid, or from the wrong specialist model. This avoids unnecessary local model loading/inference and reduces latency and memory pressure.
+- Added tests proving that a valid online response does not invoke offline inference and that an invalid online response does.
+- Fix commits: `4222ee1a5fdc9544187f38384dea41f7442dd4f9`, `43a3efbfb41868e917c12b1aa1f9a7fae22f381d`, `46158429d99f7c6626fed3ecf34a3d30ba21dcec`.
+- Pending: exact-head Android CI and propagation to the screen-vision branch.
