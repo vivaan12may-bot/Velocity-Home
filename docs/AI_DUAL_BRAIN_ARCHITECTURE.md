@@ -1,6 +1,6 @@
 # VELOCITY Dual-Brain Architecture and Model Matrix
 
-Status: six-specialist runtime implementation is present on the feature branch. Earlier parent and screen-vision builds have passed, but the newest exact-head PR #15 and PR #16 workflows are still running; do not treat this revision as CI-verified until both finish. Live provider access, target-phone verification, and local-model benchmarking remain pending. No model weights or API credentials are downloaded or committed by this document.
+Status: six-specialist runtime implementation is present on the feature branches. Exact-head Android CI runs 50764554788 (PR #15 head a34c7e4) and 50764634896 (PR #16 head be0e0de) both passed unit tests, APK assembly, temporary-source cleanup, and artifact upload. A later contact-capability guard has been committed to PR #15 and synchronized into PR #16; fresh exact-head CI for those newer heads is in progress/pending. Live provider access, target-phone verification, and local-model benchmarking remain pending. No model weights or API credentials are downloaded or committed by this document.
 
 ## Locked product decisions
 
