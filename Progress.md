@@ -222,3 +222,11 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Implementation commits: `a56c682b` (WatcherService enforcement), `4a007976` (safety policy), `30dda566` (tests).
 - This is a conservative text-based guard, not a guarantee against every custom or misleading UI. It does not replace user review or Android/app permission controls.
 - Pending: run Android unit tests and APK build against the updated branch head; phone testing is still required for app-specific accessibility behaviour.
+
+
+### Automatic dual-brain fallback for phone intent interpretation (2026-12-21)
+- Fixed a routing gap in `PhoneIntentInterpreter`: when an OpenRouter key existed but the online request failed, returned an unregistered model, or produced an invalid response, intent interpretation previously returned no action instead of trying the selected specialist's offline model.
+- Intent classification now accepts only the exact registered online model for the active specialist. If the online response is unavailable or rejected, it runs the same specialist's offline model. No cross-specialist model fallback is introduced.
+- Extended `SpecialistOnlineReplyPolicy` with a shared reply-selection function and added unit tests for missing/invalid online responses and successful verified online responses.
+- Implementation commits: `d482954a1ad20595c09d9b05d25ff75d469825f5` (intent routing), `3cc99a262921396e594009767beaae04d37ac114` (routing policy), `08998a6e919b4e4a827fb3f7cf24a7a9cacd02e0` (unit tests).
+- Pending: exact-head Android CI on PR #15 and propagation into the synchronized screen-vision stack; no phone validation is claimed.
