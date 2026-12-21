@@ -437,3 +437,9 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - PR #18 includes the shared device-control changes plus the nine screen-vision/OCR files ported from the previously tested PR #16 branch.
 - Fresh exact-head Android CI run `50791643076` was started for PR #18 head `fa1940d5cf84fb01e7216e57f27582fd30049405`; the run is still in progress. This progress-only update will require CI on the latest branch head as well.
 - Old PRs #15 and #16 are retained temporarily until the replacement PRs pass CI; they are not merge targets.
+
+
+### Supersede conflicting original PRs (2026-12-21)
+- Closed original PR #15 as superseded by replacement PR #17 after porting its 20 changed files onto a branch based directly on updated `main`.
+- Closed original PR #16 as superseded by replacement PR #18 after porting its screen-vision/OCR changes and tests onto the synchronized shared-device branch.
+- Left both replacement PRs open and unmerged pending their fresh exact-head Android CI runs. No source changes were discarded.
