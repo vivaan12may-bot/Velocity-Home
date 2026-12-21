@@ -49,7 +49,7 @@ sealed class Action {
     /** A bounded, screen-aware task in an installed app; never sends or publishes. */
     data class AppTask(val appName: String, val goal: String) : Action()
     /** Reads upcoming events from the Android Calendar provider after permission is granted. */
-    data object ReadCalendar : Action()
+    data object ReadCalendar : Action()\n    /** Opens the installed default email app; visible content is read separately on explicit request. */\n    data object OpenEmailInbox : Action()
     data class CreateCalendarEvent(val title: String, val date: String, val startTime: String, val endTime: String, val location: String = "") : Action()
     /** Opens a mail composer with a prepared draft; sending remains a user action. */
     data class DraftEmail(val address: String, val subject: String, val body: String) : Action()
@@ -112,7 +112,7 @@ private val PHONE_READ = Regex("""^(?:read|describe) (?:the )?(?:current )?scree
 private val PHONE_SCROLL = Regex("""^(?:scroll|swipe)\s+(up|down)(?:\s+(?:a\s+bit|please))?$""")
 private val CREATE_CALENDAR_EVENT = Regex("""^(?:create|add|schedule) (?:a )?calendar event (.+?) on (\d{4}-\d{2}-\d{2}) from (\d{1,2}:\d{2}) to (\d{1,2}:\d{2})(?: at (.+))?$""", RegexOption.IGNORE_CASE)
 private val BROWSER_SEARCH = Regex("""^(?:search (?:the )?web for|search (?:the )?browser for|google) (.{2,200})$""", RegexOption.IGNORE_CASE)
-private val DRAFT_EMAIL = Regex("""^draft (?:an )?email to ([a-z0-9.!#$%&'*+/=?^_{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}) subject (.{1,160}?) body (.{1,2000})$""", RegexOption.IGNORE_CASE)
+private val OPEN_EMAIL_INBOX = Regex("""^(?:open|show) (?:my )?(?:email inbox|mail inbox|email app|mail app)$|^check my email$""", RegexOption.IGNORE_CASE)\nprivate val DRAFT_EMAIL = Regex("""^draft (?:an )?email to ([a-z0-9.!#$%&'*+/=?^_{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}) subject (.{1,160}?) body (.{1,2000})$""", RegexOption.IGNORE_CASE)
 private val OPEN_APP = Regex("""^(?:please\s+)?(?:open|launch|start|switch\s+to)\s+(?:the\s+)?(.+?)(?:\s+app)?$""")
 private val OPEN_APP_MESSAGE_TASK = Regex(
     """^(?:please\s+)?(?:open|launch|start|switch\s+to)\s+(?:the\s+)?(.+?)\s+and\s+(?:message|dm)\s+(.+?)\s*(?::|\b(?:saying|with message)\b)\s*(.+)$""",
@@ -394,7 +394,7 @@ fun parseCommand(spoken: String, today: LocalDate = LocalDate.now(), now: LocalD
         val query = cutCommand(text, match, 1).trim()
         if (query.isNotBlank() && query.length <= 200) return Action.BrowserSearch(query)
     }
-    DRAFT_EMAIL.find(normalize(rawText))?.let { match ->
+    if (OPEN_EMAIL_INBOX.matches(n)) return Action.OpenEmailInbox\n    DRAFT_EMAIL.find(normalize(rawText))?.let { match ->
         val address = match.groupValues[1].trim()
         val subject = cutCommand(rawText, match, 2).trim()
         val body = cutCommand(rawText, match, 3).trim()
@@ -561,7 +561,7 @@ fun confirmation(a: Action): String = when (a) {
     is Action.SetSchedule -> "I have written the hourly plan, sir."
     is Action.OpenApp -> "Opening ${a.name}, sir."
     is Action.AppTask -> "Opening ${a.appName} and working through the requested steps. I will stop before sending or publishing anything."
-    Action.ReadCalendar -> "Checking your upcoming calendar events, sir."
+    Action.ReadCalendar -> "Checking your upcoming calendar events, sir."\n    Action.OpenEmailInbox -> "Opening your email app. I can read only the visible inbox screen when you explicitly ask me to read the screen, sir."
     is Action.CreateCalendarEvent -> "Opening a calendar event draft for ${a.title} on ${a.date}. Review it and tap Save yourself, sir."
     is Action.DraftEmail -> "Opening a reviewable email draft for ${a.address}; it will not be sent automatically, sir."
     is Action.BrowserSearch -> "Searching the web for ${a.query}, sir."
