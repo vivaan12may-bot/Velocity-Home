@@ -721,7 +721,11 @@ class Jarvis(context: Context) {
         }
     }
 
-    private fun startContactAction(mode: String, name: String, message: String?): String? = try {
+    private fun startContactAction(mode: String, name: String, message: String?): String? {
+        if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, DeviceCapability.CONTACTS_READ)) {
+            return "Contact access is not available to the active profile, sir."
+        }
+        return try {
         ctx.startActivity(Intent(ctx, ContactActionActivity::class.java)
             .putExtra(ContactActionActivity.EXTRA_MODE, mode)
             .putExtra(ContactActionActivity.EXTRA_NAME, name)
@@ -732,6 +736,7 @@ class Jarvis(context: Context) {
         "I could not open the contact chooser, sir."
     } catch (_: SecurityException) {
         "Android did not allow contact lookup, sir."
+    }
     }
 
     private fun setAlarm(a: Action.SetAlarm): String? {
