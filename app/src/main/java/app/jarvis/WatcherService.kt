@@ -349,6 +349,10 @@ class WatcherService : AccessibilityService() {
 
     /** Launches an app, then repeatedly observes its UI and asks the offline brain for one safe next step. */
     private fun startAppTask(appName: String, goal: String): Boolean {
+        val profileId = runCatching { AIProfile.current(this).id }.getOrDefault("")
+        if (!DeviceCapabilityPolicy.canAccess(profileId, DeviceCapability.SCREEN_READ) ||
+            !DeviceCapabilityPolicy.canAccess(profileId, DeviceCapability.APP_INTERACTION)
+        ) return false
         if (appName.isBlank() || appName.length > 80 || goal.isBlank() || goal.length > 700) return false
         val query = normalize(appName).removeSuffix(" app").trim()
         val matches = runCatching {
@@ -673,17 +677,29 @@ class WatcherService : AccessibilityService() {
         /** Screen text stays on-device and is returned only after an explicit user command. */
         fun readVisibleScreen(): String? {
             val service = active ?: return null
-            if (Looper.myLooper() == Looper.getMainLooper()) return service.visibleScreenText()
+            fun readIfAllowed(): String? {
+                val profileId = runCatching { AIProfile.current(service).id }.getOrDefault("")
+                if (!DeviceCapabilityPolicy.canAccess(profileId, DeviceCapability.SCREEN_READ)) return null
+                return service.visibleScreenText()
+            }
+            if (Looper.myLooper() == Looper.getMainLooper()) return readIfAllowed()
             val latch = CountDownLatch(1)
             var result: String? = null
-            service.main.post { result = service.visibleScreenText(); latch.countDown() }
+            service.main.post { result = readIfAllowed(); latch.countDown() }
             return runCatching { if (latch.await(2, TimeUnit.SECONDS)) result else null }.getOrNull()
         }
 
         /** Explicit label taps and focused-field typing stay on the device. */
         fun runUiAction(action: Action): Boolean {
             val service = active ?: return false
-            fun execute(): Boolean = when (action) {
+            fun execute(): Boolean {
+                if (action != Action.StopPhoneControl) {
+                    val profileId = runCatching { AIProfile.current(service).id }.getOrDefault("")
+                    if (!DeviceCapabilityPolicy.canAccess(profileId, DeviceCapability.SCREEN_READ) ||
+                        !DeviceCapabilityPolicy.canAccess(profileId, DeviceCapability.APP_INTERACTION)
+                    ) return false
+                }
+                return when (action) {
                 is Action.TapText -> service.tapVisibleLabel(action.label)
                 is Action.TapAndType -> service.tapAndType(action.label, action.text)
                 is Action.TypeText -> service.typeIntoFocusedField(action.text)
@@ -693,6 +709,7 @@ class WatcherService : AccessibilityService() {
                 is Action.AppTask -> service.startAppTask(action.appName, action.goal)
                 Action.StopPhoneControl -> service.cancelPhoneTask()
                 else -> false
+                }
             }
             if (Looper.myLooper() == Looper.getMainLooper()) return execute()
             val latch = CountDownLatch(1)
