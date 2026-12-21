@@ -254,3 +254,11 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Hardened Android dispatch validation to accept HTTPS case-insensitively while enforcing only the default HTTPS port (or no explicit port), matching the parser's restrictions.
 - Commits: `4156b224cab37da8bc7f58e55d1073eb0f3341cd`, `4396ad399deaa518716a320c89cf48fabdbde543`.
 - Pending: exact-head CI and phone verification of Android App Links routing.
+
+
+### Bound ULTRON web-search usage (2026-12-21)
+- Capped the OpenRouter web-search server tool to at most one search call per ULTRON request, while retaining the five-result total limit.
+- The model still decides whether a search is needed; this bounds search calls, context growth, latency and potential provider/tool charges.
+- Added a unit assertion for the `max_uses=1` cap.
+- Commits: `f19294082c4974a7eee4b9f9429f08c26ff1e60d` (request builder), `5e83fd8862cde0280673332becb56c7fd5d89648` (test).
+- Pending: exact-head Android CI and screen-vision branch synchronization.
