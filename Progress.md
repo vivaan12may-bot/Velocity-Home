@@ -199,3 +199,9 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Kotlin source formatting corrections: `98313906`, `1071ca7b`, and `8202820a`. These fixed escaped newline characters introduced in the action/parser/confirmation insertions; CI must validate the final source.
 - This is a safe foreground inbox handoff, not full Gmail API/OAuth integration, background inbox sync, attachment access, or provider-independent mail search. Those remain unimplemented.
 - Pending: exact-head Android unit tests and APK build; then test with an installed email app and verify the screen-reading boundary on-device.
+
+
+### PR scope and validation status refresh (2026-12-21)
+- Updated PR #15's description to include the implemented Calendar, browser-search, email-draft, foreground inbox handoff, and permission-settings work, while clearly distinguishing foreground visible-screen reading from Gmail OAuth/API access.
+- PR #16's exact-head workflow run `50757913747` completed successfully: unit tests, debug APK build and APK artifact upload all passed for head `039573f12c10077b40ee430b55fda9b1b62aa06d`.
+- PR #15's email/permission implementation CI is still queued or running; the latest implementation-source run is `50759056357` (source commit `8202820a06019d642f89906908ae2a21b7d30f42`). Do not mark the PR #15 changes build-verified until this run completes successfully.
