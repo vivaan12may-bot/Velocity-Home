@@ -332,3 +332,11 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - The explicit stop/cancel action remains available so a task can always be stopped even if a profile is not authorised.
 - Change commit: `f0028fe115f619def37fa35dd50ec10bf3b300a1`.
 - Fresh exact-head Android CI is required. This is a static enforcement improvement; no phone behaviour is claimed until on-device testing.
+
+
+### Calendar read failure and ongoing-event handling (2026-12-21)
+- Static review found that the Calendar provider adapter converted provider/query failures into an empty event list, which could incorrectly tell the user that no events exist.
+- Changed the adapter to distinguish an unavailable/failed read (null) from a successful read with zero events (empty list); the voice response now gives a permission/provider recovery message for the former.
+- Changed the time filter to include events whose end time is still in the future, so an event already in progress is not omitted.
+- This does not yet expand recurring-event instances; Android provider recurrence behaviour and device data still require phone validation.
+- Parent branch commit records this change; the screen-vision branch must carry the same source and progress update before its next CI run.
