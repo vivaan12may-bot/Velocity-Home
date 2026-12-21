@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-21
 Repository: https://github.com/vivaan12may-bot/Velocity-Home
-Current branch: `feature/shared-device-control-all-profiles`
+Current branch: `main`
 
 ## Current task: Shared app intelligence and UI automation
 
@@ -443,3 +443,12 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Closed original PR #15 as superseded by replacement PR #17 after porting its 20 changed files onto a branch based directly on updated `main`.
 - Closed original PR #16 as superseded by replacement PR #18 after porting its screen-vision/OCR changes and tests onto the synchronized shared-device branch.
 - Left both replacement PRs open and unmerged pending their fresh exact-head Android CI runs. No source changes were discarded.
+
+
+### Merge shared device control and screen vision (2026-12-21)
+- Merged PR #17 (shared device capabilities for JARVIS, ULTRON, FRIDAY, EDITH, AVA and VISION) into `main` after exact-head Android CI run `50791493013` passed. Merge commit: `aafada66b8bcfcf9dcecec6187b977657694b8ba`.
+- Merged PR #18 (on-device screen OCR and guarded OCR-label fallback) into `main` after exact-head Android CI run `50791865983` passed. Merge commit: `a27385f63210adc590fa090bb91bb85b2df8c76e`.
+- Both PRs were mergeable at merge time and had no submitted reviews or inline review threads. PR #14 was already merged previously.
+- The two feature PRs are now merged. A final combined `main` workflow run must still be checked before marking the automated merge/build milestone complete.
+- Remaining validation is on a real Android phone: runtime permission flows, accessibility behaviour across apps, OCR/screenshot behaviour, online/offline provider and model paths, and the combined end-to-end test. No phone testing is claimed.
+- Wake-word model work and call takeover remain intentionally out of scope and untouched.
