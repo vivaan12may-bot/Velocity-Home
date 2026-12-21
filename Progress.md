@@ -452,3 +452,13 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - The two feature PRs are now merged. A final combined `main` workflow run must still be checked before marking the automated merge/build milestone complete.
 - Remaining validation is on a real Android phone: runtime permission flows, accessibility behaviour across apps, OCR/screenshot behaviour, online/offline provider and model paths, and the combined end-to-end test. No phone testing is claimed.
 - Wake-word model work and call takeover remain intentionally out of scope and untouched.
+
+
+### Professional VELOCITY Settings page (2026-12-21)
+- Started branch `feature/professional-settings-page` from `main`.
+- Rebuilt `JarvisSettingsActivity.kt` as a structured Android-style settings hub with a top app bar, active assistant card, grouped settings surfaces, clear descriptions, status text and navigation affordances.
+- Preserved the existing functional destinations and actions: AI profile selection, encrypted OpenRouter key save/remove, offline model library, Android accessibility/notification/usage settings, calendar runtime permission, call diagnostics and app details.
+- Added live status text for accessibility and calendar permission state; the screen refreshes when returning from Android settings.
+- Kept Android system permission grants under Android's control; VELOCITY only opens the relevant system page or requests the declared runtime permission.
+- Change commit: `eb07f34fc2ce2dc6881c097b78ab25b0b378deb1`.
+- Pending: inspect the full diff, run Android unit tests and debug APK CI against the exact branch head, fix any failures, then open/review a PR. No local build or phone UI validation has been performed for this change yet.
