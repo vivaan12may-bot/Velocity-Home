@@ -95,7 +95,7 @@ class JarvisSettingsActivity : Activity() {
         body.addView(row("Usage access", "Enable Screen Time statistics", cyan) {
             openSystem(Settings.ACTION_USAGE_ACCESS_SETTINGS)
         })
-        body.addView(row("Calendar access", "Allow all six AI profiles to read events and create confirmed events", cyan) {
+        body.addView(row("Calendar access", "Allow all six AI profiles to read events; event creation opens a reviewable draft", cyan) {
             requestCalendarPermissions()
         })
         body.addView(row("Call status", "Live cellular call and JARVIS readiness", cyan) {
@@ -218,10 +218,9 @@ class JarvisSettingsActivity : Activity() {
     }
 
     private fun requestCalendarPermissions() {
-        val permissions = arrayOf(
-            android.Manifest.permission.READ_CALENDAR,
-            android.Manifest.permission.WRITE_CALENDAR
-        )
+        // Reading events needs READ_CALENDAR. Creating an event uses ACTION_INSERT,
+        // so Android's calendar app owns the save step and no WRITE_CALENDAR grant is needed.
+        val permissions = arrayOf(android.Manifest.permission.READ_CALENDAR)
         val missing = permissions.filter {
             checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED
         }
@@ -239,11 +238,14 @@ class JarvisSettingsActivity : Activity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 4102) {
-            val granted = grantResults.isNotEmpty() &&
-                grantResults.all { it == android.content.pm.PackageManager.PERMISSION_GRANTED }
+            val readGranted = permissions.indices.any { index ->
+                permissions[index] == android.Manifest.permission.READ_CALENDAR &&
+                    grantResults.getOrNull(index) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            }
             Toast.makeText(
                 this,
-                if (granted) "Calendar access enabled for all VELOCITY profiles" else "Calendar access was not granted",
+                if (readGranted) "Calendar reading enabled. Event drafts can be reviewed and saved in your calendar app."
+                else "Calendar reading was not granted. You can enable it later in VELOCITY Settings; event drafts still open for review.",
                 Toast.LENGTH_LONG
             ).show()
         }
