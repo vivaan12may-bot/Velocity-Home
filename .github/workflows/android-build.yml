@@ -59,6 +59,12 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
 
+      - name: Remove temporary llama.cpp checkout before checkout cleanup
+        if: always()
+        run: |
+          rm -rf third_party/llama.cpp
+          rmdir third_party 2>/dev/null || true
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
