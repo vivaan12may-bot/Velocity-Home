@@ -52,6 +52,8 @@ sealed class Action {
     data object ReadCalendar : Action()
     /** Opens a mail composer with a prepared draft; sending remains a user action. */
     data class DraftEmail(val address: String, val subject: String, val body: String) : Action()
+    /** Opens a web search in the user's browser; page interaction remains screen-aware. */
+    data class BrowserSearch(val query: String) : Action()
     data object GoBack : Action()
     data object GoHome : Action()
     data class Scroll(val direction: String) : Action()
@@ -107,6 +109,7 @@ private val PHONE_TYPE = Regex("""^(?:type|enter|write)(?:\s+text)?(?:\s+|:\s*)(
 private val PHONE_SUBMIT_SEARCH = Regex("""^(?:submit|run) (?:the )?search$|^(?:search|go) now$""")
 private val PHONE_READ = Regex("""^(?:read|describe) (?:the )?(?:current )?screen$|^what is on screen$|^what am i looking at$""")
 private val PHONE_SCROLL = Regex("""^(?:scroll|swipe)\s+(up|down)(?:\s+(?:a\s+bit|please))?$""")
+private val BROWSER_SEARCH = Regex("""^(?:search (?:the )?web for|search (?:the )?browser for|google) (.{2,200})$""", RegexOption.IGNORE_CASE)
 private val DRAFT_EMAIL = Regex("""^draft (?:an )?email to ([a-z0-9.!#$%&'*+/=?^_{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}) subject (.{1,160}?) body (.{1,2000})$""", RegexOption.IGNORE_CASE)
 private val OPEN_APP = Regex("""^(?:please\s+)?(?:open|launch|start|switch\s+to)\s+(?:the\s+)?(.+?)(?:\s+app)?$""")
 private val OPEN_APP_MESSAGE_TASK = Regex(
@@ -366,6 +369,10 @@ fun parseCommand(spoken: String, today: LocalDate = LocalDate.now(), now: LocalD
     if (Regex("""\balarm\b|\bwake\s+me\b""").containsMatchIn(n)) return parseAlarm(n)
     if (PLAN_TOMORROW.containsMatchIn(n)) return Action.PlanTomorrow
     if (Regex("""^(?:what(?:'s| is) on my calendar|show (?:me )?(?:my )?calendar|what (?:events|appointments) do i have(?: today| tomorrow| this week)?|list my upcoming events)$""").matches(n)) return Action.ReadCalendar
+    BROWSER_SEARCH.find(n)?.let { match ->
+        val query = cutCommand(text, match, 1).trim()
+        if (query.isNotBlank() && query.length <= 200) return Action.BrowserSearch(query)
+    }
     DRAFT_EMAIL.find(n)?.let { match ->
         val address = match.groupValues[1].trim()
         val subject = cutCommand(text, match, 2).trim()
@@ -535,6 +542,7 @@ fun confirmation(a: Action): String = when (a) {
     is Action.AppTask -> "Opening ${a.appName} and working through the requested steps. I will stop before sending or publishing anything."
     Action.ReadCalendar -> "Checking your upcoming calendar events, sir."
     is Action.DraftEmail -> "Opening a reviewable email draft for ${a.address}; it will not be sent automatically, sir."
+    is Action.BrowserSearch -> "Searching the web for ${a.query}, sir."
     is Action.CallNumber -> "Opening the dialler for ${a.number}. Review the number and tap Call yourself, sir."
     is Action.MessageNumber -> "Opening the message composer for ${a.number}. Review the recipient and message, then tap Send yourself, sir."
     is Action.CallContact -> "Finding ${a.name} in your contacts, sir."
