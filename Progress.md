@@ -118,3 +118,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Pending for this branch: Android unit tests/debug APK CI, code review, then implement and test concrete service adapters before claiming full device control.
 - Implemented the first concrete service adapter: `DeviceCalendar` reads upcoming Android Calendar events when READ_CALENDAR is granted and creates events only when the caller passes explicit user confirmation and WRITE_CALENDAR is granted. Added the corresponding manifest permissions. Runtime permission onboarding and UI/voice confirmation wiring remain required before end-to-end use.
 - Added a Calendar access control to VELOCITY Settings. It requests Android READ_CALENDAR and WRITE_CALENDAR at runtime and reports the grant result; the adapter itself still fails closed when permission is absent.
+
+
+### Calendar read task wiring (2026-12-21)
+- Added deterministic calendar-read command parsing for natural requests such as “what's on my calendar?”, “show my calendar”, and “what events do I have tomorrow?”.
+- Wired the action into the shared Jarvis execution dispatcher. It checks the active profile against the shared CALENDAR_READ capability and checks Android READ_CALENDAR permission before querying the provider.
+- Calendar results are formatted locally on-device (up to 20 upcoming events); no event content is sent to an online model.
+- Added parser unit tests for the supported command forms. Calendar event creation remains a separate pending integration because it needs an explicit confirmation flow before the provider insert.
