@@ -110,7 +110,7 @@ private val PHONE_TYPE = Regex("""^(?:type|enter|write)(?:\s+text)?(?:\s+|:\s*)(
 private val PHONE_SUBMIT_SEARCH = Regex("""^(?:submit|run) (?:the )?search$|^(?:search|go) now$""")
 private val PHONE_READ = Regex("""^(?:read|describe) (?:the )?(?:current )?screen$|^what is on screen$|^what am i looking at$""")
 private val PHONE_SCROLL = Regex("""^(?:scroll|swipe)\s+(up|down)(?:\s+(?:a\s+bit|please))?$""")
-private val CREATE_CALENDAR_EVENT = Regex("""^(?:create|add|schedule) (?:a )?calendar event (.+?) on (\\d{4}-\\d{2}-\\d{2}) from (\\d{1,2}:\\d{2}) to (\\d{1,2}:\\d{2})(?: at (.+))?$""", RegexOption.IGNORE_CASE)
+private val CREATE_CALENDAR_EVENT = Regex("""^(?:create|add|schedule) (?:a )?calendar event (.+?) on (\d{4}-\d{2}-\d{2}) from (\d{1,2}:\d{2}) to (\d{1,2}:\d{2})(?: at (.+))?$""", RegexOption.IGNORE_CASE)
 private val BROWSER_SEARCH = Regex("""^(?:search (?:the )?web for|search (?:the )?browser for|google) (.{2,200})$""", RegexOption.IGNORE_CASE)
 private val DRAFT_EMAIL = Regex("""^draft (?:an )?email to ([a-z0-9.!#$%&'*+/=?^_{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}) subject (.{1,160}?) body (.{1,2000})$""", RegexOption.IGNORE_CASE)
 private val OPEN_APP = Regex("""^(?:please\s+)?(?:open|launch|start|switch\s+to)\s+(?:the\s+)?(.+?)(?:\s+app)?$""")
@@ -376,7 +376,7 @@ fun parseCommand(spoken: String, today: LocalDate = LocalDate.now(), now: LocalD
     if (Regex("""^(?:what(?:'s| is) on my calendar|show (?:me )?(?:my )?calendar|what (?:events|appointments) do i have(?: today| tomorrow| this week)?|list my upcoming events)$""").matches(n)) return Action.ReadCalendar
     CREATE_CALENDAR_EVENT.find(text)?.let { match ->
         val title = match.groupValues[1].trim().trim('"', '\'')
-        val date = match.groupValues[2)
+        val date = match.groupValues[2]
         val start = match.groupValues[3]
         val end = match.groupValues[4]
         val location = match.groupValues.getOrNull(5).orEmpty().trim()
