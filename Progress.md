@@ -166,3 +166,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Added parser tests for a valid event, reversed time range and invalid date.
 - Commits: `2d737110` (command model/parser/tests), `7ecf4adf` (calendar composer dispatch), `93f00166` (tests), `7369cef4` (parser syntax/regex correction).
 - Pending: verify compilation and unit tests on the latest branch head; end-to-end runtime permission and phone validation remain outstanding.
+
+### Accessibility permission onboarding (2026-12-21)
+- Added a dedicated **Accessibility control** row to VELOCITY Settings.
+- The row opens Android's Accessibility Settings directly, where the user can explicitly enable VELOCITY's AccessibilityService. This permission is required for screen reading, labelled UI taps, typing and scrolling in supported apps.
+- This is a transparent settings handoff; VELOCITY does not silently enable or bypass Android's accessibility permission. App compatibility and actual service operation still require device testing.
+- Change commit: `37844ea46c3c3cd07c43aa97c9b84ea9e1dd5e3f`.
+- Pending: run Android unit tests and APK build against the updated PR #15 head and confirm the new Settings entry on a phone.
