@@ -104,6 +104,10 @@ private val PHONE_SUBMIT_SEARCH = Regex("""^(?:submit|run) (?:the )?search$|^(?:
 private val PHONE_READ = Regex("""^(?:read|describe) (?:the )?(?:current )?screen$|^what is on screen$|^what am i looking at$""")
 private val PHONE_SCROLL = Regex("""^(?:scroll|swipe)\s+(up|down)(?:\s+(?:a\s+bit|please))?$""")
 private val OPEN_APP = Regex("""^(?:please\s+)?(?:open|launch|start|switch\s+to)\s+(?:the\s+)?(.+?)(?:\s+app)?$""")
+private val OPEN_APP_MESSAGE_TASK = Regex(
+    """^(?:please\s+)?(?:open|launch|start|switch\s+to)\s+(?:the\s+)?(.+?)\s+and\s+(?:message|dm)\s+(.+?)\s*(?::|\b(?:saying|with message)\b)\s*(.+)$""",
+    setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+)
 private val PLAN_TOMORROW = Regex("""\bplan\s+(?:for\s+|out\s+|my\s+)?tomorrow\b|\btomorrow's\s+plan\b""")
 
 private const val NUMBER_WORDS =
@@ -394,6 +398,20 @@ fun parseCommand(spoken: String, today: LocalDate = LocalDate.now(), now: LocalD
     PHONE_TAP.find(n)?.let { return Action.TapText(cutCommand(text, it, 1).removePrefix("the ")) }
     PHONE_TYPE.find(n)?.let { return Action.TypeText(cutCommand(text, it, 1)) }
     PHONE_SCROLL.find(n)?.let { return Action.Scroll(it.groupValues[1]) }
+    // Recognise compound app-message commands before OPEN_APP, which would otherwise
+    // consume the request as a simple app name and discard the recipient and dictated text.
+    OPEN_APP_MESSAGE_TASK.find(withoutWakeWord(spoken).trim())?.let { match ->
+        val app = match.groupValues[1].trim().removeSuffix(" app").trim()
+        val recipient = match.groupValues[2].trim().trim('\'', '"')
+        val message = match.groupValues[3].trim()
+        if (app.isNotBlank() && app.length <= 80 && recipient.isNotBlank() &&
+            recipient.length <= 80 && message.isNotBlank() && message.length <= 500) {
+            return Action.AppTask(
+                app,
+                "Open direct messages, find the conversation for \"$recipient\", and type this exact message as a draft without sending: \"$message\""
+            )
+        }
+    }
     OPEN_APP.find(n)?.let { m -> return Action.OpenApp(cutCommand(text, m, 1)) }
     CAPTURE.find(text)?.let { m ->
         val body = m.groupValues[3].trim()

@@ -31,6 +31,24 @@ class CommandsTest {
         assertNull("ordinary conversation is not an app command", parseCommand("I want to open up about my day"))
     }
 
+    @Test fun compoundAppMessageCommandsBecomeBoundedDraftTasks() {
+        assertEquals(
+            Action.AppTask(
+                "Instagram",
+                "Open direct messages, find the conversation for \"babyyy\", and type this exact message as a draft without sending: \"Hey, how are you?\""
+            ),
+            parseCommand("Jarvis, open Instagram and message babyyy: Hey, how are you?")
+        )
+        assertEquals(
+            Action.AppTask(
+                "Instagram",
+                "Open direct messages, find the conversation for \"Alex Smith\", and type this exact message as a draft without sending: \"Are we still meeting at 5?\""
+            ),
+            parseCommand("open Instagram and DM Alex Smith saying Are we still meeting at 5?")
+        )
+        assertEquals(Action.OpenApp("Instagram"), parseCommand("open Instagram"))
+    }
+
     @Test fun basicPhoneNavigationCommands() {
         assertEquals(Action.GoBack, parseCommand("go back"))
         assertEquals(Action.GoBack, parseCommand("Jarvis, back please"))

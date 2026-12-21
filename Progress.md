@@ -98,3 +98,11 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - APK artifact: `VELOCITY-debug-APK`, 35,298,425 bytes, SHA-256 `1d7abb4f63ebd5b64d81bf99626adbbcc95361324c3d6fde43eb15be1fa2d8c3`.
 - Remaining validation: install and test on a real Android device, especially Instagram navigation and accessibility behaviour. No device test is claimed.
 - PR #13 is merged; continue remaining phone validation from `main`.
+
+
+### Compound app-message routing fix (2026-12-21)
+- Reproduced the command-routing weakness in the current `Jarvis.ask` pipeline: `parseCommand` runs before the model-interpreted action, and its broad `OPEN_APP` matcher can consume a compound request as a simple app launch.
+- Added a deterministic, bounded parser for explicit `open <app> and message/DM <recipient>: <exact text>` commands before the simple app-launch matcher.
+- The parser creates `Action.AppTask` with the recipient and exact dictated message preserved in the goal; the existing app-task engine remains responsible for screen-aware navigation and draft-only typing.
+- Added unit tests for colon and “saying” forms, including preservation of the final question mark, and retained the simple app-launch test.
+- Pending: run Android unit tests and debug APK CI on this fix, inspect the workflow result, then phone-test Instagram accessibility navigation. This is not yet confirmed working on-device.
