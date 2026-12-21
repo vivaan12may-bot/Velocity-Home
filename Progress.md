@@ -173,3 +173,11 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - This is a transparent settings handoff; VELOCITY does not silently enable or bypass Android's accessibility permission. App compatibility and actual service operation still require device testing.
 - Change commit: `37844ea46c3c3cd07c43aa97c9b84ea9e1dd5e3f`.
 - Pending: run Android unit tests and APK build against the updated PR #15 head and confirm the new Settings entry on a phone.
+
+
+### Accessibility status visibility (2026-12-21)
+- Refined the Accessibility control row to inspect Android's enabled-accessibility-services setting and display whether VELOCITY's `WatcherService` is currently enabled.
+- When disabled, the row tells the user to open Android Accessibility Settings; when enabled, it identifies the screen-reading and supported app-control capabilities.
+- The status is read from Android's settings state and is not treated as proof that every app exposes usable accessibility content. Device verification is still required.
+- Change commit: `ace44089c07e4ac15cec032fd427e46e78aca04e`.
+- Pending: validate Kotlin compilation and unit tests in CI for the updated PR #15 head.
