@@ -317,3 +317,11 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - PR #16's previous exact-head CI run `50780417398` passed at `2425c5d5fe7b01ba3416527f17166d1f6f20eb87`; the new sync head requires a fresh exact-head run.
 - PR #15 exact-head CI remains green at `e0cc3e06bd9daf2aea2fcc3c0ae4fec82ae0f621` (run `50780328270`).
 - PRs remain open and unmerged. Static review and remaining non-phone integration work continue; phone-only validation has not yet been reached.
+
+### Apply sensitive-screen policy to direct accessibility actions (2026-12-21)
+- Static review found that the sensitive-screen guard was applied in the model-planned app-task loop, but direct `tap` and `type` actions could reach the same accessibility helpers without checking the surrounding screen.
+- Updated `WatcherService` so every visible-label tap, including direct taps and tap-then-type, checks the current bounded on-device accessibility text with `AppTaskSafety`. A benign label such as Continue/Next is now refused when the visible context indicates authentication, credentials, payment, or another guarded flow.
+- Direct typing now applies the same sensitive-screen check before writing into the focused editable field.
+- Existing `AppTaskSafetyTest` already covers benign labels on sensitive screens and blocks typing on credential/payment screens; the runtime enforcement now uses that policy consistently.
+- Change commit: `43fc7a93f89a6604ce22e07570cda20b96789dda`.
+- Fresh exact-head Android CI is required. No phone behaviour is claimed until tested on-device.
