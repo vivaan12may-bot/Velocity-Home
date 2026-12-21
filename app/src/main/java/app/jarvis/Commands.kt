@@ -50,6 +50,8 @@ sealed class Action {
     data class AppTask(val appName: String, val goal: String) : Action()
     /** Reads upcoming events from the Android Calendar provider after permission is granted. */
     data object ReadCalendar : Action()
+    /** Opens a mail composer with a prepared draft; sending remains a user action. */
+    data class DraftEmail(val address: String, val subject: String, val body: String) : Action()
     data object GoBack : Action()
     data object GoHome : Action()
     data class Scroll(val direction: String) : Action()
@@ -105,6 +107,7 @@ private val PHONE_TYPE = Regex("""^(?:type|enter|write)(?:\s+text)?(?:\s+|:\s*)(
 private val PHONE_SUBMIT_SEARCH = Regex("""^(?:submit|run) (?:the )?search$|^(?:search|go) now$""")
 private val PHONE_READ = Regex("""^(?:read|describe) (?:the )?(?:current )?screen$|^what is on screen$|^what am i looking at$""")
 private val PHONE_SCROLL = Regex("""^(?:scroll|swipe)\s+(up|down)(?:\s+(?:a\s+bit|please))?$""")
+private val DRAFT_EMAIL = Regex("""^draft (?:an )?email to ([a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\\.[a-z]{2,}) subject (.{1,160}?) body (.{1,2000})$""", RegexOption.IGNORE_CASE)
 private val OPEN_APP = Regex("""^(?:please\s+)?(?:open|launch|start|switch\s+to)\s+(?:the\s+)?(.+?)(?:\s+app)?$""")
 private val OPEN_APP_MESSAGE_TASK = Regex(
     """^(?:please\s+)?(?:open|launch|start|switch\s+to)\s+(?:the\s+)?(.+?)\s+and\s+(?:message|dm)\s+(.+?)\s*(?::|\b(?:saying|with message)\b)\s*(.+)$""",
@@ -363,6 +366,12 @@ fun parseCommand(spoken: String, today: LocalDate = LocalDate.now(), now: LocalD
     if (Regex("""\balarm\b|\bwake\s+me\b""").containsMatchIn(n)) return parseAlarm(n)
     if (PLAN_TOMORROW.containsMatchIn(n)) return Action.PlanTomorrow
     if (Regex("""^(?:what(?:'s| is) on my calendar|show (?:me )?(?:my )?calendar|what (?:events|appointments) do i have(?: today| tomorrow| this week)?|list my upcoming events)$""").matches(n)) return Action.ReadCalendar
+    DRAFT_EMAIL.find(n)?.let { match ->
+        val address = match.groupValues[1].trim()
+        val subject = cutCommand(text, match, 2).trim()
+        val body = cutCommand(text, match, 3).trim()
+        if (address.length <= 254 && subject.isNotBlank() && body.isNotBlank()) return Action.DraftEmail(address, subject, body)
+    }
     PHONE_CALL_NUMBER.find(n)?.let { m ->
         val number = m.groupValues[1].filter { it.isDigit() || it == '+' }
         val digits = number.count { it.isDigit() }
