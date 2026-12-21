@@ -532,19 +532,27 @@ class Jarvis(context: Context) {
                 "I couldn't prepare that event. Please check the date and time, sir."
             }
         }
-        Action.ReadCalendar -> {
+        is Action.ReadCalendar -> {
             if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, DeviceCapability.CALENDAR_READ)) {
                 "Calendar access is not available to the active profile, sir."
             } else if (ctx.checkSelfPermission(android.Manifest.permission.READ_CALENDAR) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 "Calendar permission is needed. Enable it in VELOCITY Settings, then ask me again, sir."
             } else {
-                val events = DeviceCalendar(ctx).upcomingEvents(limit = 20)
+                val zone = ZoneId.systemDefault()
+                val today = LocalDate.now(zone)
+                val (from, until, heading) = when (a.range) {
+                    "today" -> Triple(today.atStartOfDay(zone).toInstant().toEpochMilli(), today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(), "today")
+                    "tomorrow" -> Triple(today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(), today.plusDays(2).atStartOfDay(zone).toInstant().toEpochMilli(), "tomorrow")
+                    "this_week" -> Triple(today.atStartOfDay(zone).toInstant().toEpochMilli(), today.plusDays(7).atStartOfDay(zone).toInstant().toEpochMilli(), "this week")
+                    else -> Triple(System.currentTimeMillis(), null, "upcoming")
+                }
+                val events = DeviceCalendar(ctx).upcomingEvents(fromMillis = from, untilMillis = until, limit = 20)
                 if (events == null) "I couldn't read your calendar. Check that Calendar access is still enabled and try again, sir."
-                else if (events.isEmpty()) "I couldn't find any upcoming calendar events, sir." else {
+                else if (events.isEmpty()) "I couldn't find any $heading calendar events, sir." else {
                     val formatter = DateTimeFormatter.ofPattern("EEE, d MMM · HH:mm", Locale.ENGLISH)
-                    "Your upcoming calendar events:\n" + events.joinToString("\n") { event ->
-                        val start = Instant.ofEpochMilli(event.startMillis).atZone(ZoneId.systemDefault()).format(formatter)
-                        val end = Instant.ofEpochMilli(event.endMillis).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH))
+                    "Your $heading calendar events:\n" + events.joinToString("\n") { event ->
+                        val start = Instant.ofEpochMilli(event.startMillis).atZone(zone).format(formatter)
+                        val end = Instant.ofEpochMilli(event.endMillis).atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH))
                         "• $start–$end  ${event.title.ifBlank { "Untitled event" }}" + event.location.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
                     }
                 }
