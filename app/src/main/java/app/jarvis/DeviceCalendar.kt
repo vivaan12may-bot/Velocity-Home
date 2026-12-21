@@ -28,6 +28,7 @@ sealed class CalendarActionResult {
 class DeviceCalendar(private val context: Context) {
     fun upcomingEvents(
         fromMillis: Long = System.currentTimeMillis(),
+        untilMillis: Long? = null,
         limit: Int = 50
     ): List<DeviceCalendarEvent>? {
         if (context.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
@@ -43,15 +44,23 @@ class DeviceCalendar(private val context: Context) {
             CalendarContract.Events.DESCRIPTION
         )
         // Include events already in progress, not only events whose start is in the future.
-        val selection =
+        val selection = if (untilMillis == null) {
             "${CalendarContract.Events.DTEND} >= ? AND ${CalendarContract.Events.DELETED} = 0"
+        } else {
+            "${CalendarContract.Events.DTEND} >= ? AND ${CalendarContract.Events.DTSTART} < ? AND ${CalendarContract.Events.DELETED} = 0"
+        }
+        val selectionArgs = if (untilMillis == null) {
+            arrayOf(fromMillis.toString())
+        } else {
+            arrayOf(fromMillis.toString(), untilMillis.toString())
+        }
 
         return runCatching {
             context.contentResolver.query(
                 CalendarContract.Events.CONTENT_URI,
                 projection,
                 selection,
-                arrayOf(fromMillis.toString()),
+                selectionArgs,
                 "${CalendarContract.Events.DTSTART} ASC"
             )?.use { cursor ->
                 val idCol = cursor.getColumnIndexOrThrow(CalendarContract.Events._ID)

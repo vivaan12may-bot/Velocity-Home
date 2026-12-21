@@ -349,8 +349,8 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - This is a policy consistency fix; Android permission and app-level boundaries still apply. Exact-head CI and phone validation are required.
 
 
-### Preserve screen-vision implementation while syncing navigation policy (2026-12-21)
-- A branch-tree verification caught that the first parent-to-child sync had replaced the screen-vision `WatcherService` with the parent accessibility-only version.
-- Restored the screen-vision implementation from its verified pre-sync commit, preserving on-device ML Kit OCR and OCR text-line fallback, then reapplied the shared APP_NAVIGATION gate to Back, Home and Scroll.
-- The child branch retains the parent's calendar read reliability fix in `DeviceCalendar.kt` and `Jarvis.kt`; this Progress entry records the corrected screen-vision tree state.
-- Fresh exact-head CI is required; do not treat the prior child CI result as validation of this repaired tree.
+### Honour requested calendar date ranges (2026-12-21)
+- Static review found that calendar phrases mentioning today, tomorrow or this week were parsed as a generic upcoming-events request, so the spoken range was ignored.
+- `ReadCalendar` now carries an explicit range; the provider query filters events by overlap with the requested local-day/week window, while generic calendar requests retain the upcoming-events behaviour.
+- Added parser tests for today, tomorrow, this week and generic upcoming requests.
+- Recurring-event expansion and actual provider behaviour still require phone validation; this change does not claim that recurring instances are fully surfaced.
