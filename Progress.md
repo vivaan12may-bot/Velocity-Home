@@ -213,3 +213,12 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Added an unconditional cleanup step after the build to remove the temporary llama.cpp clone and its now-empty parent directory before checkout's post-job cleanup.
 - Workflow fix commit: `4e72ca813711b377758c6d1fa253be7817915000`.
 - Pending: rerun and confirm the full workflow concludes successfully, not merely that the build task succeeds.
+
+
+### Sensitive-screen guard for model-planned app tasks (2026-12-21)
+- Added a local conservative guard before app-task taps and typing. A harmless-looking control such as Continue/Next is refused when the visible screen indicates authentication, credentials, UPI/bank/card, payment, checkout, billing, or transfer flows.
+- Consequential tap labels (send, submit, delete, purchase, pay, transfer, confirm, publish, call, etc.) remain blocked even on otherwise ordinary screens.
+- Added unit tests for ordinary navigation, blocked action labels, benign labels on sensitive screens, typing restrictions, and blank targets.
+- Implementation commits: `a56c682b` (WatcherService enforcement), `4a007976` (safety policy), `30dda566` (tests).
+- This is a conservative text-based guard, not a guarantee against every custom or misleading UI. It does not replace user review or Android/app permission controls.
+- Pending: run Android unit tests and APK build against the updated branch head; phone testing is still required for app-specific accessibility behaviour.
