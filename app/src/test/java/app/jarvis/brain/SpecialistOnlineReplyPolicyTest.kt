@@ -2,7 +2,9 @@ package app.jarvis.brain
 
 import app.jarvis.OnlineBrainReply
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SpecialistOnlineReplyPolicyTest {
@@ -43,26 +45,42 @@ class SpecialistOnlineReplyPolicyTest {
             offline,
             SpecialistOnlineReplyPolicy.selectReplyText(
                 "friday",
-                OnlineBrainReply("Wrong online result", wrongModel),
-                offline
-            )
+                OnlineBrainReply("Wrong online result", wrongModel)
+            ) { offline }
         )
         assertEquals(
             offline,
-            SpecialistOnlineReplyPolicy.selectReplyText("friday", null, offline)
+            SpecialistOnlineReplyPolicy.selectReplyText("friday", null) { offline }
         )
     }
 
     @Test
-    fun prefersTheVerifiedOnlineReplyForTheSameSpecialist() {
+    fun prefersVerifiedOnlineReplyWithoutRunningOfflineInference() {
         val model = SpecialistModelRegistry.forProfile("edith").onlineModelId
-        assertEquals(
-            "Verified online result",
-            SpecialistOnlineReplyPolicy.selectReplyText(
-                "edith",
-                OnlineBrainReply("Verified online result", model),
-                "Offline result"
-            )
-        )
+        var offlineCalled = false
+        val result = SpecialistOnlineReplyPolicy.selectReplyText(
+            "edith",
+            OnlineBrainReply("Verified online result", model)
+        ) {
+            offlineCalled = true
+            "Offline result"
+        }
+        assertEquals("Verified online result", result)
+        assertFalse(offlineCalled)
+    }
+
+    @Test
+    fun invokesOfflineInferenceWhenOnlineResponseIsInvalid() {
+        val wrongModel = SpecialistModelRegistry.forProfile("ultron").onlineModelId
+        var offlineCalled = false
+        val result = SpecialistOnlineReplyPolicy.selectReplyText(
+            "friday",
+            OnlineBrainReply("Wrong online result", wrongModel)
+        ) {
+            offlineCalled = true
+            "Offline result"
+        }
+        assertEquals("Offline result", result)
+        assertTrue(offlineCalled)
     }
 }
