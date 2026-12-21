@@ -284,3 +284,142 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - The unused direct-provider `DeviceCalendar.createEvent` adapter remains permission-gated; it is not invoked by the current user-facing event-creation action.
 - Commits: `1f06fd8385f0078fd506fe7b3e556f77147c6c46` (event handoff), `9d6e3df203f5b1b936ce81fe8b1ee6fba9eb740e` (permission UI).
 - Pending: exact-head CI and phone validation of grant/deny flows.
+
+
+### Universal screen vision and UI automation upgrade (2026-12-21)
+- Created stacked branch `feature/universal-screen-vision` from `feature/shared-device-control-all-profiles`; the existing shared capability work remains its parent and `main` is untouched.
+- Confirmed the existing `WatcherService` already reads the active app's visible accessibility tree and performs uniquely labelled taps, focused-field typing, and scrolling within a bounded task loop.
+- Added `ScreenVision`, which requests an Android AccessibilityService screenshot only during an explicit app task and runs bundled ML Kit text recognition on-device.
+- App-task planning now combines semantic accessibility text with screenshot OCR text, giving the offline planner a fallback for text rendered by custom-drawn controls that do not expose useful accessibility labels.
+- The screenshot OCR path has a short timeout, keeps image/text data in process memory, and does not upload screen content.
+- This is screen-text OCR plus semantic UI control, not general visual reasoning: it does not yet identify arbitrary icon-only buttons or safely tap by image coordinates. Android secure surfaces may refuse screenshots; app accessibility quality still varies.
+- Pending: Android unit tests and debug APK CI on this exact branch head; inspect dependency/API compatibility and fix any build errors; add focused tests for OCR fallback handling where feasible; verify on the phone across at least two apps. No device test is claimed.
+
+
+- Follow-up visual interaction work: OCR now retains ML Kit text-line bounding boxes. When the accessibility tree cannot resolve a requested visible label, the app-task loop captures the current screen, requires exactly one OCR text match, rejects labels associated with consequential actions, checks that the bounds are on-screen, and taps the centre through the existing AccessibilityService gesture API. The planner cannot invent coordinates.
+- This remains text-labelled visual fallback, not arbitrary icon recognition. It can fail on image-only icons, low-contrast or animated content, rotated/secure screens, and apps that deny screenshot capture. No payment, send, publish, delete, call, or purchase label is allowed through this fallback.
+
+
+- Added a conservative OCR tap safety gate and unit tests. It blocks sensitive action labels and also blocks a harmless-looking target when the overall screen OCR context indicates payment, banking, credentials, authentication, OTP, publishing, deletion, or other consequential actions.
+- Updated the parent branch's Android workflow trigger to include PRs targeting `feature/shared-device-control-all-profiles`, so this stacked PR can receive the same Android unit-test and APK-build checks. A run on the updated head is still required.
+
+
+### AndroidX build configuration fix (2026-12-21)
+- PR #16 CI run `50757037860` failed at Gradle task `:app:checkDebugAarMetadata` before Kotlin compilation because the project explicitly had `android.useAndroidX=false`, while bundled ML Kit OCR brings AndroidX runtime dependencies.
+- Changed `gradle.properties` to `android.useAndroidX=true`; retained the existing Gradle JVM memory setting.
+- Fix commit: `eec34d9085ca9c5ca2299c61afb9febe910e885e` on `feature/universal-screen-vision`.
+- This is a build-configuration correction, not a successful build result. A new exact-head Android CI run must still complete unit tests and APK packaging.
+- PR #15 Android CI run `50757014386` was still running at the last check. No final result is claimed for it.
+- Remaining non-phone work is still open: concrete mail inbox/OAuth integration, broader browser/app adapters and runtime permission/confirmation wiring; review of the screen-vision code and successful exact-head CI are also required. Only after those are complete should phone testing be the sole remaining item.
+
+
+### OCR integration source correction (2026-12-21)
+- Static source inspection after the AndroidX fix found that the OCR planner block in `WatcherService.kt` contained literal escaped newline sequences between Kotlin statements, introduced during the earlier patch.
+- Rewrote the complete `WatcherService.kt` file through the GitHub contents API while changing that block to real Kotlin line breaks and proper newline escapes in the screen-context string.
+- Fix commit: `2d0080f88096f8adadd18a1d68249d3035704467` on `feature/universal-screen-vision`.
+- This correction has not yet been validated by a completed Kotlin compile; the next exact-head CI run must verify it.
+
+
+### PR #16 validation description refresh (2026-12-21)
+- Updated PR #16's validation section to replace the stale initial-run status with the two CI issues found and their corrections.
+- The PR description now explicitly says reruns are in progress and no successful build is claimed; real-device testing remains outstanding.
+- PR #16 remains open and stacked on PR #15. `main` remains untouched.
+
+
+### Kotlin app-task planner compile fix (2026-12-21)
+- Android CI run `50757397322` reached Kotlin compilation and failed with unresolved-reference diagnostics for the app-step planner result variable in `WatcherService.kt`.
+- Renamed the captured planner result from `next` to `plannedStep` throughout the background-planner/UI-dispatch block to remove the ambiguous reference and keep the same action handling.
+- Fix commit: `0ac5d396fc0dd7b549ce184da7c40d4ea2758d92` on `feature/universal-screen-vision`.
+- This is not yet validated; a fresh Android CI run must compile the updated source and execute unit tests/build APK.
+- Previous CI also exposed a missing submodule URL warning during checkout cleanup for `third_party/llama.cpp`; this did not cause the Kotlin compile failure and is being tracked separately.
+
+
+### Shared-device branch CI result (2026-12-21)
+- Android CI run `50757014386` completed successfully, including `:app:testDebugUnitTest`, `:app:assembleDebug`, and APK artifact upload for the shared-device-control PR branch.
+- This confirms the parent/shared-device branch build at the tested commit; it does not validate the later screen-vision commits or make phone testing the only remaining task.
+- Screen-vision CI run `50757439479` has passed setup and pinned llama.cpp restoration and is still executing unit tests/build at the last poll.
+
+
+### Shared app-task safety guard carried into screen-vision branch (2026-12-21)
+- Android CI run `50760222709` passed on the latest PR #15 head `6dd7529436943d23dde063b45852e6772c324cce`, including unit tests, debug APK assembly, cleanup and APK upload.
+- Code review found the stacked screen-vision branch had not yet inherited the parent branch's sensitive-screen guard because its base was still an older parent commit.
+- Carried the same `AppTaskSafety` guard and unit tests into the screen-vision branch. Model-planned taps now check both target label and visible accessibility screen context; typing is blocked on credential/payment/authentication screens. OCR fallback retains its separate conservative screen-context guard.
+- Corrected a stale fallback caution string that accidentally referred to the variable name `plannedStep`.
+- Implementation commits on PR #16 branch: `a39bbd348a15af4e5a48d3d832ed124a727edf51` (WatcherService integration), plus the guard and test commits recorded by the following file creations.
+- Pending: exact-head PR #16 CI, resolve stacked-branch mergeability/base drift, and continue static review. Phone validation remains outstanding; no merge to `main`.
+
+
+### Screenshot buffer lifetime correction (2026-12-21)
+- Static review found that `ScreenVision` wrapped the screenshot `HardwareBuffer` and closed it before ML Kit finished using the derived bitmap.
+- Updated the capture callback to copy the screenshot into an independent ARGB_8888 software bitmap while the hardware buffer is still open, then close the buffer and pass the copy to ML Kit.
+- Fix commit: `f3d69af9429bba5709774fd163ad214ec3b0f25f`.
+- Pending: exact-head Android CI must validate the screenshot path and the merged stacked branch; device validation remains outstanding.
+
+
+### Android CI temporary source cleanup fix (2026-12-21)
+- The latest PR #15 workflow completed Android unit tests and APK assembly successfully, and uploaded the APK, but GitHub Actions then marked the job failed during `actions/checkout` post-job cleanup.
+- Root cause: the workflow cloned pinned llama.cpp into `third_party/llama.cpp` inside the checkout. Checkout cleanup attempted submodule processing and reported that this temporary path had no matching `.gitmodules` entry.
+- Added an unconditional cleanup step after the build to remove the temporary llama.cpp clone and its now-empty parent directory before checkout's post-job cleanup.
+- Workflow fix commit: `4e72ca813711b377758c6d1fa253be7817915000`.
+- Pending: rerun and confirm the full workflow concludes successfully, not merely that the build task succeeds.
+
+
+### Sensitive-screen guard for model-planned app tasks (2026-12-21)
+- Added a local conservative guard before app-task taps and typing. A harmless-looking control such as Continue/Next is refused when the visible screen indicates authentication, credentials, UPI/bank/card, payment, checkout, billing, or transfer flows.
+- Consequential tap labels (send, submit, delete, purchase, pay, transfer, confirm, publish, call, etc.) remain blocked even on otherwise ordinary screens.
+- Added unit tests for ordinary navigation, blocked action labels, benign labels on sensitive screens, typing restrictions, and blank targets.
+- Implementation commits: `a56c682b` (WatcherService enforcement), `4a007976` (safety policy), `30dda566` (tests).
+- This is a conservative text-based guard, not a guarantee against every custom or misleading UI. It does not replace user review or Android/app permission controls.
+- Pending: run Android unit tests and APK build against the updated branch head; phone testing is still required for app-specific accessibility behaviour.
+
+
+### Stacked branch synchronization (2026-12-21)
+- Synchronize screen-vision implementation onto the latest shared-device-control parent tree, retaining the current parent safety checks and Android workflow cleanup.
+- Preserve OCR implementation, OCR safety tests, AndroidX dependency/configuration, and app-task safety integration.
+- Exact-head Android CI is required after synchronization; no phone validation or merge to main is claimed.
+
+
+### Shared specialist intent fallback propagated to screen-vision stack (2026-12-21)
+- The parent branch now validates the registered online specialist response for intent classification and falls back to the same specialist's offline model when online inference is unavailable or invalid.
+- This branch is synchronized to include that parent change along with OCR, sensitive-screen guards, and the Android workflow cleanup.
+- Exact-head Android CI must validate this combined tree; phone validation remains outstanding.
+
+
+### Declare Android screenshot capability for on-device OCR (2026-12-21)
+- Official Android API documentation confirms that `AccessibilityService.takeScreenshot()` requires the accessibility-service metadata capability `android:canTakeScreenshot`.
+- Static review found this capability was missing from `res/xml/watcher.xml`, which would prevent the OCR screenshot path from working even though the Kotlin API compiled.
+- Added `android:canTakeScreenshot="true"` and updated the Android Accessibility Settings description to disclose that a visible screenshot may be captured for on-device OCR only during an explicitly requested app task. The service does not upload screen content to an AI provider.
+- Pending: exact-head CI and target-phone verification. This permission is declared transparently and still requires the user to enable the AccessibilityService in Android Settings.
+
+
+### Lazy dual-brain fallback propagated to screen-vision stack (2026-12-21)
+- The shared parent now validates the selected specialist's online intent response and invokes the same specialist's offline model only when the online response is missing or invalid.
+- This synchronized screen-vision branch includes the lazy fallback, the explicit Android screenshot capability declaration, the on-device OCR flow, and sensitive-screen safety checks.
+- Exact-head Android CI and phone validation remain required; call takeover is intentionally outside this development scope.
+
+
+### Social-link handoff propagated to screen-vision stack (2026-12-21)
+- The shared parent now supports validated HTTPS YouTube and Instagram links through Android App Links, while rejecting insecure or lookalike domains.
+- This screen-vision branch is synchronized to include that capability alongside OCR, screenshot permission disclosure, sensitive-screen checks, and online-first specialist fallback.
+- Exact-head CI and phone validation remain required; call takeover is outside this work scope.
+
+
+### ULTRON search cap propagated to screen-vision stack (2026-12-21)
+- The shared parent now caps ULTRON's OpenRouter web-search tool at one search call and five total results per request.
+- This branch is synchronized to include that cost/latency bound along with the social-link handoff, lazy dual-brain fallback, screenshot capability declaration, and on-device OCR.
+- Exact-head CI and phone validation remain required; call takeover remains outside this work scope.
+
+
+### Architecture documentation refresh propagated to screen-vision stack (2026-12-21)
+- The synchronized branch includes the corrected exact-head CI status, the ULTRON one-search/five-result cap, and the paid-online/offline-free usage boundary.
+- Current exact-head validation is still pending; phone testing remains outstanding. Call takeover remains outside this development scope.
+
+
+### Submodule metadata repair propagated to screen-vision stack (2026-12-21)
+- The synchronized branch now includes the `.gitmodules` URL mapping for the tracked llama.cpp gitlink, so Actions checkout cleanup can resolve the submodule path.
+- Exact-head CI is required to confirm the metadata repair; no merge to main or phone validation is claimed.
+
+
+### Calendar permission minimisation propagated to screen-vision stack (2026-12-21)
+- The synchronized branch includes the reduced Calendar permission request: READ_CALENDAR only for event reading; event creation uses a user-reviewed Android calendar composer and no longer requests WRITE_CALENDAR.
+- Exact-head CI and device permission-grant/denial validation remain pending; call takeover remains outside this development scope.

@@ -38,6 +38,8 @@ android {
 dependencies {
     // Runs the wake word models on the phone.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+    // Bundled on-device text recognition for screenshot fallback in the UI controller.
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     testImplementation("com.microsoft.onnxruntime:onnxruntime:1.20.0")
