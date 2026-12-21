@@ -284,3 +284,12 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - The unused direct-provider `DeviceCalendar.createEvent` adapter remains permission-gated; it is not invoked by the current user-facing event-creation action.
 - Commits: `1f06fd8385f0078fd506fe7b3e556f77147c6c46` (event handoff), `9d6e3df203f5b1b936ce81fe8b1ee6fba9eb740e` (permission UI).
 - Pending: exact-head CI and phone validation of grant/deny flows.
+
+
+### Shared contacts capability enforcement (2026-12-21)
+- Static review found that contact lookup was implemented through the existing contact-confirmation activity, but the Jarvis dispatcher did not explicitly check the shared `CONTACTS_READ` capability before launching it.
+- Added a profile-policy check before contact lookup. All six registered profiles continue to share the capability; unknown profiles are refused before the contact activity opens.
+- The contact activity still requests Android READ_CONTACTS at runtime, resolves names locally, asks the user to choose among ambiguous contacts/numbers, and opens only the native dialler or message composer after confirmation.
+- Change commits: `a1ef31539f4f880eca0dca677df2c81a4a22e548` (policy gate) and `0ea722e3dc5048c05b024cf76cd83021ad12d073` (formatting).
+- The previous exact-head PR #15 run `50764554788` passed unit tests, APK assembly, temporary-source cleanup and artifact upload for the earlier head. This contact-policy change is newer and still requires a fresh exact-head CI run.
+- Phone validation remains outstanding. Gmail OAuth/API integration and broader app-specific browser workflows are not implemented; do not describe them as complete.
