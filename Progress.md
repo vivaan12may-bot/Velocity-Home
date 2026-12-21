@@ -247,3 +247,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Added parser tests for YouTube, Instagram, mobile YouTube, HTTP rejection and lookalike-domain rejection.
 - Commits: `330bb407f58a953ec9f62c7a26286bfc461d3bd4` (parser/action), `59971264b6138ce91e642d1578c368ce16fcd7bc` (Android dispatch), `da17419de76f4a1c700b70940467bf43ce717293` (tests).
 - Pending: exact-head CI and phone validation of Android App Links behaviour.
+
+
+### YouTube and Instagram link parser hardening (2026-12-21)
+- Corrected the raw-string URL matcher so whitespace and URL token boundaries use the intended regular-expression escapes.
+- Hardened Android dispatch validation to accept HTTPS case-insensitively while enforcing only the default HTTPS port (or no explicit port), matching the parser's restrictions.
+- Commits: `4156b224cab37da8bc7f58e55d1073eb0f3341cd`, `4396ad399deaa518716a320c89cf48fabdbde543`.
+- Pending: exact-head CI and phone verification of Android App Links routing.
