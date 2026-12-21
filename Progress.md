@@ -367,3 +367,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Confirmed user-facing event creation uses Android's reviewable `ACTION_INSERT` calendar composer; VELOCITY does not insert events directly into the Calendar provider.
 - Removed the unused direct-write adapter/result types and the unnecessary `WRITE_CALENDAR` manifest permission. Calendar reading still uses `READ_CALENDAR`; event drafts remain user-reviewed and user-saved in the calendar app.
 - This reduces unused privileged surface and aligns the manifest with the actual implementation. Exact-head CI is required.
+
+
+### Merge compound app-message routing (2026-12-21)
+- Merged PR #14 into `main` after exact-head Android CI run `50789574705` passed all steps, including unit tests, debug APK build, cleanup and artifact upload.
+- Merge commit: `0a6b0acafd9dd6b4288461c3e680f6b507024031`.
+- The parser preserves app, recipient and dictated message in a draft-only app task; it does not send or publish the message.
+- Instagram navigation and draft behaviour remain part of real-phone validation.
