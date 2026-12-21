@@ -721,7 +721,10 @@ class WatcherService : AccessibilityService() {
         /** User-invoked navigation only; Android still owns protected/system UI boundaries. */
         fun runPhoneControl(action: Action): Boolean {
             val service = active ?: return false
-            fun execute(): Boolean = when (action) {
+            fun execute(): Boolean {
+                val profileId = runCatching { AIProfile.current(service).id }.getOrDefault("")
+                if (!DeviceCapabilityPolicy.canAccess(profileId, DeviceCapability.APP_NAVIGATION)) return false
+                return when (action) {
                 Action.GoBack -> service.performGlobalAction(GLOBAL_ACTION_BACK)
                 Action.GoHome -> service.performGlobalAction(GLOBAL_ACTION_HOME)
                 is Action.Scroll -> {
@@ -737,6 +740,7 @@ class WatcherService : AccessibilityService() {
                     )
                 }
                 else -> false
+                }
             }
             if (Looper.myLooper() == Looper.getMainLooper()) return execute()
             val latch = CountDownLatch(1)
