@@ -57,6 +57,8 @@ sealed class Action {
     data class DraftEmail(val address: String, val subject: String, val body: String) : Action()
     /** Opens a web search in the user's browser; page interaction remains screen-aware. */
     data class BrowserSearch(val query: String) : Action()
+    /** Opens a user-supplied HTTPS YouTube or Instagram link through Android App Links. */
+    data class OpenWebLink(val url: String) : Action()
     data object GoBack : Action()
     data object GoHome : Action()
     data class Scroll(val direction: String) : Action()
@@ -114,6 +116,7 @@ private val PHONE_READ = Regex("""^(?:read|describe) (?:the )?(?:current )?scree
 private val PHONE_SCROLL = Regex("""^(?:scroll|swipe)\s+(up|down)(?:\s+(?:a\s+bit|please))?$""")
 private val CREATE_CALENDAR_EVENT = Regex("""^(?:create|add|schedule) (?:a )?calendar event (.+?) on (\d{4}-\d{2}-\d{2}) from (\d{1,2}:\d{2}) to (\d{1,2}:\d{2})(?: at (.+))?$""", RegexOption.IGNORE_CASE)
 private val BROWSER_SEARCH = Regex("""^(?:search (?:the )?web for|search (?:the )?browser for|google) (.{2,200})$""", RegexOption.IGNORE_CASE)
+private val OPEN_WEB_LINK = Regex("""^(?:open|visit|go to)\\s+(https?://\\S+|www\\.\\S+)$""", RegexOption.IGNORE_CASE)
 private val OPEN_EMAIL_INBOX = Regex("""^(?:open|show) (?:my )?(?:email inbox|mail inbox|email app|mail app)$|^check my email$""", RegexOption.IGNORE_CASE)
 private val DRAFT_EMAIL = Regex("""^draft (?:an )?email to ([a-z0-9.!#$%&'*+/=?^_{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}) subject (.{1,160}?) body (.{1,2000})$""", RegexOption.IGNORE_CASE)
 private val OPEN_APP = Regex("""^(?:please\s+)?(?:open|launch|start|switch\s+to)\s+(?:the\s+)?(.+?)(?:\s+app)?$""")
@@ -393,6 +396,23 @@ fun parseCommand(spoken: String, today: LocalDate = LocalDate.now(), now: LocalD
             return Action.CreateCalendarEvent(title, date, start, end, location)
         }
     }
+    OPEN_WEB_LINK.find(text)?.let { match ->
+        val supplied = cutCommand(text, match, 1).trim().trimEnd('.', ',', '!', '?')
+        val candidate = if (supplied.startsWith("www.", ignoreCase = true)) "https://$supplied" else supplied
+        val uri = runCatching { java.net.URI(candidate) }.getOrNull()
+        val host = uri?.host?.lowercase(java.util.Locale.ROOT)
+        val approvedHost = host != null && (
+            host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtu.be" ||
+                host == "instagram.com" || host.endsWith(".instagram.com") ||
+                host == "instagr.am" || host.endsWith(".instagr.am")
+            )
+        if (uri != null && uri.scheme.equals("https", ignoreCase = true) &&
+            uri.userInfo == null && (uri.port == -1 || uri.port == 443) && approvedHost
+        ) {
+            return Action.OpenWebLink(uri.toASCIIString())
+        }
+        return null
+    }
     BROWSER_SEARCH.find(n)?.let { match ->
         val query = cutCommand(text, match, 1).trim()
         if (query.isNotBlank() && query.length <= 200) return Action.BrowserSearch(query)
@@ -570,6 +590,7 @@ fun confirmation(a: Action): String = when (a) {
     is Action.CreateCalendarEvent -> "Opening a calendar event draft for ${a.title} on ${a.date}. Review it and tap Save yourself, sir."
     is Action.DraftEmail -> "Opening a reviewable email draft for ${a.address}; it will not be sent automatically, sir."
     is Action.BrowserSearch -> "Searching the web for ${a.query}, sir."
+    is Action.OpenWebLink -> "Opening the supplied YouTube or Instagram link, sir."
     is Action.CallNumber -> "Opening the dialler for ${a.number}. Review the number and tap Call yourself, sir."
     is Action.MessageNumber -> "Opening the message composer for ${a.number}. Review the recipient and message, then tap Send yourself, sir."
     is Action.CallContact -> "Finding ${a.name} in your contacts, sir."
