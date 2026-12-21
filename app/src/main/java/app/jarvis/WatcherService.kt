@@ -396,26 +396,40 @@ class WatcherService : AccessibilityService() {
             return
         }
         thread {
-            val next = PhoneIntentInterpreter.nextAppStep(this, profileId, appLabel, goal, snapshot)
+            // Accessibility semantics are primary; bundled on-device OCR fills in text omitted by custom-drawn controls.
+            val screenshotText = ScreenVision.captureText(this).orEmpty()
+            val combinedSnapshot = (snapshot + if (screenshotText.isBlank()) "" else "\nScreenshot text:\n$screenshotText").take(3_500)
+            val plannedStep = PhoneIntentInterpreter.nextAppStep(this, profileId, appLabel, goal, combinedSnapshot)
             main.post {
                 if (token != phoneTaskToken) return@post
-                when (next?.action) {
+                when (plannedStep?.action) {
                     "tap" -> {
-                        if (!AppTaskSafety.allows(next.target, snapshot)) {
+                        if (!AppTaskSafety.allows(plannedStep.target, snapshot)) {
                             phoneTaskToken++
                             Live.line(ChatLine("jarvis", "caution", "I stopped because this screen may involve a sensitive account, credential, payment, or consequential action. Please review it manually."), Store(this).activeChat().id)
-                        } else if (tapVisibleLabel(next.target)) {
+                        } else if (tapVisibleLabel(plannedStep.target)) {
                             main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 650)
                         } else {
-                            main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
+                            // If accessibility omitted a labelled control, try one uniquely recognised OCR text region.
+                            thread {
+                                val visualTarget = ScreenVision.findUniqueText(this, plannedStep.target)
+                                main.post {
+                                    if (token != phoneTaskToken || rootInActiveWindow?.packageName?.toString() != targetPackage) return@post
+                                    if (visualTarget != null && tapOcrTextTarget(visualTarget)) {
+                                        main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 650)
+                                    } else {
+                                        main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
+                                    }
+                                }
+                            }
                         }
                     }
                     "type" -> {
                         if (!AppTaskSafety.allowsTyping(snapshot)) {
                             phoneTaskToken++
                             Live.line(ChatLine("jarvis", "caution", "I stopped because this screen may contain sensitive account or credential information. No text was entered."), Store(this).activeChat().id)
-                        } else if (typeIntoFocusedField(next.text)) {
-                            if (next.purpose == "search") {
+                        } else if (typeIntoFocusedField(plannedStep.text)) {
+                            if (plannedStep.purpose == "search") {
                                 main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 650)
                             } else {
                                 phoneTaskToken++
@@ -427,7 +441,7 @@ class WatcherService : AccessibilityService() {
                         }
                     }
                     "scroll" -> {
-                        val moved = WatcherService.runPhoneControl(Action.Scroll(next.direction))
+                        val moved = WatcherService.runPhoneControl(Action.Scroll(plannedStep.direction))
                         if (moved) main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 650)
                         else phoneTaskToken++
                     }
@@ -438,7 +452,7 @@ class WatcherService : AccessibilityService() {
                     }
                     "ask" -> {
                         phoneTaskToken++
-                        Live.line(ChatLine("jarvis", "caution", next.message), Store(this).activeChat().id)
+                        Live.line(ChatLine("jarvis", "caution", plannedStep.message), Store(this).activeChat().id)
                     }
                     else -> {
                         phoneTaskToken++
@@ -479,6 +493,26 @@ class WatcherService : AccessibilityService() {
             target = node.parent
         }
         return false
+    }
+
+    /**
+     * Fallback for a single OCR-recognised text label when accessibility exposes no clickable node.
+     * Coordinates are derived from the current screenshot, never generated by the planner.
+     */
+    private fun tapOcrTextTarget(target: ScreenVision.TextTarget): Boolean {
+        if (!OcrTapSafety.allows(target)) return false
+        val metrics = resources.displayMetrics
+        val bounds = target.bounds
+        if (bounds.left < 0 || bounds.top < 0 || bounds.right > metrics.widthPixels || bounds.bottom > metrics.heightPixels) return false
+        val x = bounds.exactCenterX()
+        val y = bounds.exactCenterY()
+        if (x <= 0f || y <= 0f) return false
+        val path = Path().apply { moveTo(x, y); lineTo(x + 1f, y) }
+        return dispatchGesture(
+            android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 80))
+                .build(), null, null,
+        )
     }
 
     /** Opens an indexed visible YouTube result only when video-card metadata can be identified. */

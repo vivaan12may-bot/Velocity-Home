@@ -1,4 +1,4 @@
 <resources>
-    <string name="watcher_description">Jarvis uses accessibility to apply your on-device app and wellbeing rules. Screen content is not sent to an AI provider by this service.</string>
+    <string name="watcher_description">Jarvis uses accessibility to apply your on-device app and wellbeing rules. During an explicitly requested app task, it may capture the visible screen for on-device text recognition; screen content is not sent to an AI provider by this service.</string>
     <string name="wallpaper_description">The Jarvis ring turning on the home and lock screen.</string>
 </resources>
