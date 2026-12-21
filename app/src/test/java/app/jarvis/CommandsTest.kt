@@ -8,6 +8,11 @@ import java.time.LocalDateTime
 class CommandsTest {
     private fun alarm(h: Int, m: Int = 0, tomorrow: Boolean = false) = Action.SetAlarm(h, m, tomorrow)
 
+    @Test fun browserSearchCommandsBecomeBrowserActions() {
+        assertEquals(Action.BrowserSearch("Android calendar provider"), parseCommand("search the web for Android calendar provider"))
+        assertEquals(Action.BrowserSearch("Kotlin documentation"), parseCommand("google Kotlin documentation"))
+    }
+
     @Test fun emailDraftCommandsOpenAReviewableDraftAction() {
         assertEquals(
             Action.DraftEmail("alex@example.com", "Project update", "The build is ready."),
