@@ -122,9 +122,11 @@ class JarvisSettingsActivity : Activity() {
         )),
         SettingSection("Apps", listOf(
             SettingEntry("▦", "Recently opened apps", "Manage installed apps and app permissions", Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS, fallback = Settings.ACTION_APPLICATION_SETTINGS),
-            SettingEntry("⌂", "Home screen", "Choose the default home app and launcher", Settings.ACTION_HOME_SETTINGS, fallback = Settings.ACTION_APPLICATION_SETTINGS),
             SettingEntry("⊞", "Default apps", "Choose browser, phone, assistant and other defaults", "android.settings.MANAGE_DEFAULT_APPS_SETTINGS", fallback = Settings.ACTION_APPLICATION_SETTINGS),
             SettingEntry("⛨", "App permissions", "Review permissions granted to applications", "android.settings.APP_PERMISSION_SETTINGS", fallback = Settings.ACTION_APPLICATION_SETTINGS)
+        )),
+        SettingSection("Home screen", listOf(
+            SettingEntry("⌂", "Home screen", "Choose the default home app and launcher", Settings.ACTION_HOME_SETTINGS, fallback = Settings.ACTION_APPLICATION_SETTINGS)
         )),
         SettingSection("Notifications", listOf(
             SettingEntry("♧", "Notifications", "Notification history, conversations and app alerts", "android.settings.NOTIFICATION_SETTINGS", fallback = Settings.ACTION_APP_NOTIFICATION_SETTINGS),
