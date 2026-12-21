@@ -533,6 +533,8 @@ fun confirmation(a: Action): String = when (a) {
     is Action.SetSchedule -> "I have written the hourly plan, sir."
     is Action.OpenApp -> "Opening ${a.name}, sir."
     is Action.AppTask -> "Opening ${a.appName} and working through the requested steps. I will stop before sending or publishing anything."
+    Action.ReadCalendar -> "Checking your upcoming calendar events, sir."
+    is Action.DraftEmail -> "Opening a reviewable email draft for ${a.address}; it will not be sent automatically, sir."
     is Action.CallNumber -> "Opening the dialler for ${a.number}. Review the number and tap Call yourself, sir."
     is Action.MessageNumber -> "Opening the message composer for ${a.number}. Review the recipient and message, then tap Send yourself, sir."
     is Action.CallContact -> "Finding ${a.name} in your contacts, sir."
