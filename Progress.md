@@ -301,3 +301,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Newer parent head `1f364d14f09f83c82205e61dab1183bd7bc2adf2` includes the contact-policy guard and updated progress record. Its fresh Android CI run `50780182811` is in progress; no pass is claimed yet.
 - The screen-vision branch has been synchronized onto the latest parent tree with merge commit `84330afb337830e5bb312fcb2e138ed4797cdcd0`; it is two commits ahead and zero behind the parent. Its fresh exact-head CI is still to be confirmed.
 - Phone testing, live provider checks, model benchmarks, and the explicitly excluded call-takeover work remain separate from this CI result.
+
+
+### Screen-vision stack refreshed after parent review changes (2026-12-21)
+- Re-synchronized PR #16 onto the latest PR #15 tree, carrying the shared CONTACTS_READ capability gate and corrected dual-brain CI documentation into the screen-vision branch.
+- The screen-vision branch is now three commits ahead and zero behind its parent; GitHub reports PR #16 mergeable.
+- Latest synchronized head before this progress entry: `3808ee1db8fa5b7a39f39470433b1a2dbd19cc99`.
+- The parent branch's latest Android CI run `50780328270` is still in progress. A successful run for the synchronized screen-vision head is not yet confirmed.
