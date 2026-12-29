@@ -355,8 +355,9 @@ class WatcherService : AccessibilityService() {
      */
     private fun startGameControlCalibration(): Boolean {
         val currentPackage = rootInActiveWindow?.packageName?.toString()
-        val targetPackage = if (!currentPackage.isNullOrBlank() && currentPackage != packageName) {
-            currentPackage
+        val alreadyInGame = !currentPackage.isNullOrBlank() && currentPackage != packageName
+        val targetPackage = if (alreadyInGame) {
+            currentPackage!!
         } else {
             val matches = runCatching {
                 packageManager.getInstalledApplications(0).mapNotNull { info ->
@@ -372,6 +373,10 @@ class WatcherService : AccessibilityService() {
         }
 
         phoneTaskToken++
+        val preparationDelay = if (alreadyInGame) 1_600L else 20_000L
+        if (!alreadyInGame) {
+            Live.line(ChatLine("jarvis", "caution", "I opened Rocket League Sideswipe. Enter a practice match now; the calibration screen will appear in about 20 seconds."), Store(this).activeChat().id)
+        }
         fun captureWhenReady(attempt: Int) {
             if (rootInActiveWindow?.packageName?.toString() != targetPackage) {
                 if (attempt < 30) {
@@ -403,7 +408,7 @@ class WatcherService : AccessibilityService() {
                         runCatching { startActivity(intent) }
                     }
                 }
-            }, 1_600)
+            }, preparationDelay)
         }
         main.postDelayed({ captureWhenReady(0) }, 500)
         return true
