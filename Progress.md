@@ -467,3 +467,4 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Updated the PR scope to distinguish available swipe/long-press/labelled-drag primitives from the still-missing game-specific visual reasoning.
 - The phone-action Activity now also requests `READ_PHONE_STATE` from an Activity context when needed for incoming-call state/caller announcements; declining it does not block the explicitly requested call/message flow.
 - Added shared `PHONE_CALL`, `SMS_SEND`, and `CALL_STATE_READ` capability identifiers to the six-profile device contract, and gated contact/number call and SMS command dispatch through the active profile's shared policy.
+- Incoming-caller TTS now holds the phone-state broadcast with `goAsync()` until speech completes or fails, so the short announcement is less likely to be cut off when the receiver process returns.
