@@ -419,7 +419,7 @@ class WatcherService : AccessibilityService() {
         if (rootInActiveWindow?.packageName?.toString() != targetPackage ||
             durationMs !in 100L..1_800L
         ) return false
-        val allowed = setOf("move_left", "move_right", "move_up", "move_down", "jump", "boost")
+        val allowed = setOf("move_left", "move_right", "move_up", "move_down", "jump", "boost", "accelerate", "brake", "gear_up", "gear_down")
         if (control !in allowed) return false
         val metrics = resources.displayMetrics
         fun point(name: String): android.graphics.PointF? {
