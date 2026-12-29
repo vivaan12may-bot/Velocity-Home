@@ -64,7 +64,7 @@ class GameControlCalibrationActivity : Activity() {
         root.addView(status, LinearLayout.LayoutParams(-1, -2))
 
         val controls = listOf(
-            "joystick_center", "move_left", "move_right", "move_up", "move_down", "jump", "boost"
+            "joystick_center", "move_left", "move_right", "move_up", "move_down", "jump", "boost", "accelerate", "brake", "gear_up", "gear_down"
         )
         val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         controls.forEach { control ->
