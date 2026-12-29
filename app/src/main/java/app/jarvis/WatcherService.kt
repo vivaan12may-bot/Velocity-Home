@@ -402,7 +402,25 @@ class WatcherService : AccessibilityService() {
         thread {
             // Accessibility semantics are primary; bundled on-device OCR fills in text omitted by custom-drawn controls.
             val screenshotText = ScreenVision.captureText(this).orEmpty()
-            val combinedSnapshot = (snapshot + if (screenshotText.isBlank()) "" else "\nScreenshot text:\n$screenshotText").take(3_500)
+            // VISION is opt-in by profile: only its dedicated multimodal model may inspect pixels.
+            // Other profiles keep the lightweight OCR/accessibility path and are never switched here.
+            val visualDescription = if (profileId.equals("vision", ignoreCase = true)) {
+                val imageBytes = ScreenVision.captureImageBytes(this)
+                if (imageBytes == null) "" else LocalBrain.generateImage(
+                    this,
+                    "<|im_start|>user\nDescribe the current app screen for safe navigation. Identify visible game objects, interface regions, and clearly recognisable controls in words only. Do not invent labels, coordinates, hidden state, or actions. If uncertain, say so.<|im_end|>\n<|im_start|>assistant\n",
+                    "vision",
+                    imageBytes,
+                    maxTokens = 160,
+                    temperature = 0.2f,
+                    topP = 0.8f
+                ).takeUnless { it.startsWith("ERROR", ignoreCase = true) }.orEmpty()
+            } else ""
+            val combinedSnapshot = buildString {
+                append(snapshot)
+                if (screenshotText.isNotBlank()) append("\nScreenshot text:\n").append(screenshotText)
+                if (visualDescription.isNotBlank()) append("\nVISION visual description (on-device):\n").append(visualDescription)
+            }.take(3_500)
             if (combinedSnapshot.isBlank()) {
                 main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
                 return@thread
