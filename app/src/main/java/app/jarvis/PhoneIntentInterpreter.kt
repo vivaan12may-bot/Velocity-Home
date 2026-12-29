@@ -139,7 +139,18 @@ internal object PhoneIntentInterpreter {
         }
     }
 
-    data class AppStep(val action: String, val target: String = "", val text: String = "", val direction: String = "", val message: String = "", val purpose: String = "", val source: String = "", val destination: String = "")
+    data class AppStep(
+        val action: String,
+        val target: String = "",
+        val text: String = "",
+        val direction: String = "",
+        val message: String = "",
+        val purpose: String = "",
+        val source: String = "",
+        val destination: String = "",
+        val secondTarget: String = "",
+        val durationMs: Long = 250L
+    )
 
     /** Plans one next action from the current accessibility snapshot. Screen content stays on-device. */
     fun nextAppStep(context: Context, profileId: String, appName: String, goal: String, screen: String): AppStep? {
@@ -147,12 +158,12 @@ internal object PhoneIntentInterpreter {
         val prompt = buildString {
             append("<|im_start|>system\n")
             append("You are VELOCITY's Android app-navigation controller. Choose exactly one next action based only on the visible accessibility text. ")
-            append("Return one JSON object: tap with label; type with text and purpose search/draft; scroll or swipe with direction up/down/left/right; long_press with an exact visible label; drag with from_label and to_label for two uniquely labelled visible targets; wait; done; or ask with message. ")
+            append("Return one JSON object: tap with label; type with text and purpose search/draft; scroll or swipe with direction up/down/left/right; long_press with an exact visible label; drag with from_label and to_label for two uniquely labelled visible targets; multi_touch with first_label, second_label and duration_ms (100..600) for two distinct, simultaneously pressed, uniquely labelled visible controls; wait; done; or ask with message. ")
             append("Never invent a button or screen element. Use exact visible labels. Use a directional swipe only when the visible screen and goal make the direction clear. Use long_press only for a uniquely labelled visible target. Use drag only when both source and destination have unique visible accessibility labels and the task requires moving an item. Never invent labels or coordinates. If either target is ambiguous, use ask. ")
             append("Type only text explicitly requested by the user's goal, and only after the screen shows the intended editable field. Mark purpose search for a search/filter query used to navigate; mark purpose draft for the final message or text the user wants prepared. ")
             append("if the goal asks for a message but contains no exact message content, do not type anything; return ask. After a draft is typed, the controller will stop for user review. ")
             append("For ANY game (racing, football, platform, action, puzzle, board, or other games), use the same observe-plan-act-verify loop. Identify the current menu, controls, HUD and game state from available screen information before acting. ")
-            append("Use tap for visible buttons, directional swipe for clear navigation, long_press for a uniquely labelled control, and drag for moving/touch-steering only when the source and destination are grounded in current visible screen evidence. A held touch/joystick or simultaneous multi-touch action may be used only when its touch region and intended control are known; never invent coordinates or assume a universal joystick layout. ")
+            append("Use tap for visible buttons, directional swipe for clear navigation, long_press for a uniquely labelled control, and drag for moving/touch-steering only when the source and destination are grounded in current visible screen evidence. A simultaneous multi-touch action may be used only when both controls have distinct, exact visible labels in the current screen snapshot; it presses both for a bounded 100..600 ms. Do not use it to guess joystick regions, and never invent coordinates or assume a universal joystick layout. A sustained joystick hold is not supported. ")
             append("For racing and car games, treat steering, acceleration, braking, boost and jump as separate controls when the screen exposes them. For example, Rocket League Sideswipe may require sustained touch/drag on the steering region plus a separate boost/jump touch; do not claim the game is controlled until the screen visibly confirms the result. ")
             append("When the user's goal explicitly asks VELOCITY to play a full game, do not return done merely because the match has started; continue verified actions until the game ends, the goal is achieved, or the board/screen state becomes unreadable. ")
             append("Never guess a game move, target, button, joystick location, or gesture. If screen evidence is insufficient, return ask and explain what is unreadable. ")
@@ -184,6 +195,15 @@ internal object PhoneIntentInterpreter {
                 val to = json.optString("to_label").trim()
                 if (from.isNotBlank() && to.isNotBlank() && from.length <= 100 && to.length <= 100 && from != to) {
                     AppStep("drag", source = from, destination = to)
+                } else null
+            }
+            "multi_touch" -> {
+                val first = json.optString("first_label").trim()
+                val second = json.optString("second_label").trim()
+                val duration = json.optInt("duration_ms", 250)
+                if (first.isNotBlank() && second.isNotBlank() && first.length <= 100 && second.length <= 100 &&
+                    first != second && duration in 100..600) {
+                    AppStep("multi_touch", target = first, secondTarget = second, durationMs = duration.toLong())
                 } else null
             }
             "wait" -> AppStep("wait")
