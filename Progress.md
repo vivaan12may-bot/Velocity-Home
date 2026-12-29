@@ -492,3 +492,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Direct-number calls skip contact lookup and require a valid number plus Android `CALL_PHONE` permission.
 - SMS remains separate: exact recipient/message confirmation is required before sending. Caller announcement remains in `CallStateReceiver`, not this Activity.
 - This is a static code cleanup, not a successful-call claim. CI and physical-device validation are still required.
+
+
+### Incoming caller announcement wording (2026-12-29)
+- Updated `CallStateReceiver` to speak the requested phrase: **“Sir, you have a call from [caller].”**
+- For a saved contact, the placeholder is the locally resolved contact display name. For a number not found in contacts, it says “an unknown number”; when Android redacts the number, it says “a private or unavailable number” rather than guessing.
+- Keeps the existing once-per-ringing-call announcement guard and TTS completion/error cleanup.
+- This changes the announcement wording and retains the existing Android caller-ID limitations. It has not yet been verified on a physical phone; exact-head Android CI is pending.
