@@ -461,3 +461,7 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - These changes are code-level implementation only. Android runtime permission flows, carrier caller-ID availability, OEM behaviour, SMS delivery, and gestures have not yet been verified on a physical phone.
 - The app-task planner still relies on accessibility labels plus OCR text. It does not yet have visual chessboard-state recognition or reliable piece-coordinate/drag planning for arbitrary custom-rendered games; do not claim that it can independently play Chess against a named bot until that capability is implemented and tested.
 - Next: add focused parser/gesture tests, run Android unit tests and debug APK CI against this exact branch head, fix all failures, then complete the missing game-board visual understanding before considering a merge to `main`.
+### Accessibility-labelled drag support (2026-12-29)
+- Added a model-planned `drag` step that moves from one uniquely labelled visible accessibility target to another using Android's AccessibilityService gesture API.
+- This can support board/item movement only when the target app exposes both source and destination as distinct accessibility labels. It is not yet chessboard recognition: custom-rendered boards with no labelled squares still need a visual board detector and piece-position model.
+- Updated the PR scope to distinguish available swipe/long-press/labelled-drag primitives from the still-missing game-specific visual reasoning.
