@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
 import android.provider.Settings
+import android.app.role.RoleManager
 import android.widget.EditText
 import android.text.InputType
 import android.widget.LinearLayout
@@ -97,6 +98,9 @@ class JarvisSettingsActivity : Activity() {
         })
         body.addView(row("Calendar access", "Allow all six AI profiles to read events; event creation opens a reviewable draft", cyan) {
             requestCalendarPermissions()
+        })
+        body.addView(row("Caller identification", callerScreeningStatus(), cyan) {
+            requestCallerScreeningRole()
         })
         body.addView(row("Call status", "Live cellular call and JARVIS readiness", cyan) {
             startActivity(Intent(this, CallStatusActivity::class.java))
@@ -217,6 +221,34 @@ class JarvisSettingsActivity : Activity() {
         }
     }
 
+    private fun callerScreeningStatus(): String {
+        val manager = getSystemService(RoleManager::class.java)
+        return if (manager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
+            "Enabled · Android caller identification is connected"
+        } else {
+            "Not enabled · tap to grant Android's Call Screening role"
+        }
+    }
+
+    private fun requestCallerScreeningRole() {
+        val manager = getSystemService(RoleManager::class.java)
+        if (!manager.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) {
+            Toast.makeText(this, "Caller identification is unavailable on this device", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (manager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
+            Toast.makeText(this, "Caller identification is already enabled", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.READ_CONTACTS), 4103)
+            return
+        }
+        startActivityForResult(manager.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING), 4104)
+    }
+
     private fun requestCalendarPermissions() {
         // Reading events needs READ_CALENDAR. Creating an event uses ACTION_INSERT,
         // so Android's calendar app owns the save step and no WRITE_CALENDAR grant is needed.
@@ -237,6 +269,15 @@ class JarvisSettingsActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 4103) {
+            val granted = permissions.indices.any { index ->
+                permissions[index] == android.Manifest.permission.READ_CONTACTS &&
+                    grantResults.getOrNull(index) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            }
+            if (granted) requestCallerScreeningRole()
+            else Toast.makeText(this, "Contacts access is needed to match incoming numbers to saved names.", Toast.LENGTH_LONG).show()
+            render()
+        }
         if (requestCode == 4102) {
             val readGranted = permissions.indices.any { index ->
                 permissions[index] == android.Manifest.permission.READ_CALENDAR &&
@@ -248,6 +289,16 @@ class JarvisSettingsActivity : Activity() {
                 else "Calendar reading was not granted. You can enable it later in VELOCITY Settings; event drafts still open for review.",
                 Toast.LENGTH_LONG
             ).show()
+        }
+    }
+
+    @Deprecated("Deprecated in Android")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 4104) {
+            val enabled = getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
+            Toast.makeText(this, if (enabled) "Caller identification enabled" else "Caller identification role was not granted", Toast.LENGTH_LONG).show()
+            render()
         }
     }
 
