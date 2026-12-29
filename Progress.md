@@ -536,3 +536,8 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Updated the safety checks for tap/type/hold/multi-touch/drag planning to use the same combined observation where applicable, so OCR-derived context is not discarded before action checks.
 - This improves entry into custom-rendered games and screens with sparse accessibility semantics, but OCR still recognises text only; it does not detect arbitrary icons, game pieces, joystick locations, or continuous game state.
 - Exact-head Android CI is required. No physical-device testing is claimed.
+
+### Genre-aware long-session budgeting (2026-12-29)
+- Expanded the app-task session classifier so puzzle solving, chess/board/card turns, strategy/defence, rhythm, platforming, sports actions, quests/bosses, crafting and survival goals receive the larger bounded game-session budget.
+- This avoids treating many non-racing genres as short ordinary app tasks that stop after 16 actions. The existing maximum of 128 observed steps and retry/safe-stop cap remains unchanged.
+- The classifier is still a heuristic; a larger budget does not imply the planner can read every game's state or safely perform every action. Exact-head Android CI and physical-device validation remain required.
