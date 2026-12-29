@@ -592,3 +592,12 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - This covers the basic touch-control primitives needed by Monoposto when its current control layout is calibrated. It does not yet infer racing telemetry, optimal braking points, racing lines, gear strategy or reliably drive a race to completion.
 - Hunter Assassin needs a different control path: frame-by-frame recognition of the player, enemies and safe reachable destinations, followed by verified destination taps. Static joystick/pedal calibration alone is not an adequate implementation for that game, so it is not being represented as supported yet.
 - No physical-phone testing has been performed; latest CI must pass before merge.
+
+
+## Full game settings and performance audit planning (2026-12-29)
+- Extended the shared app-task planner with a systematic read-only audit mode for explicit game requests to inspect, optimise or check everything.
+- The audit is instructed to inspect every accessible in-game settings category and submenu, including controls/layout, steering and movement sensitivity, camera settings, graphics, frame-rate, display, audio, gameplay assists, difficulty, accessibility and any additional categories actually present.
+- It must record visible setting names/current values, continue through categories, and explicitly report settings that are unavailable, locked or unreadable rather than guessing.
+- The audit does not change settings. It produces findings and proposed changes with reasons, then waits for the user's approval before applying anything. Purchases, accounts, privacy/security, permissions, credentials and unrelated personal data are out of scope.
+- Performance recommendations must distinguish graphics quality from frame-rate, consider device capability and thermal/battery trade-offs, and cannot claim improvements without measurements. Android protected/developer settings are not modified.
+- This is planner-level support using the existing accessibility/OCR observation loop, not proof that every game exposes all settings or that all settings can be read. No physical-device validation has occurred.
