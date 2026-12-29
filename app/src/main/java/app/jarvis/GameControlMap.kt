@@ -40,14 +40,15 @@ internal object GameControlMap {
     }
 
     fun availableControls(context: Context, packageName: String): String {
-        val controls = listOf("move_left", "move_right", "move_up", "move_down", "jump", "boost")
-            .filter { get(context, packageName, it) != null }
-        val joystickReady = get(context, packageName, "joystick_center") != null &&
-            listOf("move_left", "move_right", "move_up", "move_down").all { get(context, packageName, it) != null }
-        return buildList {
-            if (joystickReady) add("joystick directions")
-            addAll(controls.filterNot { it.startsWith("move_") })
-        }.joinToString(", ").ifBlank { "none; user calibration required" }
+        val joystickReady = get(context, packageName, "joystick_center") != null
+        val controls = buildList {
+            if (joystickReady) {
+                addAll(listOf("move_left", "move_right", "move_up", "move_down")
+                    .filter { get(context, packageName, it) != null })
+            }
+            addAll(listOf("jump", "boost").filter { get(context, packageName, it) != null })
+        }
+        return controls.joinToString(", ").ifBlank { "none; user calibration required" }
     }
 
     fun clear(context: Context, packageName: String) {
