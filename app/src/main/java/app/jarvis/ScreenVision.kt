@@ -10,11 +10,12 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.google.android.gms.tasks.Tasks
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 
-/** On-device screenshot OCR. Screen pixels and recognised text are never uploaded. */
+/** On-device screenshot processing. Screen pixels and recognised text are never uploaded. */
 internal object ScreenVision {
     data class TextTarget(
         val text: String,
@@ -25,6 +26,59 @@ internal object ScreenVision {
 
     fun captureText(service: AccessibilityService, timeoutMs: Long = 1_800): String? =
         recognise(service, timeoutMs)?.joinToString("\n") { it.text }?.take(2_500)
+
+    /**
+     * Captures a bounded JPEG for the locally installed VISION model.
+     * The caller must keep inference on-device; this method never performs network I/O.
+     */
+    fun captureImageBytes(service: AccessibilityService, timeoutMs: Long = 2_200): ByteArray? {
+        val finished = CountDownLatch(1)
+        var encoded: ByteArray? = null
+        val callbackExecutor = Executor { command -> Thread(command, "velocity-screen-image").start() }
+        Handler(Looper.getMainLooper()).post {
+            try {
+                service.takeScreenshot(Display.DEFAULT_DISPLAY, callbackExecutor,
+                    object : AccessibilityService.TakeScreenshotCallback {
+                        override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
+                            val bitmap = try {
+                                val hardwareBitmap = Bitmap.wrapHardwareBuffer(result.hardwareBuffer, result.colorSpace)
+                                val softwareBitmap = hardwareBitmap?.copy(Bitmap.Config.ARGB_8888, false)
+                                hardwareBitmap?.recycle()
+                                softwareBitmap
+                            } catch (_: Exception) {
+                                null
+                            } finally {
+                                result.hardwareBuffer.close()
+                            }
+                            if (bitmap == null) {
+                                finished.countDown()
+                                return
+                            }
+                            try {
+                                ByteArrayOutputStream().use { output ->
+                                    if (bitmap.compress(Bitmap.CompressFormat.JPEG, 72, output)) {
+                                        val bytes = output.toByteArray()
+                                        if (bytes.isNotEmpty() && bytes.size <= 5 * 1024 * 1024) encoded = bytes
+                                    }
+                                }
+                            } catch (_: Exception) {
+                                encoded = null
+                            } finally {
+                                bitmap.recycle()
+                                finished.countDown()
+                            }
+                        }
+
+                        override fun onFailure(errorCode: Int) {
+                            finished.countDown()
+                        }
+                    })
+            } catch (_: Exception) {
+                finished.countDown()
+            }
+        }
+        return if (finished.await(timeoutMs, TimeUnit.MILLISECONDS)) encoded else null
+    }
 
     /** Returns a target only when exactly one current-screen text line matches the requested label. */
     fun findUniqueText(service: AccessibilityService, label: String, timeoutMs: Long = 1_800): TextTarget? {
@@ -47,8 +101,8 @@ internal object ScreenVision {
                 service.takeScreenshot(Display.DEFAULT_DISPLAY, callbackExecutor,
                     object : AccessibilityService.TakeScreenshotCallback {
                         override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
-                            // Copy while the screenshot HardwareBuffer is still open; the ML Kit
-                            // pipeline uses the independent software bitmap after the buffer is closed.
+                            // Copy while the screenshot HardwareBuffer is still open; ML Kit uses
+                            // the independent software bitmap after the buffer is closed.
                             val bitmap = try {
                                 val hardwareBitmap = Bitmap.wrapHardwareBuffer(result.hardwareBuffer, result.colorSpace)
                                 val softwareBitmap = hardwareBitmap?.copy(Bitmap.Config.ARGB_8888, false)
