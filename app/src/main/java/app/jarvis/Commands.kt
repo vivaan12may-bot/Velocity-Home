@@ -113,7 +113,7 @@ private val PHONE_TAP = Regex("""^(?:tap|click|press) (?:on )?(?:the )?(.+)$""")
 private val PHONE_TYPE = Regex("""^(?:type|enter|write)(?:\s+text)?(?:\s+|:\s*)(.+)$""")
 private val PHONE_SUBMIT_SEARCH = Regex("""^(?:submit|run) (?:the )?search$|^(?:search|go) now$""")
 private val PHONE_READ = Regex("""^(?:read|describe) (?:the )?(?:current )?screen$|^what is on screen$|^what am i looking at$""")
-private val PHONE_SCROLL = Regex("""^(?:scroll|swipe)\s+(up|down)(?:\s+(?:a\s+bit|please))?$""")
+private val PHONE_SCROLL = Regex("""^(?:scroll|swipe)\s+(up|down|left|right)(?:\s+(?:a\s+bit|please))?$""")
 private val CREATE_CALENDAR_EVENT = Regex("""^(?:create|add|schedule) (?:a )?calendar event (.+?) on (\d{4}-\d{2}-\d{2}) from (\d{1,2}:\d{2}) to (\d{1,2}:\d{2})(?: at (.+))?$""", RegexOption.IGNORE_CASE)
 private val BROWSER_SEARCH = Regex("""^(?:search (?:the )?web for|search (?:the )?browser for|google) (.{2,200})$""", RegexOption.IGNORE_CASE)
 private val OPEN_WEB_LINK = Regex("""^(?:open|visit|go to)\s+(https?://\S+|www\.\S+)$""", RegexOption.IGNORE_CASE)
@@ -610,7 +610,7 @@ fun confirmation(a: Action): String = when (a) {
     is Action.MessageContact -> "Finding ${a.name} and preparing your exact message for confirmation, sir."
     Action.GoBack -> "Going back, sir."
     Action.GoHome -> "Returning to the home screen, sir."
-    is Action.Scroll -> "Scrolling ${a.direction}, sir."
+    is Action.Scroll -> "Swiping ${a.direction}, sir."
     Action.ReadScreen -> "Reading only the visible screen locally, sir."
     is Action.TapText -> "Tapping ${a.label}, sir."
     is Action.TapAndType -> "Tapping ${a.label} and typing into its focused field, sir."
