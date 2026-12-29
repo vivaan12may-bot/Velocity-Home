@@ -5,14 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.telephony.TelephonyManager
 
-/**
- * Stores only the current cellular-call state.
- * It deliberately does not read or persist caller IDs, phone numbers, or call audio.
- */
+/** Stores cellular call state; IncomingCallScreeningService handles caller identification. */
 class CallStateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != TelephonyManager.ACTION_PHONE_STATE_CHANGED) return
-
         val state = intent.getStringExtra(TelephonyManager.EXTRA_STATE) ?: return
         val stored = when (state) {
             TelephonyManager.EXTRA_STATE_IDLE -> CallState.IDLE
@@ -20,22 +16,23 @@ class CallStateReceiver : BroadcastReceiver() {
             TelephonyManager.EXTRA_STATE_OFFHOOK -> CallState.ACTIVE
             else -> return
         }
-
-        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_STATE, stored.value)
-            .putLong(KEY_UPDATED_AT, System.currentTimeMillis())
-            .apply()
+        val prefs = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        prefs.edit().putString(KEY_STATE, stored.value)
+            .putLong(KEY_UPDATED_AT, System.currentTimeMillis()).apply()
+        if (stored == CallState.IDLE) {
+            prefs.edit().remove(KEY_ANNOUNCED_CALL).remove(KEY_ANNOUNCED_AT).apply()
+        }
     }
 
     companion object {
         private const val PREFERENCES = "jarvis_call_state"
         private const val KEY_STATE = "state"
         private const val KEY_UPDATED_AT = "updated_at"
+        private const val KEY_ANNOUNCED_CALL = "announced_screened_call"
+        private const val KEY_ANNOUNCED_AT = "announced_screened_call_at"
     }
 }
 
-/** Shared call-state values for later integration with AssistActivity and VoiceService. */
 enum class CallState(val value: String) {
     IDLE("idle"),
     RINGING("ringing"),

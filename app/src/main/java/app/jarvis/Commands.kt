@@ -75,6 +75,8 @@ sealed class Action {
     data class CallContact(val name: String) : Action()
     data class MessageContact(val name: String, val message: String) : Action()
     data object StopPhoneControl : Action()
+    /** Opens a user-guided calibration screen for the currently visible game. */
+    data object CalibrateGameControls : Action()
 }
 
 // Everything below is matched against normalize()d text (lower case, same length as what was said),
@@ -113,7 +115,7 @@ private val PHONE_TAP = Regex("""^(?:tap|click|press) (?:on )?(?:the )?(.+)$""")
 private val PHONE_TYPE = Regex("""^(?:type|enter|write)(?:\s+text)?(?:\s+|:\s*)(.+)$""")
 private val PHONE_SUBMIT_SEARCH = Regex("""^(?:submit|run) (?:the )?search$|^(?:search|go) now$""")
 private val PHONE_READ = Regex("""^(?:read|describe) (?:the )?(?:current )?screen$|^what is on screen$|^what am i looking at$""")
-private val PHONE_SCROLL = Regex("""^(?:scroll|swipe)\s+(up|down)(?:\s+(?:a\s+bit|please))?$""")
+private val PHONE_SCROLL = Regex("""^(?:scroll|swipe)\s+(up|down|left|right)(?:\s+(?:a\s+bit|please))?$""")
 private val CREATE_CALENDAR_EVENT = Regex("""^(?:create|add|schedule) (?:a )?calendar event (.+?) on (\d{4}-\d{2}-\d{2}) from (\d{1,2}:\d{2}) to (\d{1,2}:\d{2})(?: at (.+))?$""", RegexOption.IGNORE_CASE)
 private val BROWSER_SEARCH = Regex("""^(?:search (?:the )?web for|search (?:the )?browser for|google) (.{2,200})$""", RegexOption.IGNORE_CASE)
 private val OPEN_WEB_LINK = Regex("""^(?:open|visit|go to)\s+(https?://\S+|www\.\S+)$""", RegexOption.IGNORE_CASE)
@@ -604,13 +606,13 @@ fun confirmation(a: Action): String = when (a) {
     is Action.DraftEmail -> "Opening a reviewable email draft for ${a.address}; it will not be sent automatically, sir."
     is Action.BrowserSearch -> "Searching the web for ${a.query}, sir."
     is Action.OpenWebLink -> "Opening the supplied YouTube or Instagram link, sir."
-    is Action.CallNumber -> "Opening the dialler for ${a.number}. Review the number and tap Call yourself, sir."
-    is Action.MessageNumber -> "Opening the message composer for ${a.number}. Review the recipient and message, then tap Send yourself, sir."
-    is Action.CallContact -> "Finding ${a.name} in your contacts, sir."
-    is Action.MessageContact -> "Finding ${a.name} in your contacts and preparing your message, sir."
+    is Action.CallNumber -> "Placing the call to ${a.number}, sir. Android may ask for Phone permission."
+    is Action.MessageNumber -> "Preparing to send your exact message to ${a.number}; I will show the recipient and text for confirmation, sir."
+    is Action.CallContact -> "Finding ${a.name} and placing the call after resolving the correct number, sir."
+    is Action.MessageContact -> "Finding ${a.name} and preparing your exact message for confirmation, sir."
     Action.GoBack -> "Going back, sir."
     Action.GoHome -> "Returning to the home screen, sir."
-    is Action.Scroll -> "Scrolling ${a.direction}, sir."
+    is Action.Scroll -> "Swiping ${a.direction}, sir."
     Action.ReadScreen -> "Reading only the visible screen locally, sir."
     is Action.TapText -> "Tapping ${a.label}, sir."
     is Action.TapAndType -> "Tapping ${a.label} and typing into its focused field, sir."
@@ -619,6 +621,7 @@ fun confirmation(a: Action): String = when (a) {
     is Action.PlayVideoResult -> "Opening video result ${a.position}, sir."
     is Action.YouTubeSearchAndPlay -> "Starting a YouTube search for ${a.query}; I will open result ${a.position} if its video card can be identified, sir."
     Action.StopPhoneControl -> "Cancelling the pending phone task, sir."
+    Action.CalibrateGameControls -> "Opening the game control calibration screen, sir. Tap each control on the screenshot to save its position."
 }
 
 /** Decides when someone has finished talking, from the loudness of each short frame of sound. */

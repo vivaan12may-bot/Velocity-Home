@@ -452,3 +452,152 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - The two feature PRs are now merged. A final combined `main` workflow run must still be checked before marking the automated merge/build milestone complete.
 - Remaining validation is on a real Android phone: runtime permission flows, accessibility behaviour across apps, OCR/screenshot behaviour, online/offline provider and model paths, and the combined end-to-end test. No phone testing is claimed.
 - Wake-word model work and call takeover remain intentionally out of scope and untouched.
+### Direct phone actions and richer screen gestures (2026-12-29)
+- Added explicit `CALL_PHONE` and `SEND_SMS` Android permissions. Named-contact and direct-number call/message commands now route through the same on-device recipient resolution flow.
+- Explicit calls use Android `ACTION_CALL` after the user has issued a call command and Android grants Phone permission; ambiguous contacts and multiple numbers still require the user to choose.
+- Explicit SMS commands preserve the dictated text and show the exact recipient and message for user confirmation before using Android's SMS service. Missing or invalid recipients/messages fail closed.
+- Incoming cellular-call broadcasts now attempt to match the supplied incoming number against local contacts and announce the saved name once per ringing call using Android text-to-speech. Android 10+ and some OEM/carrier builds may redact the incoming-number extra; those calls are announced as private/unavailable rather than guessed.
+- Extended app-task planning/execution with directional left/right/up/down swipes and a bounded long-press on one uniquely labelled, visible accessibility target.
+- These changes are code-level implementation only. Android runtime permission flows, carrier caller-ID availability, OEM behaviour, SMS delivery, and gestures have not yet been verified on a physical phone.
+- The app-task planner still relies on accessibility labels plus OCR text. It does not yet have visual chessboard-state recognition or reliable piece-coordinate/drag planning for arbitrary custom-rendered games; do not claim that it can independently play Chess against a named bot until that capability is implemented and tested.
+- Next: add focused parser/gesture tests, run Android unit tests and debug APK CI against this exact branch head, fix all failures, then complete the missing game-board visual understanding before considering a merge to `main`.
+### Accessibility-labelled drag support (2026-12-29)
+- Added a model-planned `drag` step that moves from one uniquely labelled visible accessibility target to another using Android's AccessibilityService gesture API.
+- This can support board/item movement only when the target app exposes both source and destination as distinct accessibility labels. It is not yet chessboard recognition: custom-rendered boards with no labelled squares still need a visual board detector and piece-position model.
+- Updated the PR scope to distinguish available swipe/long-press/labelled-drag primitives from the still-missing game-specific visual reasoning.
+- The phone-action Activity now also requests `READ_PHONE_STATE` from an Activity context when needed for incoming-call state/caller announcements; declining it does not block the explicitly requested call/message flow.
+- Added shared `PHONE_CALL`, `SMS_SEND`, and `CALL_STATE_READ` capability identifiers to the six-profile device contract, and gated contact/number call and SMS command dispatch through the active profile's shared policy.
+- Incoming-caller TTS now holds the phone-state broadcast with `goAsync()` until speech completes or fails, so the short announcement is less likely to be cut off when the receiver process returns.
+- Changed the contact-action Activity to a transparent window and hid its routine resolving text, so a uniquely resolved direct call no longer flashes an intermediate grey page. Android permission prompts and ambiguity dialogs remain visible when required.
+- Added a Chess.com/Fhork app-task example to the intent planner. The task planner is instructed to use exact visible bot labels and only move pieces when the board exposes uniquely labelled source/destination controls; it must ask rather than guess when board state or legal moves are not readable.
+- Explicit full-game requests now receive a larger but still bounded app-task action budget (up to 128 verified steps, with the existing retry cap and stop command). The planner is told not to stop just because the match has launched; it must continue move-by-move only when the board state and labelled controls are readable.
+- Added a guarded OCR fallback for drag gestures: if accessibility exposes no labelled source/destination nodes, VELOCITY can resolve two exact, unique visible text labels from the same fresh screenshot and drag between their detected bounds. The fallback rejects ambiguous labels, off-screen bounds, and sensitive-screen contexts. This improves support for custom-rendered boards, but does not itself recognise chess pieces or determine legal chess moves.
+### General game control coverage (2026-12-29)
+- Generalized the on-device app-task planner from chess-specific wording to all game genres, including racing, sports, platform, action, puzzle, and board games.
+- The planner now reasons in terms of visible menus, HUD/control evidence, taps, directional swipes, long-presses, and drags. It explicitly treats steering, acceleration, braking, boost, and jump as separate controls when they are exposed on screen.
+- Expanded the bounded multi-step task budget to all game-like goals (up to 128 verified steps with the existing retry cap), rather than only chess-specific phrases.
+- Rocket League Sideswipe is included as a target example: sustained steering touch/drag and separate boost/jump controls require current screen evidence. Generic multi-touch joystick execution and reliable visual understanding of unlabeled game controls are still incomplete; do not claim arbitrary-game autonomy yet.
+- The current implementation can automate labelled/OCR-detectable controls and generic swipes/drags. A dedicated visual game-state/control detector and simultaneous multi-touch joystick support remain necessary for games whose controls are icon-only or continuously held.
+
+### Remove unnecessary phone-state permission from direct call/message flow (2026-12-29)
+- Static review found that `ContactActionActivity` requested `READ_PHONE_STATE` before resolving a contact or executing a direct-number action, even though that permission is not required to place the user's explicitly requested call or prepare the SMS confirmation.
+- Removed that unrelated permission request from the direct call/message path. Contact lookup still requires `READ_CONTACTS`; direct calling still requires Android `CALL_PHONE`; SMS still requires `SEND_SMS` and an explicit recipient/message confirmation.
+- Incoming caller announcement remains a separate receiver capability and may still be limited by Android/OEM/carrier caller-ID restrictions and permission availability.
+- This reduces an unnecessary permission interruption; it does not prove successful calls or SMS delivery on a phone. Exact-head Android CI and physical-device validation remain outstanding.
+
+
+### Direct-call flow cleanup (2026-12-29)
+- Removed the now-unused `READ_PHONE_STATE` permission-request callback and dead continuation state from `ContactActionActivity`. The direct call/message Activity no longer contains a path that can unexpectedly prompt for call-state access.
+- Direct contact calls still resolve the requested contact locally, ask the user to choose if multiple people/numbers match, request Android `CALL_PHONE` only when needed, and then use `ACTION_CALL` for the explicitly requested call.
+- Direct-number calls skip contact lookup and require a valid number plus Android `CALL_PHONE` permission.
+- SMS remains separate: exact recipient/message confirmation is required before sending. Caller announcement remains in `CallStateReceiver`, not this Activity.
+- This is a static code cleanup, not a successful-call claim. CI and physical-device validation are still required.
+
+
+### Incoming caller announcement wording (2026-12-29)
+- Updated `CallStateReceiver` to speak the requested phrase: **“Sir, you have a call from [caller].”**
+- For a saved contact, the placeholder is the locally resolved contact display name. For a number not found in contacts, it says “an unknown number”; when Android redacts the number, it says “a private or unavailable number” rather than guessing.
+- Keeps the existing once-per-ringing-call announcement guard and TTS completion/error cleanup.
+- This changes the announcement wording and retains the existing Android caller-ID limitations. It has not yet been verified on a physical phone; exact-head Android CI is pending.
+
+
+### Caller identification fix — Android CallScreeningService (2026-12-29)
+- Replaced caller-name extraction from the deprecated PHONE_STATE broadcast extra with Android's supported CallScreeningService caller-identification API, which reads the incoming telephone handle from Call.Details.
+- Added an explicit VELOCITY Settings control to request Android's ROLE_CALL_SCREENING after the user taps it. Android still requires the user to approve the role; it is not silently granted.
+- The screening service immediately allows incoming calls and does not block, reject, or silence them. It then resolves the number against local contacts and announces the saved display name, or “an unknown number” if no contact matches.
+- The phone-state receiver now records call state only and clears the announcement de-duplication marker when the call ends. It no longer announces a misleading private number from the deprecated broadcast path.
+- Restricted/private presentation, unsupported call types, OEM/carrier restrictions, missing role approval, or missing contacts permission can still prevent a name from being available.
+- Code update only: exact-head Android CI and physical-device behaviour remain unverified. Enable Caller identification in VELOCITY Settings before testing.
+
+
+### Bounded simultaneous-touch support (2026-12-29)
+- Added a model-planned multi_touch step for two distinct controls that are both exposed with unique, exact accessibility labels on the current screen.
+- VELOCITY derives both touch locations from the live accessibility tree and dispatches two simultaneous Android gesture strokes. The press duration is validated to 100–600 ms; model-generated coordinates are never accepted.
+- The controller re-observes the app after the gesture and continues only through the existing bounded observe/plan/act loop. Ambiguous, missing, off-screen, duplicate, or safety-blocked controls cause a retry and eventual safe stop.
+- This enables bounded simultaneous button presses where games expose labelled controls. It does not yet provide persistent joystick holds, icon-only control recognition, arbitrary visual game-state understanding, or unrestricted control of every Android function.
+- No physical-device test is claimed. Exact-head Android CI is required before this change can be considered validated.
+
+
+### Bounded press-and-hold control (2026-12-29)
+- Added a model-planned hold action for one exact, uniquely labelled, enabled and visible accessibility control.
+- The service derives the touch point from the current accessibility node bounds and dispatches a bounded Android press-and-hold for 100–3,000 ms. It rejects ambiguous, missing, off-screen, or safety-blocked targets and re-observes the app afterward.
+- This supplies a reusable short hold primitive for labelled controls. It is not an indefinite joystick latch, free-position joystick control, or arbitrary icon recognition; those require additional visual/gesture work.
+- No physical-device validation is claimed. Android CI must pass against the latest PR head.
+
+### All-genre game-planner coverage (2026-12-29)
+- Expanded the on-device game planner's genre guidance to explicitly cover racing/driving, sports, platformers, action/adventure, RPG/MMORPG, strategy/RTS, tower defence, puzzle/match, board/card, simulation/sandbox, rhythm/music, fighting, and survival/crafting games.
+- Added genre-aware examples for likely control categories (such as movement, pass/shoot, jump, inventory, dialogue, selectable units, tiles/cards, building, and timed prompts), while requiring every action to be grounded in controls actually visible and unambiguous on the current screen.
+- This is broad planner coverage, not a claim of perfect autonomous play in every title. Games with icon-only controls, continuous analog inputs, inaccessible state, or complex visual boards still need stronger visual recognition and/or game-specific adapters. Existing bounded gesture limits and safe-stop behaviour remain in force.
+- Android CI must pass on the new exact branch head; physical-device testing has not been performed.
+
+### OCR-first observation for custom-rendered games (2026-12-29)
+- Fixed an observation gate in the app-task loop: it previously stopped/retried immediately when the AccessibilityNode tree contained no readable text, before screenshot OCR could run.
+- VELOCITY now attempts the existing on-device screenshot OCR even when accessibility text is empty, then plans from the combined accessibility/OCR snapshot. If both sources are empty, it retries without taking an action.
+- Updated the safety checks for tap/type/hold/multi-touch/drag planning to use the same combined observation where applicable, so OCR-derived context is not discarded before action checks.
+- This improves entry into custom-rendered games and screens with sparse accessibility semantics, but OCR still recognises text only; it does not detect arbitrary icons, game pieces, joystick locations, or continuous game state.
+- Exact-head Android CI is required. No physical-device testing is claimed.
+
+### Genre-aware long-session budgeting (2026-12-29)
+- Expanded the app-task session classifier so puzzle solving, chess/board/card turns, strategy/defence, rhythm, platforming, sports actions, quests/bosses, crafting and survival goals receive the larger bounded game-session budget.
+- This avoids treating many non-racing genres as short ordinary app tasks that stop after 16 actions. The existing maximum of 128 observed steps and retry/safe-stop cap remains unchanged.
+- The classifier is still a heuristic; a larger budget does not imply the planner can read every game's state or safely perform every action. Exact-head Android CI and physical-device validation remain required.
+
+
+### On-device VISION screen descriptions (2026-12-29)
+- Added a bounded screenshot-to-JPEG path in ScreenVision; it captures the current display through Android's AccessibilityService screenshot API, copies the hardware-backed image safely, and rejects empty or oversized image payloads.
+- When the active VELOCITY profile is VISION, the app-task observer can pass that screenshot to the dedicated local multimodal model and append its text description to the accessibility/OCR snapshot.
+- Other AI profiles do not invoke image inference or trigger a VISION model switch. VISION inference uses the existing serialised LocalBrain model manager and remains on-device; no screenshot upload was added.
+- The visual prompt requests descriptions in words and explicitly forbids invented coordinates or hidden state. Existing action validators still require visible labels/unique targets for taps and gestures, so a visual description alone cannot authorise a guessed touch.
+- This is an initial visual-context bridge, not full game-state recognition or universal game control. VISION model/projector installation, device performance, screenshot permission/API behaviour, and real-game recognition still need CI and physical-device validation.
+
+
+### VISION evidence handling in the game planner (2026-12-29)
+- Updated the app-navigation planner instructions to recognise accessibility text, on-device OCR, and optional VISION descriptions as distinct current-screen evidence sources.
+- VISION descriptions may help interpret scene/game state, but are explicitly treated as fallible context. The planner is forbidden from turning visual guesses into control labels or coordinates; Android still has to resolve a unique live accessibility/OCR target before labelled actions execute.
+- This closes a prompt mismatch where the observer supplied a VISION description but the planner was told to rely only on accessibility text. It does not make icon-only controls actionable without a separately verified target.
+
+
+## Chat model identity in the brain status line (2026-12-29)
+- Replaced the idle `BRAIN: WAITING` label with the selected AI's configured offline model filename when the chat opens.
+- Switching AI profiles updates the label to that profile's registered model filename.
+- After an inference request, the existing runtime status continues to replace this idle label with the actual online provider model ID or offline model path used, or an unavailable state.
+- This is a UI/status change only; it does not change model routing or install models.
+- Android CI and physical-device behaviour remain to be verified on this branch.
+
+
+## User-calibrated game controls (2026-12-29)
+- Added a per-game control map storing normalised screen points selected by the user; no language-model-generated touch coordinates are accepted.
+- Added a screenshot-based calibration activity. The accessibility service captures the currently visible game (or launches Rocket League Sideswipe when calibration is requested from VELOCITY chat), then the user selects and taps positions for joystick centre, four movement directions, jump and boost.
+- Added a bounded game-control action for the planner. Movement gestures are derived only from the saved joystick centre and saved directional point; jump/boost gestures use saved button points. Durations are limited to 100–1800 ms.
+- Control maps are scoped to the exact game package and shared across all six AI profiles. A profile can use only controls actually calibrated for that app.
+- Existing observe/plan/act/verify loop remains responsible for deciding when to use a calibrated control. No claim of RL Sideswipe match completion or winning is made; calibration, timing, simultaneous joystick/button combinations, gameplay quality and device compatibility still require real-phone testing.
+- CI and physical-device verification are pending for this change.
+
+
+## Simultaneous calibrated game inputs (2026-12-29)
+- Added a planner action that combines one calibrated joystick direction with one calibrated jump or boost button in a single Android multi-stroke gesture.
+- Both touch paths come exclusively from the per-game points the user saved in the calibration screen; the planner supplies only allow-listed control names and a bounded duration.
+- This provides a basic control primitive needed by games such as Rocket League Sideswipe, but it is not yet a game-specific strategy or guarantee of competitive play. Gesture timing, simultaneous input acceptance and control response must be validated on the phone.
+
+
+## Calibration capture timing (2026-12-29)
+- When calibration launches Rocket League Sideswipe from chat, VELOCITY now allows approximately 20 seconds after the game window appears so the user can enter a practice match before the calibration screenshot is taken.
+- When calibration is requested while the game is already foreground, the capture uses a short settle delay instead.
+- This avoids calibrating against the title/menu screen when the actual joystick and gameplay buttons are not visible.
+
+
+## Monoposto racing-control support (2026-12-29)
+- Extended the per-game calibration map with accelerate, brake, gear-up and gear-down touch points in addition to steering directions.
+- Added those controls to the screenshot calibration UI and allow-listed game planner/executor. Each press uses only the exact point the user saved for that installed game package and a bounded duration.
+- This covers the basic touch-control primitives needed by Monoposto when its current control layout is calibrated. It does not yet infer racing telemetry, optimal braking points, racing lines, gear strategy or reliably drive a race to completion.
+- Hunter Assassin needs a different control path: frame-by-frame recognition of the player, enemies and safe reachable destinations, followed by verified destination taps. Static joystick/pedal calibration alone is not an adequate implementation for that game, so it is not being represented as supported yet.
+- No physical-phone testing has been performed; latest CI must pass before merge.
+
+
+## Full game settings and performance audit planning (2026-12-29)
+- Extended the shared app-task planner with a systematic read-only audit mode for explicit game requests to inspect, optimise or check everything.
+- The audit is instructed to inspect every accessible in-game settings category and submenu, including controls/layout, steering and movement sensitivity, camera settings, graphics, frame-rate, display, audio, gameplay assists, difficulty, accessibility and any additional categories actually present.
+- It must record visible setting names/current values, continue through categories, and explicitly report settings that are unavailable, locked or unreadable rather than guessing.
+- The audit does not change settings. It produces findings and proposed changes with reasons, then waits for the user's approval before applying anything. Purchases, accounts, privacy/security, permissions, credentials and unrelated personal data are out of scope.
+- Performance recommendations must distinguish graphics quality from frame-rate, consider device capability and thermal/battery trade-offs, and cannot claim improvements without measurements. Android protected/developer settings are not modified.
+- This is planner-level support using the existing accessibility/OCR observation loop, not proof that every game exposes all settings or that all settings can be read. No physical-device validation has occurred.

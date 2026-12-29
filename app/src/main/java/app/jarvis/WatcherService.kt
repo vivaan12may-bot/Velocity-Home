@@ -1,5 +1,7 @@
 package app.jarvis
 
+import app.jarvis.brain.LocalBrain
+
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.graphics.Path
@@ -347,6 +349,139 @@ class WatcherService : AccessibilityService() {
         return true
     }
 
+    /**
+     * Opens a screenshot-based calibration for the currently visible game. If chat is
+     * foreground, Rocket League Sideswipe is launched first as the default calibration target.
+     */
+    private fun startGameControlCalibration(): Boolean {
+        val currentPackage = rootInActiveWindow?.packageName?.toString()
+        val alreadyInGame = !currentPackage.isNullOrBlank() && currentPackage != packageName
+        val targetPackage = if (alreadyInGame) {
+            currentPackage!!
+        } else {
+            val matches = runCatching {
+                packageManager.getInstalledApplications(0).mapNotNull { info ->
+                    val label = packageManager.getApplicationLabel(info).toString()
+                    if (normalize(label).contains("rocket league sideswipe")) info.packageName else null
+                }
+            }.getOrDefault(emptyList())
+            if (matches.size != 1) return false
+            val launch = packageManager.getLaunchIntentForPackage(matches.single()) ?: return false
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { startActivity(launch) }.getOrElse { return false }
+            matches.single()
+        }
+
+        phoneTaskToken++
+        val preparationDelay = if (alreadyInGame) 1_600L else 20_000L
+        if (!alreadyInGame) {
+            Live.line(ChatLine("jarvis", "caution", "I opened Rocket League Sideswipe. Enter a practice match now; the calibration screen will appear in about 20 seconds."), Store(this).activeChat().id)
+        }
+        fun captureWhenReady(attempt: Int) {
+            if (rootInActiveWindow?.packageName?.toString() != targetPackage) {
+                if (attempt < 30) {
+                    main.postDelayed({ captureWhenReady(attempt + 1) }, 500)
+                } else {
+                    Live.line(ChatLine("jarvis", "caution", "The game did not become visible, so I could not start calibration."), Store(this).activeChat().id)
+                }
+                return
+            }
+            // Let the game's menu finish rendering before recording the calibration image.
+            main.postDelayed({
+                thread(name = "velocity-game-calibration-capture") {
+                    val bytes = ScreenVision.captureImageBytes(this)
+                    if (bytes == null) {
+                        Live.line(ChatLine("jarvis", "caution", "I could not capture the game screen for calibration. Keep the game visible and try again."), Store(this).activeChat().id)
+                        return@thread
+                    }
+                    val file = runCatching {
+                        java.io.File(cacheDir, "velocity-game-calibration-${System.currentTimeMillis()}.jpg").apply {
+                            writeBytes(bytes)
+                        }
+                    }.getOrNull() ?: return@thread
+                    main.post {
+                        val intent = Intent(this, GameControlCalibrationActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            putExtra(GameControlCalibrationActivity.EXTRA_PACKAGE, targetPackage)
+                            putExtra(GameControlCalibrationActivity.EXTRA_SCREENSHOT, file.absolutePath)
+                        }
+                        runCatching { startActivity(intent) }
+                    }
+                }
+            }, preparationDelay)
+        }
+        main.postDelayed({ captureWhenReady(0) }, 500)
+        return true
+    }
+
+    /** Executes only saved, user-calibrated points for the exact foreground game package. */
+    private fun performCalibratedGameControl(targetPackage: String, control: String, durationMs: Long): Boolean {
+        if (rootInActiveWindow?.packageName?.toString() != targetPackage ||
+            durationMs !in 100L..1_800L
+        ) return false
+        val allowed = setOf("move_left", "move_right", "move_up", "move_down", "jump", "boost", "accelerate", "brake", "gear_up", "gear_down")
+        if (control !in allowed) return false
+        val metrics = resources.displayMetrics
+        fun point(name: String): android.graphics.PointF? {
+            val saved = GameControlMap.get(this, targetPackage, name) ?: return null
+            val x = saved.x * metrics.widthPixels
+            val y = saved.y * metrics.heightPixels
+            if (x < 1f || y < 1f || x >= metrics.widthPixels.toFloat() || y >= metrics.heightPixels.toFloat()) return null
+            return android.graphics.PointF(x, y)
+        }
+        val destination = point(control) ?: return false
+        val path = Path()
+        if (control.startsWith("move_")) {
+            val centre = point("joystick_center") ?: return false
+            path.moveTo(centre.x, centre.y)
+            path.lineTo(destination.x, destination.y)
+        } else {
+            path.moveTo(destination.x, destination.y)
+            path.lineTo(destination.x + 1f, destination.y)
+        }
+        val gesture = android.accessibilityservice.GestureDescription.Builder()
+            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, durationMs))
+            .build()
+        return dispatchGesture(gesture, null, null)
+    }
+
+    /** Simultaneously steers with the calibrated joystick and presses one calibrated game button. */
+    private fun performCalibratedGameChord(
+        targetPackage: String,
+        movementControl: String,
+        buttonControl: String,
+        durationMs: Long
+    ): Boolean {
+        if (rootInActiveWindow?.packageName?.toString() != targetPackage ||
+            movementControl !in setOf("move_left", "move_right", "move_up", "move_down") ||
+            buttonControl !in setOf("jump", "boost") || durationMs !in 100L..1_800L
+        ) return false
+        val metrics = resources.displayMetrics
+        fun point(name: String): android.graphics.PointF? {
+            val saved = GameControlMap.get(this, targetPackage, name) ?: return null
+            val x = saved.x * metrics.widthPixels
+            val y = saved.y * metrics.heightPixels
+            if (x < 1f || y < 1f || x >= metrics.widthPixels.toFloat() || y >= metrics.heightPixels.toFloat()) return null
+            return android.graphics.PointF(x, y)
+        }
+        val centre = point("joystick_center") ?: return false
+        val direction = point(movementControl) ?: return false
+        val button = point(buttonControl) ?: return false
+        val movementPath = Path().apply {
+            moveTo(centre.x, centre.y)
+            lineTo(direction.x, direction.y)
+        }
+        val buttonPath = Path().apply {
+            moveTo(button.x, button.y)
+            lineTo(button.x + 0.5f, button.y)
+        }
+        val gesture = android.accessibilityservice.GestureDescription.Builder()
+            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(movementPath, 0, durationMs))
+            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(buttonPath, 0, durationMs))
+            .build()
+        return dispatchGesture(gesture, null, null)
+    }
+
     /** Launches an app, then repeatedly observes its UI and asks the offline brain for one safe next step. */
     private fun startAppTask(appName: String, goal: String): Boolean {
         val profileId = runCatching { AIProfile.current(this).id }.getOrDefault("")
@@ -376,7 +511,9 @@ class WatcherService : AccessibilityService() {
 
     private fun continueAppTask(token: Int, targetPackage: String, appLabel: String, goal: String, step: Int, retries: Int) {
         if (token != phoneTaskToken) return
-        if (step >= 16 || retries >= 24) {
+        val gameSession = Regex("""\b(play|game|match|race|drive|steer|score|shoot|pass|tackle|jump|platform|puzzle|solve|chess|board|card|turn|strategy|defend|tower|rhythm|beat|craft|survive|quest|boss|dungeon|level|complete.*level|finish.*level|win.*match|start.*game)\b""", RegexOption.IGNORE_CASE).containsMatchIn(goal)
+        val stepLimit = if (gameSession) 128 else 16
+        if (step >= stepLimit || retries >= 24) {
             phoneTaskToken++
             Live.line(ChatLine("jarvis", "caution", "I stopped the app task because I could not safely verify the next screen. Nothing was sent or published."), Store(this).activeChat().id)
             return
@@ -386,11 +523,9 @@ class WatcherService : AccessibilityService() {
             main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
             return
         }
+        // Some games expose no useful accessibility text. Keep observing the app and let
+        // the on-device screenshot OCR provide the first usable screen snapshot.
         val snapshot = visibleScreenText().orEmpty()
-        if (snapshot.isBlank()) {
-            main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
-            return
-        }
         val profileId = runCatching { AIProfile.current(this).id }.getOrDefault("jarvis")
         if (!DeviceCapabilityPolicy.canAccess(profileId, DeviceCapability.SCREEN_READ) ||
             !DeviceCapabilityPolicy.canAccess(profileId, DeviceCapability.APP_INTERACTION)
@@ -402,13 +537,35 @@ class WatcherService : AccessibilityService() {
         thread {
             // Accessibility semantics are primary; bundled on-device OCR fills in text omitted by custom-drawn controls.
             val screenshotText = ScreenVision.captureText(this).orEmpty()
-            val combinedSnapshot = (snapshot + if (screenshotText.isBlank()) "" else "\nScreenshot text:\n$screenshotText").take(3_500)
-            val plannedStep = PhoneIntentInterpreter.nextAppStep(this, profileId, appLabel, goal, combinedSnapshot)
+            // VISION is opt-in by profile: only its dedicated multimodal model may inspect pixels.
+            // Other profiles keep the lightweight OCR/accessibility path and are never switched here.
+            val visualDescription = if (profileId.equals("vision", ignoreCase = true)) {
+                val imageBytes = ScreenVision.captureImageBytes(this)
+                if (imageBytes == null) "" else LocalBrain.generateImage(
+                    this,
+                    "<|im_start|>user\nDescribe the current app screen for safe navigation. Identify visible game objects, interface regions, and clearly recognisable controls in words only. Do not invent labels, coordinates, hidden state, or actions. If uncertain, say so.<|im_end|>\n<|im_start|>assistant\n",
+                    "vision",
+                    imageBytes,
+                    maxTokens = 160,
+                    temperature = 0.2f,
+                    topP = 0.8f
+                ).takeUnless { it.startsWith("ERROR", ignoreCase = true) }.orEmpty()
+            } else ""
+            val combinedSnapshot = buildString {
+                append(snapshot)
+                if (screenshotText.isNotBlank()) append("\nScreenshot text:\n").append(screenshotText)
+                if (visualDescription.isNotBlank()) append("\nVISION visual description (on-device):\n").append(visualDescription)
+            }.take(3_500)
+            if (combinedSnapshot.isBlank()) {
+                main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
+                return@thread
+            }
+            val plannedStep = PhoneIntentInterpreter.nextAppStep(this, profileId, appLabel, goal, combinedSnapshot, targetPackage)
             main.post {
                 if (token != phoneTaskToken) return@post
                 when (plannedStep?.action) {
                     "tap" -> {
-                        if (!AppTaskSafety.allows(plannedStep.target, snapshot)) {
+                        if (!AppTaskSafety.allows(plannedStep.target, combinedSnapshot)) {
                             phoneTaskToken++
                             Live.line(ChatLine("jarvis", "caution", "I stopped because this screen may involve a sensitive account, credential, payment, or consequential action. Please review it manually."), Store(this).activeChat().id)
                         } else if (tapVisibleLabel(plannedStep.target)) {
@@ -429,7 +586,7 @@ class WatcherService : AccessibilityService() {
                         }
                     }
                     "type" -> {
-                        if (!AppTaskSafety.allowsTyping(snapshot)) {
+                        if (!AppTaskSafety.allowsTyping(combinedSnapshot)) {
                             phoneTaskToken++
                             Live.line(ChatLine("jarvis", "caution", "I stopped because this screen may contain sensitive account or credential information. No text was entered."), Store(this).activeChat().id)
                         } else if (typeIntoFocusedField(plannedStep.text)) {
@@ -444,10 +601,64 @@ class WatcherService : AccessibilityService() {
                             Live.line(ChatLine("jarvis", "caution", "I could not identify one safe text field, so I stopped without typing."), Store(this).activeChat().id)
                         }
                     }
-                    "scroll" -> {
+                    "swipe" -> {
                         val moved = WatcherService.runPhoneControl(Action.Scroll(plannedStep.direction))
                         if (moved) main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 650)
-                        else phoneTaskToken++
+                        else main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
+                    }
+                    "long_press" -> {
+                        if (longPressVisibleLabel(plannedStep.target)) main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 650)
+                        else main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
+                    }
+                    "hold" -> {
+                        if (holdVisibleLabel(plannedStep.target, combinedSnapshot, plannedStep.durationMs)) {
+                            main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, plannedStep.durationMs + 350)
+                        } else {
+                            main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
+                        }
+                    }
+                    "game_control" -> {
+                        if (!gameSession || !performCalibratedGameControl(targetPackage, plannedStep.target, plannedStep.durationMs)) {
+                            phoneTaskToken++
+                            Live.line(ChatLine("jarvis", "caution", "I cannot use that game control safely. Check that this game has been calibrated and that the saved control points still match the screen."), Store(this).activeChat().id)
+                        } else {
+                            main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, plannedStep.durationMs + 350)
+                        }
+                    }
+                    "game_chord" -> {
+                        if (!gameSession || !performCalibratedGameChord(targetPackage, plannedStep.target, plannedStep.secondTarget, plannedStep.durationMs)) {
+                            phoneTaskToken++
+                            Live.line(ChatLine("jarvis", "caution", "I cannot perform that combined game input safely. Check the saved joystick and button calibration for this game."), Store(this).activeChat().id)
+                        } else {
+                            main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, plannedStep.durationMs + 350)
+                        }
+                    }
+                    "multi_touch" -> {
+                        if (multiTouchVisibleLabels(plannedStep.target, plannedStep.secondTarget, combinedSnapshot, plannedStep.durationMs)) {
+                            main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 750)
+                        } else {
+                            main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
+                        }
+                    }
+                    "drag" -> {
+                        if (dragBetweenLabels(plannedStep.source, plannedStep.destination, combinedSnapshot)) {
+                            main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 750)
+                        } else {
+                            // Custom-rendered boards often expose no square nodes. OCR may supply
+                            // exact visible square labels; derive both coordinates from one fresh screenshot.
+                            thread {
+                                val from = ScreenVision.findUniqueText(this, plannedStep.source)
+                                val to = ScreenVision.findUniqueText(this, plannedStep.destination)
+                                main.post {
+                                    if (token != phoneTaskToken || rootInActiveWindow?.packageName?.toString() != targetPackage) return@post
+                                    val moved = from != null && to != null &&
+                                        from.screenText == to.screenText &&
+                                        dragBetweenOcrTargets(from, to)
+                                    if (moved) main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 750)
+                                    else main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
+                                }
+                            }
+                        }
                     }
                     "wait" -> main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 650)
                     "done" -> {
@@ -496,6 +707,187 @@ class WatcherService : AccessibilityService() {
             target = node.parent
         }
         return false
+    }
+
+    /** Long-presses one uniquely labelled, safe, visible accessibility target. */
+    private fun longPressVisibleLabel(label: String): Boolean {
+        val root = rootInActiveWindow ?: return false
+        if (!AppTaskSafety.allows(label, visibleScreenText(root))) return false
+        val wanted = normalize(label).trim()
+        if (wanted.isBlank()) return false
+        val matches = mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
+        val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty()) {
+            val node = queue.removeFirst()
+            val words = listOfNotNull(node.text?.toString(), node.contentDescription?.toString(), node.hintText?.toString())
+                .map { normalize(it).trim() }
+            if (words.any { it == wanted }) matches.add(node)
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
+        }
+        val unique = matches.distinctBy { it.hashCode() }
+        if (unique.size != 1) return false
+        val bounds = android.graphics.Rect()
+        unique.single().getBoundsInScreen(bounds)
+        if (bounds.isEmpty || !unique.single().isVisibleToUser) return false
+        val x = bounds.exactCenterX()
+        val y = bounds.exactCenterY()
+        val path = Path().apply { moveTo(x, y); lineTo(x + 1f, y) }
+        return dispatchGesture(
+            android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 700))
+                .build(), null, null,
+        )
+    }
+
+    /** Drags between two uniquely labelled, visible accessibility targets on the current screen. */
+    private fun dragBetweenLabels(sourceLabel: String, destinationLabel: String, screenText: String): Boolean {
+        if (sourceLabel.isBlank() || destinationLabel.isBlank() ||
+            !AppTaskSafety.allows(sourceLabel, screenText) || !AppTaskSafety.allows(destinationLabel, screenText)
+        ) return false
+        val root = rootInActiveWindow ?: return false
+        fun find(label: String): android.graphics.Rect? {
+            val wanted = normalize(label).trim()
+            val matches = mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
+            val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+            queue.add(root)
+            while (queue.isNotEmpty()) {
+                val node = queue.removeFirst()
+                val labels = listOfNotNull(node.text?.toString(), node.contentDescription?.toString(), node.hintText?.toString())
+                    .map { normalize(it).trim() }
+                if (labels.any { it == wanted } && node.isVisibleToUser && node.isEnabled) matches.add(node)
+                for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
+            }
+            val unique = matches.distinctBy { node ->
+                val bounds = android.graphics.Rect()
+                node.getBoundsInScreen(bounds)
+                "${bounds.left}:${bounds.top}:${bounds.right}:${bounds.bottom}"
+            }
+            if (unique.size != 1) return null
+            return android.graphics.Rect().also { unique.single().getBoundsInScreen(it) }.takeUnless { it.isEmpty }
+        }
+        val from = find(sourceLabel) ?: return false
+        val to = find(destinationLabel) ?: return false
+        val startX = from.exactCenterX()
+        val startY = from.exactCenterY()
+        val endX = to.exactCenterX()
+        val endY = to.exactCenterY()
+        val path = Path().apply { moveTo(startX, startY); lineTo(endX, endY) }
+        return dispatchGesture(
+            android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 550))
+                .build(), null, null,
+        )
+    }
+
+    /**
+     * Holds one uniquely labelled visible control for a bounded interval.
+     * This is a short press-and-hold primitive, not an indefinite joystick latch.
+     */
+    private fun holdVisibleLabel(label: String, screenText: String, durationMs: Long): Boolean {
+        if (label.isBlank() || durationMs !in 100L..3_000L || !AppTaskSafety.allows(label, screenText)) return false
+        val root = rootInActiveWindow ?: return false
+        val wanted = normalize(label).trim()
+        if (wanted.isBlank()) return false
+        val matches = mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
+        val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty()) {
+            val node = queue.removeFirst()
+            val labels = listOfNotNull(node.text?.toString(), node.contentDescription?.toString(), node.hintText?.toString())
+                .map { normalize(it).trim() }
+            if (labels.any { it == wanted } && node.isVisibleToUser && node.isEnabled) matches.add(node)
+            for (index in 0 until node.childCount) node.getChild(index)?.let(queue::addLast)
+        }
+        val unique = matches.distinctBy { node ->
+            val bounds = android.graphics.Rect()
+            node.getBoundsInScreen(bounds)
+            "${bounds.left}:${bounds.top}:${bounds.right}:${bounds.bottom}"
+        }
+        if (unique.size != 1) return false
+        val bounds = android.graphics.Rect().also { unique.single().getBoundsInScreen(it) }
+        val metrics = resources.displayMetrics
+        if (bounds.isEmpty || bounds.left < 0 || bounds.top < 0 ||
+            bounds.right > metrics.widthPixels || bounds.bottom > metrics.heightPixels) return false
+        val x = bounds.exactCenterX()
+        val y = bounds.exactCenterY()
+        val path = Path().apply { moveTo(x, y); lineTo(x + 1f, y) }
+        return dispatchGesture(
+            android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, durationMs))
+                .build(), null, null,
+        )
+    }
+
+    /**
+     * Presses two uniquely labelled, currently visible controls at the same time.
+     * Both touch paths are grounded in the live accessibility tree; no model-generated
+     * coordinates are accepted. The press is deliberately bounded to 100–600 ms.
+     */
+    private fun multiTouchVisibleLabels(firstLabel: String, secondLabel: String, screenText: String, durationMs: Long): Boolean {
+        if (firstLabel.isBlank() || secondLabel.isBlank() || normalize(firstLabel) == normalize(secondLabel)) return false
+        if (durationMs !in 100L..600L || !AppTaskSafety.allows(firstLabel, screenText) ||
+            !AppTaskSafety.allows(secondLabel, screenText)) return false
+        val root = rootInActiveWindow ?: return false
+        fun find(label: String): android.graphics.Rect? {
+            val wanted = normalize(label).trim()
+            val matches = mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
+            val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+            queue.add(root)
+            while (queue.isNotEmpty()) {
+                val node = queue.removeFirst()
+                val labels = listOfNotNull(node.text?.toString(), node.contentDescription?.toString(), node.hintText?.toString())
+                    .map { normalize(it).trim() }
+                if (labels.any { it == wanted } && node.isVisibleToUser && node.isEnabled) matches.add(node)
+                for (index in 0 until node.childCount) node.getChild(index)?.let(queue::addLast)
+            }
+            val unique = matches.distinctBy { node ->
+                val bounds = android.graphics.Rect()
+                node.getBoundsInScreen(bounds)
+                "${bounds.left}:${bounds.top}:${bounds.right}:${bounds.bottom}"
+            }
+            if (unique.size != 1) return null
+            return android.graphics.Rect().also { unique.single().getBoundsInScreen(it) }.takeUnless { it.isEmpty }
+        }
+        val first = find(firstLabel) ?: return false
+        val second = find(secondLabel) ?: return false
+        val metrics = resources.displayMetrics
+        fun onScreen(rect: android.graphics.Rect) = rect.left >= 0 && rect.top >= 0 &&
+            rect.right <= metrics.widthPixels && rect.bottom <= metrics.heightPixels
+        if (!onScreen(first) || !onScreen(second)) return false
+        fun press(rect: android.graphics.Rect) = Path().apply {
+            val x = rect.exactCenterX()
+            val y = rect.exactCenterY()
+            moveTo(x, y)
+            lineTo(x + 1f, y)
+        }
+        val gesture = android.accessibilityservice.GestureDescription.Builder()
+            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(press(first), 0, durationMs))
+            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(press(second), 0, durationMs))
+            .build()
+        return dispatchGesture(gesture, null, null)
+    }
+
+    /** Performs a drag only between two unique OCR targets from the same fresh screenshot. */
+    private fun dragBetweenOcrTargets(from: ScreenVision.TextTarget, to: ScreenVision.TextTarget): Boolean {
+        if (from.text == to.text || from.screenText != to.screenText) return false
+        if (!OcrTapSafety.allows(from) || !OcrTapSafety.allows(to)) return false
+        val metrics = resources.displayMetrics
+        val a = from.bounds
+        val b = to.bounds
+        fun onScreen(rect: android.graphics.Rect) =
+            !rect.isEmpty && rect.left >= 0 && rect.top >= 0 &&
+                rect.right <= metrics.widthPixels && rect.bottom <= metrics.heightPixels
+        if (!onScreen(a) || !onScreen(b)) return false
+        val path = Path().apply {
+            moveTo(a.exactCenterX(), a.exactCenterY())
+            lineTo(b.exactCenterX(), b.exactCenterY())
+        }
+        return dispatchGesture(
+            android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 550))
+                .build(), null, null,
+        )
     }
 
     /** Bounded local text snapshot shared by direct and model-planned action safety checks. */
@@ -738,6 +1130,7 @@ class WatcherService : AccessibilityService() {
                 is Action.PlayVideoResult -> service.playVisibleVideoResult(action.position)
                 is Action.YouTubeSearchAndPlay -> service.startYoutubeWorkflow(action.query, action.position)
                 is Action.AppTask -> service.startAppTask(action.appName, action.goal)
+                Action.CalibrateGameControls -> service.startGameControlCalibration()
                 Action.StopPhoneControl -> service.cancelPhoneTask()
                 else -> false
                 }
@@ -760,10 +1153,27 @@ class WatcherService : AccessibilityService() {
                 Action.GoHome -> service.performGlobalAction(GLOBAL_ACTION_HOME)
                 is Action.Scroll -> {
                     val metrics = service.resources.displayMetrics
-                    val x = metrics.widthPixels * 0.5f
-                    val startY = if (action.direction == "down") metrics.heightPixels * 0.35f else metrics.heightPixels * 0.75f
-                    val endY = if (action.direction == "down") metrics.heightPixels * 0.75f else metrics.heightPixels * 0.35f
-                    val path = Path().apply { moveTo(x, startY); lineTo(x, endY) }
+                    val startX = when (action.direction) {
+                        "left" -> metrics.widthPixels * 0.78f
+                        "right" -> metrics.widthPixels * 0.22f
+                        else -> metrics.widthPixels * 0.5f
+                    }
+                    val endX = when (action.direction) {
+                        "left" -> metrics.widthPixels * 0.22f
+                        "right" -> metrics.widthPixels * 0.78f
+                        else -> startX
+                    }
+                    val startY = when (action.direction) {
+                        "down" -> metrics.heightPixels * 0.35f
+                        "up" -> metrics.heightPixels * 0.75f
+                        else -> metrics.heightPixels * 0.5f
+                    }
+                    val endY = when (action.direction) {
+                        "down" -> metrics.heightPixels * 0.75f
+                        "up" -> metrics.heightPixels * 0.35f
+                        else -> startY
+                    }
+                    val path = Path().apply { moveTo(startX, startY); lineTo(endX, endY) }
                     service.dispatchGesture(
                         android.accessibilityservice.GestureDescription.Builder()
                             .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 350))

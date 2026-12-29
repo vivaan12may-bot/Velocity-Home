@@ -115,6 +115,8 @@ object AIProfile {
         val selected = profiles.firstOrNull { it.id == profile.id } ?: return
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString(KEY_ACTIVE, selected.id).apply()
+        val model = app.jarvis.brain.SpecialistModelRegistry.forProfile(selected.id)
+        Live.brainStatusChanged("BRAIN: ${model.relativePath}")
         Live.appearanceChanged()
     }
 

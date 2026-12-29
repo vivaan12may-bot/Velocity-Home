@@ -435,6 +435,7 @@ class Jarvis(context: Context) {
             } else openInstalledApp(a.name)
         }
         is Action.AppTask -> if (WatcherService.runUiAction(a)) null else "I could not start app control. Enable VELOCITY Accessibility in Android Settings and make sure the app is installed, sir."
+        Action.CalibrateGameControls -> if (WatcherService.runUiAction(a)) null else "I could not start game calibration. Open Rocket League Sideswipe first, or make sure it is installed and VELOCITY Accessibility is enabled."
         is Action.BrowserSearch -> {
             if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, DeviceCapability.BROWSER_ACCESS)) {
                 "Browser access is not available to the active profile, sir."
@@ -558,25 +559,8 @@ class Jarvis(context: Context) {
                 }
             }
         }
-        is Action.CallNumber -> try {
-            ctx.startActivity(
-                Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", a.number, null))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-            null
-        } catch (_: ActivityNotFoundException) {
-            "I could not find an Android dialler to open, sir."
-        }
-        is Action.MessageNumber -> try {
-            ctx.startActivity(
-                Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", a.number, null))
-                    .putExtra("sms_body", a.message)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-            null
-        } catch (_: ActivityNotFoundException) {
-            "I could not find an SMS app to open, sir."
-        }
+        is Action.CallNumber -> startNumberAction("call", a.number, null)
+        is Action.MessageNumber -> startNumberAction("message", a.number, a.message)
         is Action.CallContact -> startContactAction("call", a.name, null)
         is Action.MessageContact -> startContactAction("message", a.name, a.message)
         Action.ReadScreen -> WatcherService.readVisibleScreen()?.let { "Visible screen text (kept on this device):\n$it" }
@@ -734,9 +718,32 @@ class Jarvis(context: Context) {
         }
     }
 
+    private fun startNumberAction(mode: String, number: String, message: String?): String? {
+        val capability = if (mode == "call") DeviceCapability.PHONE_CALL else DeviceCapability.SMS_SEND
+        if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, capability)) {
+            return "Phone control is not available to the active VELOCITY profile, sir."
+        }
+        return try {
+            ctx.startActivity(Intent(ctx, ContactActionActivity::class.java)
+                .putExtra(ContactActionActivity.EXTRA_MODE, mode)
+                .putExtra(ContactActionActivity.EXTRA_NUMBER, number)
+                .putExtra(ContactActionActivity.EXTRA_MESSAGE, message)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            null
+        } catch (_: ActivityNotFoundException) {
+            "I could not open the phone action, sir."
+        } catch (_: SecurityException) {
+            "Android did not allow the phone action, sir."
+        }
+    }
+
     private fun startContactAction(mode: String, name: String, message: String?): String? {
-        if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, DeviceCapability.CONTACTS_READ)) {
-            return "Contact access is not available to the active profile, sir."
+        val profileId = AIProfile.current(ctx).id
+        val capability = if (mode == "call") DeviceCapability.PHONE_CALL else DeviceCapability.SMS_SEND
+        if (!DeviceCapabilityPolicy.canAccess(profileId, DeviceCapability.CONTACTS_READ) ||
+            !DeviceCapabilityPolicy.canAccess(profileId, capability)
+        ) {
+            return "Contact or phone control is not available to the active profile, sir."
         }
         return try {
             ctx.startActivity(Intent(ctx, ContactActionActivity::class.java)

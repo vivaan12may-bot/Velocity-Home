@@ -18,7 +18,10 @@ enum class DeviceCapability {
     CALENDAR_CREATE,
     CONTACTS_READ,
     NOTIFICATIONS_READ,
-    MEDIA_CONTROL
+    MEDIA_CONTROL,
+    PHONE_CALL,
+    SMS_SEND,
+    CALL_STATE_READ
 }
 
 enum class DeviceOperation {
