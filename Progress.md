@@ -563,3 +563,12 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - After an inference request, the existing runtime status continues to replace this idle label with the actual online provider model ID or offline model path used, or an unavailable state.
 - This is a UI/status change only; it does not change model routing or install models.
 - Android CI and physical-device behaviour remain to be verified on this branch.
+
+
+## User-calibrated game controls (2026-12-29)
+- Added a per-game control map storing normalised screen points selected by the user; no language-model-generated touch coordinates are accepted.
+- Added a screenshot-based calibration activity. The accessibility service captures the currently visible game (or launches Rocket League Sideswipe when calibration is requested from VELOCITY chat), then the user selects and taps positions for joystick centre, four movement directions, jump and boost.
+- Added a bounded game-control action for the planner. Movement gestures are derived only from the saved joystick centre and saved directional point; jump/boost gestures use saved button points. Durations are limited to 100–1800 ms.
+- Control maps are scoped to the exact game package and shared across all six AI profiles. A profile can use only controls actually calibrated for that app.
+- Existing observe/plan/act/verify loop remains responsible for deciding when to use a calibrated control. No claim of RL Sideswipe match completion or winning is made; calibration, timing, simultaneous joystick/button combinations, gameplay quality and device compatibility still require real-phone testing.
+- CI and physical-device verification are pending for this change.
