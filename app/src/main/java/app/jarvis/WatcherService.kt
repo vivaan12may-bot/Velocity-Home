@@ -458,7 +458,22 @@ class WatcherService : AccessibilityService() {
                     "drag" -> {
                         if (dragBetweenLabels(plannedStep.source, plannedStep.destination, snapshot)) {
                             main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 750)
-                        } else main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
+                        } else {
+                            // Custom-rendered boards often expose no square nodes. OCR may supply
+                            // exact visible square labels; derive both coordinates from one fresh screenshot.
+                            thread {
+                                val from = ScreenVision.findUniqueText(this, plannedStep.source)
+                                val to = ScreenVision.findUniqueText(this, plannedStep.destination)
+                                main.post {
+                                    if (token != phoneTaskToken || rootInActiveWindow?.packageName?.toString() != targetPackage) return@post
+                                    val moved = from != null && to != null &&
+                                        from.screenText == to.screenText &&
+                                        dragBetweenOcrTargets(from, to)
+                                    if (moved) main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 750)
+                                    else main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
+                                }
+                            }
+                        }
                     }
                     "wait" -> main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 650)
                     "done" -> {
@@ -573,6 +588,28 @@ class WatcherService : AccessibilityService() {
         val endX = to.exactCenterX()
         val endY = to.exactCenterY()
         val path = Path().apply { moveTo(startX, startY); lineTo(endX, endY) }
+        return dispatchGesture(
+            android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 550))
+                .build(), null, null,
+        )
+    }
+
+    /** Performs a drag only between two unique OCR targets from the same fresh screenshot. */
+    private fun dragBetweenOcrTargets(from: ScreenVision.TextTarget, to: ScreenVision.TextTarget): Boolean {
+        if (from.text == to.text || from.screenText != to.screenText) return false
+        if (!OcrTapSafety.allows(from) || !OcrTapSafety.allows(to)) return false
+        val metrics = resources.displayMetrics
+        val a = from.bounds
+        val b = to.bounds
+        fun onScreen(rect: android.graphics.Rect) =
+            !rect.isEmpty && rect.left >= 0 && rect.top >= 0 &&
+                rect.right <= metrics.widthPixels && rect.bottom <= metrics.heightPixels
+        if (!onScreen(a) || !onScreen(b)) return false
+        val path = Path().apply {
+            moveTo(a.exactCenterX(), a.exactCenterY())
+            lineTo(b.exactCenterX(), b.exactCenterY())
+        }
         return dispatchGesture(
             android.accessibilityservice.GestureDescription.Builder()
                 .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 550))
