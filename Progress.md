@@ -508,3 +508,11 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - The phone-state receiver now records call state only and clears the announcement de-duplication marker when the call ends. It no longer announces a misleading private number from the deprecated broadcast path.
 - Restricted/private presentation, unsupported call types, OEM/carrier restrictions, missing role approval, or missing contacts permission can still prevent a name from being available.
 - Code update only: exact-head Android CI and physical-device behaviour remain unverified. Enable Caller identification in VELOCITY Settings before testing.
+
+
+### Bounded simultaneous-touch support (2026-12-29)
+- Added a model-planned multi_touch step for two distinct controls that are both exposed with unique, exact accessibility labels on the current screen.
+- VELOCITY derives both touch locations from the live accessibility tree and dispatches two simultaneous Android gesture strokes. The press duration is validated to 100–600 ms; model-generated coordinates are never accepted.
+- The controller re-observes the app after the gesture and continues only through the existing bounded observe/plan/act loop. Ambiguous, missing, off-screen, duplicate, or safety-blocked controls cause a retry and eventual safe stop.
+- This enables bounded simultaneous button presses where games expose labelled controls. It does not yet provide persistent joystick holds, icon-only control recognition, arbitrary visual game-state understanding, or unrestricted control of every Android function.
+- No physical-device test is claimed. Exact-head Android CI is required before this change can be considered validated.
