@@ -558,25 +558,8 @@ class Jarvis(context: Context) {
                 }
             }
         }
-        is Action.CallNumber -> try {
-            ctx.startActivity(
-                Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", a.number, null))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-            null
-        } catch (_: ActivityNotFoundException) {
-            "I could not find an Android dialler to open, sir."
-        }
-        is Action.MessageNumber -> try {
-            ctx.startActivity(
-                Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", a.number, null))
-                    .putExtra("sms_body", a.message)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-            null
-        } catch (_: ActivityNotFoundException) {
-            "I could not find an SMS app to open, sir."
-        }
+        is Action.CallNumber -> startNumberAction("call", a.number, null)
+        is Action.MessageNumber -> startNumberAction("message", a.number, a.message)
         is Action.CallContact -> startContactAction("call", a.name, null)
         is Action.MessageContact -> startContactAction("message", a.name, a.message)
         Action.ReadScreen -> WatcherService.readVisibleScreen()?.let { "Visible screen text (kept on this device):\n$it" }
@@ -731,6 +714,21 @@ class Jarvis(context: Context) {
             "Android could not open ${chosen.first}, sir."
         } catch (_: SecurityException) {
             "Android did not allow ${chosen.first} to open, sir."
+        }
+    }
+
+    private fun startNumberAction(mode: String, number: String, message: String?): String? {
+        return try {
+            ctx.startActivity(Intent(ctx, ContactActionActivity::class.java)
+                .putExtra(ContactActionActivity.EXTRA_MODE, mode)
+                .putExtra(ContactActionActivity.EXTRA_NUMBER, number)
+                .putExtra(ContactActionActivity.EXTRA_MESSAGE, message)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            null
+        } catch (_: ActivityNotFoundException) {
+            "I could not open the phone action, sir."
+        } catch (_: SecurityException) {
+            "Android did not allow the phone action, sir."
         }
     }
 
