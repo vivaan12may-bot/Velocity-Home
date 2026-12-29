@@ -549,3 +549,9 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Other AI profiles do not invoke image inference or trigger a VISION model switch. VISION inference uses the existing serialised LocalBrain model manager and remains on-device; no screenshot upload was added.
 - The visual prompt requests descriptions in words and explicitly forbids invented coordinates or hidden state. Existing action validators still require visible labels/unique targets for taps and gestures, so a visual description alone cannot authorise a guessed touch.
 - This is an initial visual-context bridge, not full game-state recognition or universal game control. VISION model/projector installation, device performance, screenshot permission/API behaviour, and real-game recognition still need CI and physical-device validation.
+
+
+### VISION evidence handling in the game planner (2026-12-29)
+- Updated the app-navigation planner instructions to recognise accessibility text, on-device OCR, and optional VISION descriptions as distinct current-screen evidence sources.
+- VISION descriptions may help interpret scene/game state, but are explicitly treated as fallible context. The planner is forbidden from turning visual guesses into control labels or coordinates; Android still has to resolve a unique live accessibility/OCR target before labelled actions execute.
+- This closes a prompt mismatch where the observer supplied a VISION description but the planner was told to rely only on accessibility text. It does not make icon-only controls actionable without a separately verified target.
