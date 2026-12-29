@@ -8,7 +8,7 @@ import android.speech.tts.TextToSpeech
 import android.telephony.TelephonyManager
 import java.util.Locale
 
-/** Tracks cellular call state and announces the incoming caller once when Android exposes its number. */
+/** Announces the incoming caller once per ringing call when Android exposes caller information. */
 class CallStateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != TelephonyManager.ACTION_PHONE_STATE_CHANGED) return
@@ -33,24 +33,33 @@ class CallStateReceiver : BroadcastReceiver() {
         }
         if (stored != CallState.RINGING) return
 
-        // Android 10+ and some carrier/OEM builds redact this deprecated broadcast extra.
-        // In that case we announce the caller as unavailable rather than guessing.
+        // Android 10+ and some carrier/OEM builds redact this broadcast extra.
+        // Never guess a caller's identity when the number is unavailable.
         @Suppress("DEPRECATION")
-        val incomingNumber = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER).orEmpty().trim()
-        val callToken = incomingNumber.ifBlank { "private" }
+        val incomingNumber = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)
+            .orEmpty()
+            .trim()
+        val callToken = incomingNumber.ifBlank { PRIVATE_CALL_TOKEN }
         if (preferences.getString(KEY_ANNOUNCED_CALL, null) == callToken) return
         preferences.edit().putString(KEY_ANNOUNCED_CALL, callToken).apply()
 
-        val caller = if (incomingNumber.isBlank()) {
-            "a private or unavailable number"
-        } else lookupCallerName(context, incomingNumber) ?: "an unknown number"
-        announce(context.applicationContext, "Sir, you are getting a call from $caller.")
+        val caller = when {
+            incomingNumber.isBlank() -> "a private or unavailable number"
+            else -> lookupCallerName(context, incomingNumber) ?: "an unknown number"
+        }
+        announce(context.applicationContext, "Sir, you have a call from $caller.")
     }
 
     private fun lookupCallerName(context: Context, number: String): String? {
-        if (context.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return null
+        if (context.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return null
+
         return runCatching {
-            val uri = Uri.withAppendedPath(android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+            val uri = Uri.withAppendedPath(
+                android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
+                Uri.encode(number)
+            )
             context.contentResolver.query(
                 uri,
                 arrayOf(android.provider.ContactsContract.PhoneLookup.DISPLAY_NAME),
@@ -58,7 +67,11 @@ class CallStateReceiver : BroadcastReceiver() {
                 null,
                 null
             )?.use { cursor ->
-                if (cursor.moveToFirst()) cursor.getString(0)?.trim()?.takeIf { it.isNotBlank() } else null
+                if (cursor.moveToFirst()) {
+                    cursor.getString(0)?.trim()?.takeIf { it.isNotBlank() }
+                } else {
+                    null
+                }
             }
         }.getOrNull()
     }
@@ -73,20 +86,30 @@ class CallStateReceiver : BroadcastReceiver() {
                     pending.finish()
                     return@TextToSpeech
                 }
+
                 engine.language = Locale.getDefault()
-                engine.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) = Unit
-                    override fun onDone(utteranceId: String?) {
-                        engine.shutdown()
-                        pending.finish()
+                engine.setOnUtteranceProgressListener(
+                    object : android.speech.tts.UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) = Unit
+
+                        override fun onDone(utteranceId: String?) {
+                            engine.shutdown()
+                            pending.finish()
+                        }
+
+                        @Deprecated("Deprecated in Android")
+                        override fun onError(utteranceId: String?) {
+                            engine.shutdown()
+                            pending.finish()
+                        }
                     }
-                    @Deprecated("Deprecated in Android")
-                    override fun onError(utteranceId: String?) {
-                        engine.shutdown()
-                        pending.finish()
-                    }
-                })
-                val status = engine.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, "velocity-incoming-caller")
+                )
+                val status = engine.speak(
+                    phrase,
+                    TextToSpeech.QUEUE_FLUSH,
+                    null,
+                    UTTERANCE_ID
+                )
                 if (status == TextToSpeech.ERROR) {
                     engine.shutdown()
                     pending.finish()
@@ -102,6 +125,8 @@ class CallStateReceiver : BroadcastReceiver() {
         private const val KEY_STATE = "state"
         private const val KEY_UPDATED_AT = "updated_at"
         private const val KEY_ANNOUNCED_CALL = "announced_call"
+        private const val PRIVATE_CALL_TOKEN = "private"
+        private const val UTTERANCE_ID = "velocity-incoming-caller"
     }
 }
 
