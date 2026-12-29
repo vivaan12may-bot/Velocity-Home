@@ -572,3 +572,9 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Control maps are scoped to the exact game package and shared across all six AI profiles. A profile can use only controls actually calibrated for that app.
 - Existing observe/plan/act/verify loop remains responsible for deciding when to use a calibrated control. No claim of RL Sideswipe match completion or winning is made; calibration, timing, simultaneous joystick/button combinations, gameplay quality and device compatibility still require real-phone testing.
 - CI and physical-device verification are pending for this change.
+
+
+## Simultaneous calibrated game inputs (2026-12-29)
+- Added a planner action that combines one calibrated joystick direction with one calibrated jump or boost button in a single Android multi-stroke gesture.
+- Both touch paths come exclusively from the per-game points the user saved in the calibration screen; the planner supplies only allow-listed control names and a bounded duration.
+- This provides a basic control primitive needed by games such as Rocket League Sideswipe, but it is not yet a game-specific strategy or guarantee of competitive play. Gesture timing, simultaneous input acceptance and control response must be validated on the phone.
