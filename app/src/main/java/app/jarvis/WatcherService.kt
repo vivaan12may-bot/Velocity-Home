@@ -440,6 +440,43 @@ class WatcherService : AccessibilityService() {
         return dispatchGesture(gesture, null, null)
     }
 
+    /** Simultaneously steers with the calibrated joystick and presses one calibrated game button. */
+    private fun performCalibratedGameChord(
+        targetPackage: String,
+        movementControl: String,
+        buttonControl: String,
+        durationMs: Long
+    ): Boolean {
+        if (rootInActiveWindow?.packageName?.toString() != targetPackage ||
+            movementControl !in setOf("move_left", "move_right", "move_up", "move_down") ||
+            buttonControl !in setOf("jump", "boost") || durationMs !in 100L..1_800L
+        ) return false
+        val metrics = resources.displayMetrics
+        fun point(name: String): android.graphics.PointF? {
+            val saved = GameControlMap.get(this, targetPackage, name) ?: return null
+            val x = saved.x * metrics.widthPixels
+            val y = saved.y * metrics.heightPixels
+            if (x < 1f || y < 1f || x >= metrics.widthPixels.toFloat() || y >= metrics.heightPixels.toFloat()) return null
+            return android.graphics.PointF(x, y)
+        }
+        val centre = point("joystick_center") ?: return false
+        val direction = point(movementControl) ?: return false
+        val button = point(buttonControl) ?: return false
+        val movementPath = Path().apply {
+            moveTo(centre.x, centre.y)
+            lineTo(direction.x, direction.y)
+        }
+        val buttonPath = Path().apply {
+            moveTo(button.x, button.y)
+            lineTo(button.x + 0.5f, button.y)
+        }
+        val gesture = android.accessibilityservice.GestureDescription.Builder()
+            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(movementPath, 0, durationMs))
+            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(buttonPath, 0, durationMs))
+            .build()
+        return dispatchGesture(gesture, null, null)
+    }
+
     /** Launches an app, then repeatedly observes its UI and asks the offline brain for one safe next step. */
     private fun startAppTask(appName: String, goal: String): Boolean {
         val profileId = runCatching { AIProfile.current(this).id }.getOrDefault("")
@@ -579,6 +616,14 @@ class WatcherService : AccessibilityService() {
                         if (!gameSession || !performCalibratedGameControl(targetPackage, plannedStep.target, plannedStep.durationMs)) {
                             phoneTaskToken++
                             Live.line(ChatLine("jarvis", "caution", "I cannot use that game control safely. Check that this game has been calibrated and that the saved control points still match the screen."), Store(this).activeChat().id)
+                        } else {
+                            main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, plannedStep.durationMs + 350)
+                        }
+                    }
+                    "game_chord" -> {
+                        if (!gameSession || !performCalibratedGameChord(targetPackage, plannedStep.target, plannedStep.secondTarget, plannedStep.durationMs)) {
+                            phoneTaskToken++
+                            Live.line(ChatLine("jarvis", "caution", "I cannot perform that combined game input safely. Check the saved joystick and button calibration for this game."), Store(this).activeChat().id)
                         } else {
                             main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, plannedStep.durationMs + 350)
                         }
