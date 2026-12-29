@@ -578,3 +578,9 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Added a planner action that combines one calibrated joystick direction with one calibrated jump or boost button in a single Android multi-stroke gesture.
 - Both touch paths come exclusively from the per-game points the user saved in the calibration screen; the planner supplies only allow-listed control names and a bounded duration.
 - This provides a basic control primitive needed by games such as Rocket League Sideswipe, but it is not yet a game-specific strategy or guarantee of competitive play. Gesture timing, simultaneous input acceptance and control response must be validated on the phone.
+
+
+## Calibration capture timing (2026-12-29)
+- When calibration launches Rocket League Sideswipe from chat, VELOCITY now allows approximately 20 seconds after the game window appears so the user can enter a practice match before the calibration screenshot is taken.
+- When calibration is requested while the game is already foreground, the capture uses a short settle delay instead.
+- This avoids calibrating against the title/menu screen when the actual joystick and gameplay buttons are not visible.
