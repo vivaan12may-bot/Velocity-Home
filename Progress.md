@@ -492,3 +492,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - The Home screen row opens Android's default Home app / launcher selection settings where supported.
 - Commit: `7f7d664ad9aea25b6ca9122edf56f21f01020bea`.
 - CI and device verification remain pending; no phone testing is claimed.
+
+
+### Settings CI compile correction (2026-12-29)
+- The first exact-head PR #19 Android CI run `50814895522` failed during Kotlin compilation in `JarvisSettingsActivity.kt` on two API/property references: `singleLine` and `Settings.ACTION_ZEN_MODE_SETTINGS`.
+- Replaced the EditText property assignment with `setSingleLine(true)` and used the Android Zen Mode settings action string literal for compatibility with the configured SDK.
+- Fix commit: `dd53e5b4a2108ccc4162ee0ce2c8fce2c6cb0034`.
+- A fresh exact-head Android CI run is required; no build/test pass or phone validation is claimed.
