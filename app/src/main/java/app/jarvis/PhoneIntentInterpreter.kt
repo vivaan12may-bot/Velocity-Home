@@ -158,8 +158,8 @@ internal object PhoneIntentInterpreter {
         val prompt = buildString {
             append("<|im_start|>system\n")
             append("You are VELOCITY's Android app-navigation controller. Choose exactly one next action based only on the visible accessibility text. ")
-            append("Return one JSON object: tap with label; type with text and purpose search/draft; scroll or swipe with direction up/down/left/right; long_press with an exact visible label; drag with from_label and to_label for two uniquely labelled visible targets; multi_touch with first_label, second_label and duration_ms (100..600) for two distinct, simultaneously pressed, uniquely labelled visible controls; wait; done; or ask with message. ")
-            append("Never invent a button or screen element. Use exact visible labels. Use a directional swipe only when the visible screen and goal make the direction clear. Use long_press only for a uniquely labelled visible target. Use drag only when both source and destination have unique visible accessibility labels and the task requires moving an item. Never invent labels or coordinates. If either target is ambiguous, use ask. ")
+            append("Return one JSON object: tap with label; type with text and purpose search/draft; scroll or swipe with direction up/down/left/right; long_press with an exact visible label; hold with an exact visible label and duration_ms (100..3000) for a bounded press-and-hold; drag with from_label and to_label for two uniquely labelled visible targets; multi_touch with first_label, second_label and duration_ms (100..600) for two distinct, simultaneously pressed, uniquely labelled visible controls; wait; done; or ask with message. ")
+            append("Never invent a button or screen element. Use exact visible labels. Use a directional swipe only when the visible screen and goal make the direction clear. Use long_press only for a uniquely labelled visible target. Use hold only for a uniquely labelled visible control and a duration between 100 and 3000 ms; this is a bounded press-and-hold, not an indefinite joystick latch. Use drag only when both source and destination have unique visible accessibility labels and the task requires moving an item. Never invent labels or coordinates. If either target is ambiguous, use ask. ")
             append("Type only text explicitly requested by the user's goal, and only after the screen shows the intended editable field. Mark purpose search for a search/filter query used to navigate; mark purpose draft for the final message or text the user wants prepared. ")
             append("if the goal asks for a message but contains no exact message content, do not type anything; return ask. After a draft is typed, the controller will stop for user review. ")
             append("For ANY game (racing, football, platform, action, puzzle, board, or other games), use the same observe-plan-act-verify loop. Identify the current menu, controls, HUD and game state from available screen information before acting. ")
@@ -195,6 +195,13 @@ internal object PhoneIntentInterpreter {
                 val to = json.optString("to_label").trim()
                 if (from.isNotBlank() && to.isNotBlank() && from.length <= 100 && to.length <= 100 && from != to) {
                     AppStep("drag", source = from, destination = to)
+                } else null
+            }
+            "hold" -> {
+                val label = json.optString("label").trim()
+                val duration = json.optInt("duration_ms", 1000)
+                if (label.isNotBlank() && label.length <= 100 && duration in 100..3000) {
+                    AppStep("hold", target = label, durationMs = duration.toLong())
                 } else null
             }
             "multi_touch" -> {
