@@ -478,3 +478,9 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Expanded the bounded multi-step task budget to all game-like goals (up to 128 verified steps with the existing retry cap), rather than only chess-specific phrases.
 - Rocket League Sideswipe is included as a target example: sustained steering touch/drag and separate boost/jump controls require current screen evidence. Generic multi-touch joystick execution and reliable visual understanding of unlabeled game controls are still incomplete; do not claim arbitrary-game autonomy yet.
 - The current implementation can automate labelled/OCR-detectable controls and generic swipes/drags. A dedicated visual game-state/control detector and simultaneous multi-touch joystick support remain necessary for games whose controls are icon-only or continuously held.
+
+### Remove unnecessary phone-state permission from direct call/message flow (2026-12-29)
+- Static review found that `ContactActionActivity` requested `READ_PHONE_STATE` before resolving a contact or executing a direct-number action, even though that permission is not required to place the user's explicitly requested call or prepare the SMS confirmation.
+- Removed that unrelated permission request from the direct call/message path. Contact lookup still requires `READ_CONTACTS`; direct calling still requires Android `CALL_PHONE`; SMS still requires `SEND_SMS` and an explicit recipient/message confirmation.
+- Incoming caller announcement remains a separate receiver capability and may still be limited by Android/OEM/carrier caller-ID restrictions and permission availability.
+- This reduces an unnecessary permission interruption; it does not prove successful calls or SMS delivery on a phone. Exact-head Android CI and physical-device validation remain outstanding.
