@@ -584,3 +584,11 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - When calibration launches Rocket League Sideswipe from chat, VELOCITY now allows approximately 20 seconds after the game window appears so the user can enter a practice match before the calibration screenshot is taken.
 - When calibration is requested while the game is already foreground, the capture uses a short settle delay instead.
 - This avoids calibrating against the title/menu screen when the actual joystick and gameplay buttons are not visible.
+
+
+## Monoposto racing-control support (2026-12-29)
+- Extended the per-game calibration map with accelerate, brake, gear-up and gear-down touch points in addition to steering directions.
+- Added those controls to the screenshot calibration UI and allow-listed game planner/executor. Each press uses only the exact point the user saved for that installed game package and a bounded duration.
+- This covers the basic touch-control primitives needed by Monoposto when its current control layout is calibrated. It does not yet infer racing telemetry, optimal braking points, racing lines, gear strategy or reliably drive a race to completion.
+- Hunter Assassin needs a different control path: frame-by-frame recognition of the player, enemies and safe reachable destinations, followed by verified destination taps. Static joystick/pedal calibration alone is not an adequate implementation for that game, so it is not being represented as supported yet.
+- No physical-phone testing has been performed; latest CI must pass before merge.
