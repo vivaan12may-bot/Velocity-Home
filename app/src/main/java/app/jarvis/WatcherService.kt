@@ -376,7 +376,9 @@ class WatcherService : AccessibilityService() {
 
     private fun continueAppTask(token: Int, targetPackage: String, appLabel: String, goal: String, step: Int, retries: Int) {
         if (token != phoneTaskToken) return
-        if (step >= 16 || retries >= 24) {
+        val gameSession = Regex("""\\b(play chess|play a game|play the game|play against)\\b""", RegexOption.IGNORE_CASE).containsMatchIn(goal)
+        val stepLimit = if (gameSession) 128 else 16
+        if (step >= stepLimit || retries >= 24) {
             phoneTaskToken++
             Live.line(ChatLine("jarvis", "caution", "I stopped the app task because I could not safely verify the next screen. Nothing was sent or published."), Store(this).activeChat().id)
             return
