@@ -621,6 +621,7 @@ fun confirmation(a: Action): String = when (a) {
     is Action.PlayVideoResult -> "Opening video result ${a.position}, sir."
     is Action.YouTubeSearchAndPlay -> "Starting a YouTube search for ${a.query}; I will open result ${a.position} if its video card can be identified, sir."
     Action.StopPhoneControl -> "Cancelling the pending phone task, sir."
+    Action.CalibrateGameControls -> "Opening the game control calibration screen, sir. Tap each control on the screenshot to save its position."
 }
 
 /** Decides when someone has finished talking, from the loudness of each short frame of sound. */
