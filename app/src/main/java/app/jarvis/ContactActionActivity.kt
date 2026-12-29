@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.telephony.SmsManager
 import android.view.Gravity
+import android.view.View
 import android.widget.TextView
 import kotlin.concurrent.thread
 
@@ -44,6 +45,7 @@ class ContactActionActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(32, 32, 32, 32)
         }
+        status.visibility = View.GONE
         setContentView(status)
         if (mode !in setOf("call", "message") ||
             (requestedName.isBlank() && requestedNumber.isBlank()) ||
@@ -229,6 +231,7 @@ class ContactActionActivity : Activity() {
 
     private fun finishWith(text: String) {
         status.text = text
+        status.visibility = View.VISIBLE
         status.postDelayed({ finish() }, 1_800)
     }
 }
