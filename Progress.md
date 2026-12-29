@@ -555,3 +555,11 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Updated the app-navigation planner instructions to recognise accessibility text, on-device OCR, and optional VISION descriptions as distinct current-screen evidence sources.
 - VISION descriptions may help interpret scene/game state, but are explicitly treated as fallible context. The planner is forbidden from turning visual guesses into control labels or coordinates; Android still has to resolve a unique live accessibility/OCR target before labelled actions execute.
 - This closes a prompt mismatch where the observer supplied a VISION description but the planner was told to rely only on accessibility text. It does not make icon-only controls actionable without a separately verified target.
+
+
+## Chat model identity in the brain status line (2026-12-29)
+- Replaced the idle `BRAIN: WAITING` label with the selected AI's configured offline model filename when the chat opens.
+- Switching AI profiles updates the label to that profile's registered model filename.
+- After an inference request, the existing runtime status continues to replace this idle label with the actual online provider model ID or offline model path used, or an unavailable state.
+- This is a UI/status change only; it does not change model routing or install models.
+- Android CI and physical-device behaviour remain to be verified on this branch.
