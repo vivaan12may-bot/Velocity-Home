@@ -516,3 +516,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - The controller re-observes the app after the gesture and continues only through the existing bounded observe/plan/act loop. Ambiguous, missing, off-screen, duplicate, or safety-blocked controls cause a retry and eventual safe stop.
 - This enables bounded simultaneous button presses where games expose labelled controls. It does not yet provide persistent joystick holds, icon-only control recognition, arbitrary visual game-state understanding, or unrestricted control of every Android function.
 - No physical-device test is claimed. Exact-head Android CI is required before this change can be considered validated.
+
+
+### Bounded press-and-hold control (2026-12-29)
+- Added a model-planned hold action for one exact, uniquely labelled, enabled and visible accessibility control.
+- The service derives the touch point from the current accessibility node bounds and dispatches a bounded Android press-and-hold for 100–3,000 ms. It rejects ambiguous, missing, off-screen, or safety-blocked targets and re-observes the app afterward.
+- This supplies a reusable short hold primitive for labelled controls. It is not an indefinite joystick latch, free-position joystick control, or arbitrary icon recognition; those require additional visual/gesture work.
+- No physical-device validation is claimed. Android CI must pass against the latest PR head.
