@@ -372,28 +372,40 @@ class WatcherService : AccessibilityService() {
         }
 
         phoneTaskToken++
-        main.postDelayed({
-            thread(name = "velocity-game-calibration-capture") {
-                val bytes = ScreenVision.captureImageBytes(this)
-                if (bytes == null) {
-                    Live.line(ChatLine("jarvis", "caution", "I could not capture the game screen for calibration. Keep the game visible and try again."), Store(this).activeChat().id)
-                    return@thread
+        fun captureWhenReady(attempt: Int) {
+            if (rootInActiveWindow?.packageName?.toString() != targetPackage) {
+                if (attempt < 30) {
+                    main.postDelayed({ captureWhenReady(attempt + 1) }, 500)
+                } else {
+                    Live.line(ChatLine("jarvis", "caution", "The game did not become visible, so I could not start calibration."), Store(this).activeChat().id)
                 }
-                val file = runCatching {
-                    java.io.File(cacheDir, "velocity-game-calibration-${System.currentTimeMillis()}.jpg").apply {
-                        writeBytes(bytes)
-                    }
-                }.getOrNull() ?: return@thread
-                main.post {
-                    val intent = Intent(this, GameControlCalibrationActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        putExtra(GameControlCalibrationActivity.EXTRA_PACKAGE, targetPackage)
-                        putExtra(GameControlCalibrationActivity.EXTRA_SCREENSHOT, file.absolutePath)
-                    }
-                    runCatching { startActivity(intent) }
-                }
+                return
             }
-        }, 1_400)
+            // Let the game's menu finish rendering before recording the calibration image.
+            main.postDelayed({
+                thread(name = "velocity-game-calibration-capture") {
+                    val bytes = ScreenVision.captureImageBytes(this)
+                    if (bytes == null) {
+                        Live.line(ChatLine("jarvis", "caution", "I could not capture the game screen for calibration. Keep the game visible and try again."), Store(this).activeChat().id)
+                        return@thread
+                    }
+                    val file = runCatching {
+                        java.io.File(cacheDir, "velocity-game-calibration-${System.currentTimeMillis()}.jpg").apply {
+                            writeBytes(bytes)
+                        }
+                    }.getOrNull() ?: return@thread
+                    main.post {
+                        val intent = Intent(this, GameControlCalibrationActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            putExtra(GameControlCalibrationActivity.EXTRA_PACKAGE, targetPackage)
+                            putExtra(GameControlCalibrationActivity.EXTRA_SCREENSHOT, file.absolutePath)
+                        }
+                        runCatching { startActivity(intent) }
+                    }
+                }
+            }, 1_600)
+        }
+        main.postDelayed({ captureWhenReady(0) }, 500)
         return true
     }
 
