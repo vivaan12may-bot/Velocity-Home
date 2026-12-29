@@ -3,12 +3,12 @@ package app.jarvis
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.speech.tts.TextToSpeech
 import android.telephony.TelephonyManager
+import java.util.Locale
 
-/**
- * Stores only the current cellular-call state.
- * It deliberately does not read or persist caller IDs, phone numbers, or call audio.
- */
+/** Tracks cellular call state and announces the incoming caller once when Android exposes its number. */
 class CallStateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != TelephonyManager.ACTION_PHONE_STATE_CHANGED) return
@@ -21,21 +21,71 @@ class CallStateReceiver : BroadcastReceiver() {
             else -> return
         }
 
-        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-            .edit()
+        val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        preferences.edit()
             .putString(KEY_STATE, stored.value)
             .putLong(KEY_UPDATED_AT, System.currentTimeMillis())
             .apply()
+
+        if (stored == CallState.IDLE) {
+            preferences.edit().remove(KEY_ANNOUNCED_CALL).apply()
+            return
+        }
+        if (stored != CallState.RINGING) return
+
+        // Android 10+ and some carrier/OEM builds redact this deprecated broadcast extra.
+        // In that case we announce the caller as unavailable rather than guessing.
+        @Suppress("DEPRECATION")
+        val incomingNumber = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER).orEmpty().trim()
+        val callToken = incomingNumber.ifBlank { "private-${System.currentTimeMillis() / 5_000L}" }
+        if (preferences.getString(KEY_ANNOUNCED_CALL, null) == callToken) return
+        preferences.edit().putString(KEY_ANNOUNCED_CALL, callToken).apply()
+
+        val caller = if (incomingNumber.isBlank()) {
+            "a private or unavailable number"
+        } else lookupCallerName(context, incomingNumber) ?: "an unknown number"
+        announce(context.applicationContext, "Sir, you are getting a call from $caller.")
+    }
+
+    private fun lookupCallerName(context: Context, number: String): String? {
+        if (context.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return null
+        return runCatching {
+            val uri = Uri.withAppendedPath(android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+            context.contentResolver.query(
+                uri,
+                arrayOf(android.provider.ContactsContract.PhoneLookup.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0)?.trim()?.takeIf { it.isNotBlank() } else null
+            }
+        }.getOrNull()
+    }
+
+    private fun announce(context: Context, phrase: String) {
+        runCatching {
+            TextToSpeech(context) { result ->
+                if (result != TextToSpeech.SUCCESS) return@TextToSpeech
+                val engine = activeSpeech
+                if (engine !== null) {
+                    engine.language = Locale.getDefault()
+                    engine.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, "velocity-incoming-caller")
+                }
+            }.also { activeSpeech = it }
+        }
     }
 
     companion object {
         private const val PREFERENCES = "jarvis_call_state"
         private const val KEY_STATE = "state"
         private const val KEY_UPDATED_AT = "updated_at"
+        private const val KEY_ANNOUNCED_CALL = "announced_call"
+        @Volatile private var activeSpeech: TextToSpeech? = null
     }
 }
 
-/** Shared call-state values for later integration with AssistActivity and VoiceService. */
+/** Shared call-state values for integration with AssistActivity and VoiceService. */
 enum class CallState(val value: String) {
     IDLE("idle"),
     RINGING("ringing"),
