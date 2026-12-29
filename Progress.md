@@ -523,3 +523,9 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - The service derives the touch point from the current accessibility node bounds and dispatches a bounded Android press-and-hold for 100–3,000 ms. It rejects ambiguous, missing, off-screen, or safety-blocked targets and re-observes the app afterward.
 - This supplies a reusable short hold primitive for labelled controls. It is not an indefinite joystick latch, free-position joystick control, or arbitrary icon recognition; those require additional visual/gesture work.
 - No physical-device validation is claimed. Android CI must pass against the latest PR head.
+
+### All-genre game-planner coverage (2026-12-29)
+- Expanded the on-device game planner's genre guidance to explicitly cover racing/driving, sports, platformers, action/adventure, RPG/MMORPG, strategy/RTS, tower defence, puzzle/match, board/card, simulation/sandbox, rhythm/music, fighting, and survival/crafting games.
+- Added genre-aware examples for likely control categories (such as movement, pass/shoot, jump, inventory, dialogue, selectable units, tiles/cards, building, and timed prompts), while requiring every action to be grounded in controls actually visible and unambiguous on the current screen.
+- This is broad planner coverage, not a claim of perfect autonomous play in every title. Games with icon-only controls, continuous analog inputs, inaccessible state, or complex visual boards still need stronger visual recognition and/or game-specific adapters. Existing bounded gesture limits and safe-stop behaviour remain in force.
+- Android CI must pass on the new exact branch head; physical-device testing has not been performed.
