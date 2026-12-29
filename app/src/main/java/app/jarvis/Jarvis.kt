@@ -718,6 +718,10 @@ class Jarvis(context: Context) {
     }
 
     private fun startNumberAction(mode: String, number: String, message: String?): String? {
+        val capability = if (mode == "call") DeviceCapability.PHONE_CALL else DeviceCapability.SMS_SEND
+        if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, capability)) {
+            return "Phone control is not available to the active VELOCITY profile, sir."
+        }
         return try {
             ctx.startActivity(Intent(ctx, ContactActionActivity::class.java)
                 .putExtra(ContactActionActivity.EXTRA_MODE, mode)
@@ -733,8 +737,12 @@ class Jarvis(context: Context) {
     }
 
     private fun startContactAction(mode: String, name: String, message: String?): String? {
-        if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, DeviceCapability.CONTACTS_READ)) {
-            return "Contact access is not available to the active profile, sir."
+        val profileId = AIProfile.current(ctx).id
+        val capability = if (mode == "call") DeviceCapability.PHONE_CALL else DeviceCapability.SMS_SEND
+        if (!DeviceCapabilityPolicy.canAccess(profileId, DeviceCapability.CONTACTS_READ) ||
+            !DeviceCapabilityPolicy.canAccess(profileId, capability)
+        ) {
+            return "Contact or phone control is not available to the active profile, sir."
         }
         return try {
             ctx.startActivity(Intent(ctx, ContactActionActivity::class.java)
