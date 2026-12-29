@@ -376,7 +376,7 @@ class WatcherService : AccessibilityService() {
 
     private fun continueAppTask(token: Int, targetPackage: String, appLabel: String, goal: String, step: Int, retries: Int) {
         if (token != phoneTaskToken) return
-        val gameSession = Regex("""\b(play|race|drive|steer|complete.*level|finish.*level|win.*match|start.*game)\b""", RegexOption.IGNORE_CASE).containsMatchIn(goal)
+        val gameSession = Regex("""\b(play|game|match|race|drive|steer|score|shoot|pass|tackle|jump|platform|puzzle|solve|chess|board|card|turn|strategy|defend|tower|rhythm|beat|craft|survive|quest|boss|dungeon|level|complete.*level|finish.*level|win.*match|start.*game)\b""", RegexOption.IGNORE_CASE).containsMatchIn(goal)
         val stepLimit = if (gameSession) 128 else 16
         if (step >= stepLimit || retries >= 24) {
             phoneTaskToken++
