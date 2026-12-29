@@ -118,6 +118,8 @@ class ChatActivity : Activity() {
             }
         }
         status = mono("", 11f, theme().muted)
+        val selectedModel = app.jarvis.brain.SpecialistModelRegistry.forProfile(AIProfile.current(this).id)
+        Live.brainStatusChanged("BRAIN: ${selectedModel.relativePath}")
         log = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll = ScrollView(this).apply {
             defaultFocusHighlightEnabled = false
