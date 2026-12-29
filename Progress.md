@@ -529,3 +529,10 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Added genre-aware examples for likely control categories (such as movement, pass/shoot, jump, inventory, dialogue, selectable units, tiles/cards, building, and timed prompts), while requiring every action to be grounded in controls actually visible and unambiguous on the current screen.
 - This is broad planner coverage, not a claim of perfect autonomous play in every title. Games with icon-only controls, continuous analog inputs, inaccessible state, or complex visual boards still need stronger visual recognition and/or game-specific adapters. Existing bounded gesture limits and safe-stop behaviour remain in force.
 - Android CI must pass on the new exact branch head; physical-device testing has not been performed.
+
+### OCR-first observation for custom-rendered games (2026-12-29)
+- Fixed an observation gate in the app-task loop: it previously stopped/retried immediately when the AccessibilityNode tree contained no readable text, before screenshot OCR could run.
+- VELOCITY now attempts the existing on-device screenshot OCR even when accessibility text is empty, then plans from the combined accessibility/OCR snapshot. If both sources are empty, it retries without taking an action.
+- Updated the safety checks for tap/type/hold/multi-touch/drag planning to use the same combined observation where applicable, so OCR-derived context is not discarded before action checks.
+- This improves entry into custom-rendered games and screens with sparse accessibility semantics, but OCR still recognises text only; it does not detect arbitrary icons, game pieces, joystick locations, or continuous game state.
+- Exact-head Android CI is required. No physical-device testing is claimed.
