@@ -452,3 +452,12 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - The two feature PRs are now merged. A final combined `main` workflow run must still be checked before marking the automated merge/build milestone complete.
 - Remaining validation is on a real Android phone: runtime permission flows, accessibility behaviour across apps, OCR/screenshot behaviour, online/offline provider and model paths, and the combined end-to-end test. No phone testing is claimed.
 - Wake-word model work and call takeover remain intentionally out of scope and untouched.
+### Direct phone actions and richer screen gestures (2026-12-29)
+- Added explicit `CALL_PHONE` and `SEND_SMS` Android permissions. Named-contact and direct-number call/message commands now route through the same on-device recipient resolution flow.
+- Explicit calls use Android `ACTION_CALL` after the user has issued a call command and Android grants Phone permission; ambiguous contacts and multiple numbers still require the user to choose.
+- Explicit SMS commands preserve the dictated text and show the exact recipient and message for user confirmation before using Android's SMS service. Missing or invalid recipients/messages fail closed.
+- Incoming cellular-call broadcasts now attempt to match the supplied incoming number against local contacts and announce the saved name once per ringing call using Android text-to-speech. Android 10+ and some OEM/carrier builds may redact the incoming-number extra; those calls are announced as private/unavailable rather than guessed.
+- Extended app-task planning/execution with directional left/right/up/down swipes and a bounded long-press on one uniquely labelled, visible accessibility target.
+- These changes are code-level implementation only. Android runtime permission flows, carrier caller-ID availability, OEM behaviour, SMS delivery, and gestures have not yet been verified on a physical phone.
+- The app-task planner still relies on accessibility labels plus OCR text. It does not yet have visual chessboard-state recognition or reliable piece-coordinate/drag planning for arbitrary custom-rendered games; do not claim that it can independently play Chess against a named bot until that capability is implemented and tested.
+- Next: add focused parser/gesture tests, run Android unit tests and debug APK CI against this exact branch head, fix all failures, then complete the missing game-board visual understanding before considering a merge to `main`.
