@@ -541,3 +541,11 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Expanded the app-task session classifier so puzzle solving, chess/board/card turns, strategy/defence, rhythm, platforming, sports actions, quests/bosses, crafting and survival goals receive the larger bounded game-session budget.
 - This avoids treating many non-racing genres as short ordinary app tasks that stop after 16 actions. The existing maximum of 128 observed steps and retry/safe-stop cap remains unchanged.
 - The classifier is still a heuristic; a larger budget does not imply the planner can read every game's state or safely perform every action. Exact-head Android CI and physical-device validation remain required.
+
+
+### On-device VISION screen descriptions (2026-12-29)
+- Added a bounded screenshot-to-JPEG path in ScreenVision; it captures the current display through Android's AccessibilityService screenshot API, copies the hardware-backed image safely, and rejects empty or oversized image payloads.
+- When the active VELOCITY profile is VISION, the app-task observer can pass that screenshot to the dedicated local multimodal model and append its text description to the accessibility/OCR snapshot.
+- Other AI profiles do not invoke image inference or trigger a VISION model switch. VISION inference uses the existing serialised LocalBrain model manager and remains on-device; no screenshot upload was added.
+- The visual prompt requests descriptions in words and explicitly forbids invented coordinates or hidden state. Existing action validators still require visible labels/unique targets for taps and gestures, so a visual description alone cannot authorise a guessed touch.
+- This is an initial visual-context bridge, not full game-state recognition or universal game control. VISION model/projector installation, device performance, screenshot permission/API behaviour, and real-game recognition still need CI and physical-device validation.
