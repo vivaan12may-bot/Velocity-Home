@@ -75,6 +75,8 @@ sealed class Action {
     data class CallContact(val name: String) : Action()
     data class MessageContact(val name: String, val message: String) : Action()
     data object StopPhoneControl : Action()
+    /** Opens a user-guided calibration screen for the currently visible game. */
+    data object CalibrateGameControls : Action()
 }
 
 // Everything below is matched against normalize()d text (lower case, same length as what was said),
