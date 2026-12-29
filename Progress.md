@@ -499,3 +499,12 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - For a saved contact, the placeholder is the locally resolved contact display name. For a number not found in contacts, it says “an unknown number”; when Android redacts the number, it says “a private or unavailable number” rather than guessing.
 - Keeps the existing once-per-ringing-call announcement guard and TTS completion/error cleanup.
 - This changes the announcement wording and retains the existing Android caller-ID limitations. It has not yet been verified on a physical phone; exact-head Android CI is pending.
+
+
+### Caller identification fix — Android CallScreeningService (2026-12-29)
+- Replaced caller-name extraction from the deprecated PHONE_STATE broadcast extra with Android's supported CallScreeningService caller-identification API, which reads the incoming telephone handle from Call.Details.
+- Added an explicit VELOCITY Settings control to request Android's ROLE_CALL_SCREENING after the user taps it. Android still requires the user to approve the role; it is not silently granted.
+- The screening service immediately allows incoming calls and does not block, reject, or silence them. It then resolves the number against local contacts and announces the saved display name, or “an unknown number” if no contact matches.
+- The phone-state receiver now records call state only and clears the announcement de-duplication marker when the call ends. It no longer announces a misleading private number from the deprecated broadcast path.
+- Restricted/private presentation, unsupported call types, OEM/carrier restrictions, missing role approval, or missing contacts permission can still prevent a name from being available.
+- Code update only: exact-head Android CI and physical-device behaviour remain unverified. Enable Caller identification in VELOCITY Settings before testing.
