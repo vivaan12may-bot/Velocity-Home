@@ -72,7 +72,7 @@ class JarvisSettingsActivity : Activity() {
         search = EditText(this).apply {
             hint = "Search settings"
             textSize = 15f
-            singleLine = true
+            setSingleLine(true)
             setTextColor(ink)
             setHintTextColor(muted)
             setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_menu_search, 0, 0, 0)
@@ -130,7 +130,7 @@ class JarvisSettingsActivity : Activity() {
         )),
         SettingSection("Notifications", listOf(
             SettingEntry("♧", "Notifications", "Notification history, conversations and app alerts", "android.settings.NOTIFICATION_SETTINGS", fallback = Settings.ACTION_APP_NOTIFICATION_SETTINGS),
-            SettingEntry("◷", "Do Not Disturb", "Set schedules and interruption rules", Settings.ACTION_ZEN_MODE_SETTINGS, fallback = "android.settings.NOTIFICATION_SETTINGS")
+            SettingEntry("◷", "Do Not Disturb", "Set schedules and interruption rules", "android.settings.ZEN_MODE_SETTINGS", fallback = "android.settings.NOTIFICATION_SETTINGS")
         )),
         SettingSection("Battery", listOf(
             SettingEntry("▰", "Battery", "Battery usage, saver and background activity", Settings.ACTION_BATTERY_SAVER_SETTINGS, fallback = Settings.ACTION_SETTINGS)
