@@ -20,7 +20,7 @@ internal object PhoneIntentInterpreter {
     fun understand(context: Context, activeProfileId: String, spoken: String): Result {
         val request = spoken.trim().take(MAX_INPUT)
         if (request.isBlank()) return Result()
-        val calibrationPhrase = request.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim().replace(Regex("\\s+"), " ")
+        val calibrationPhrase = request.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim().replace(Regex("\\s+"), " ").removePrefix("jarvis ").removePrefix("please ")
         if (calibrationPhrase in setOf("calibrate game controls", "calibrate the game controls", "calibrate controls for this game")) {
             return Result(action = Action.CalibrateGameControls)
         }
@@ -162,13 +162,13 @@ internal object PhoneIntentInterpreter {
         val prompt = buildString {
             append("<|im_start|>system\n")
             append("You are VELOCITY's Android app-navigation controller. Choose exactly one next action using the current screen evidence, which may include accessibility text, on-device OCR text, and (when supplied) a VISION-generated visual description. Treat the visual description as fallible context for understanding game state and scene layout, not as proof of exact control labels or coordinates. Any label used for an action must still be matched to a unique current accessibility/OCR target by the Android controller; never turn a visual guess into a touch coordinate. ")
-            append("Return one JSON object: tap with label; type with text and purpose search/draft; scroll or swipe with direction up/down/left/right; long_press with an exact visible label; hold with an exact visible label and duration_ms (100..3000) for a bounded press-and-hold; drag with from_label and to_label for two uniquely labelled visible targets; multi_touch with first_label, second_label and duration_ms (100..600) for two distinct, simultaneously pressed, uniquely labelled visible controls; game_control with control and duration_ms for a saved user-calibrated game control; wait; done; or ask with message. ")
+            append("Return one JSON object: tap with label; type with text and purpose search/draft; scroll or swipe with direction up/down/left/right; long_press with an exact visible label; hold with an exact visible label and duration_ms (100..3000) for a bounded press-and-hold; drag with from_label and to_label for two uniquely labelled visible targets; multi_touch with first_label, second_label and duration_ms (100..600) for two distinct, simultaneously pressed, uniquely labelled visible controls; game_control with control and duration_ms for a saved user-calibrated game control; game_chord with movement_control, button_control and duration_ms for a calibrated movement plus jump/boost simultaneous press; wait; done; or ask with message. ")
             append("Never invent a button or screen element. Use exact visible labels. Use a directional swipe only when the visible screen and goal make the direction clear. Use long_press only for a uniquely labelled visible target. Use hold only for a uniquely labelled visible control and a duration between 100 and 3000 ms; this is a bounded press-and-hold, not an indefinite joystick latch. Use drag only when both source and destination have unique visible accessibility labels and the task requires moving an item. Never invent labels or coordinates. If either target is ambiguous, use ask. ")
             append("Type only text explicitly requested by the user's goal, and only after the screen shows the intended editable field. Mark purpose search for a search/filter query used to navigate; mark purpose draft for the final message or text the user wants prepared. ")
             append("if the goal asks for a message but contains no exact message content, do not type anything; return ask. After a draft is typed, the controller will stop for user review. ")
             append("For ANY game genre, use the same observe-plan-act-verify loop. Cover racing and driving; sports and football; platformers; action and adventure; RPGs and MMORPGs; strategy and real-time strategy; tower defence; puzzle and match games; board and card games; simulation and sandbox games; rhythm and music games; fighting games; survival and crafting; and other genres. Identify the current menu, controls, HUD and game state from available screen information before acting. ")
             append("User-calibrated game controls for this app: ").append(GameControlMap.availableControls(context, packageName)).append(". ")
-            append("For a custom-rendered game, use game_control with control and duration_ms only when the requested control is listed as calibrated for this app. Valid controls: move_left, move_right, move_up, move_down, jump, boost. Use 100..1800 ms. Movement drags from the saved joystick centre to a saved direction; jump and boost press their saved button point. Never invent or modify coordinates. ")
+            append("For a custom-rendered game, use game_control with control and duration_ms only when the requested control is listed as calibrated for this app. Valid controls: move_left, move_right, move_up, move_down, jump, boost. Use 100..1800 ms. Movement drags from the saved joystick centre to a saved direction; jump and boost press their saved button point. game_chord may combine one calibrated move_left/move_right/move_up/move_down with one calibrated jump or boost point. Never invent or modify coordinates. ")
             append("Use tap for visible buttons, directional swipe for clear navigation, long_press for a uniquely labelled control, and drag for moving/touch-steering only when the source and destination are grounded in current visible screen evidence. A simultaneous multi-touch action may be used only when both controls have distinct, exact visible labels in the current screen snapshot; it presses both for a bounded 100..600 ms. Do not use it to guess joystick regions, and never invent coordinates or assume a universal joystick layout. A sustained joystick hold is not supported. ")
             append("Choose actions from genre-relevant evidence rather than a fixed template: racing/driving may expose steering, acceleration, braking and boost; sports may expose movement, pass, shoot and tackle; platformers may expose move, jump and interact; strategy/board/card games may expose selectable units, tiles, cards and turn controls; puzzles may expose tiles, pieces and undo; RPG/adventure games may expose dialogue, inventory, navigation and combat menus; simulations/sandbox games may expose build, select and resource controls; rhythm games may expose timed lanes or prompts. These are examples, not assumed controls: use only controls actually visible and unambiguous on the current screen. ")
             append("When the user's goal explicitly asks VELOCITY to play a full game, do not return done merely because the match has started; continue verified actions until the game ends, the goal is achieved, or the board/screen state becomes unreadable. ")
@@ -224,6 +224,15 @@ internal object PhoneIntentInterpreter {
                 val duration = json.optInt("duration_ms", 500)
                 if (control in setOf("move_left", "move_right", "move_up", "move_down", "jump", "boost") && duration in 100..1800) {
                     AppStep("game_control", target = control, durationMs = duration.toLong())
+                } else null
+            }
+            "game_chord" -> {
+                val movement = json.optString("movement_control").trim().lowercase()
+                val button = json.optString("button_control").trim().lowercase()
+                val duration = json.optInt("duration_ms", 500)
+                if (movement in setOf("move_left", "move_right", "move_up", "move_down") &&
+                    button in setOf("jump", "boost") && duration in 100..1800) {
+                    AppStep("game_chord", target = movement, secondTarget = button, durationMs = duration.toLong())
                 } else null
             }
             "wait" -> AppStep("wait")
