@@ -466,3 +466,4 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - This can support board/item movement only when the target app exposes both source and destination as distinct accessibility labels. It is not yet chessboard recognition: custom-rendered boards with no labelled squares still need a visual board detector and piece-position model.
 - Updated the PR scope to distinguish available swipe/long-press/labelled-drag primitives from the still-missing game-specific visual reasoning.
 - The phone-action Activity now also requests `READ_PHONE_STATE` from an Activity context when needed for incoming-call state/caller announcements; declining it does not block the explicitly requested call/message flow.
+- Added shared `PHONE_CALL`, `SMS_SEND`, and `CALL_STATE_READ` capability identifiers to the six-profile device contract, and gated contact/number call and SMS command dispatch through the active profile's shared policy.
