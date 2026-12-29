@@ -138,7 +138,7 @@ internal object PhoneIntentInterpreter {
         }
     }
 
-    data class AppStep(val action: String, val target: String = "", val text: String = "", val direction: String = "", val message: String = "", val purpose: String = "")
+    data class AppStep(val action: String, val target: String = "", val text: String = "", val direction: String = "", val message: String = "", val purpose: String = "", val source: String = "", val destination: String = "")
 
     /** Plans one next action from the current accessibility snapshot. Screen content stays on-device. */
     fun nextAppStep(context: Context, profileId: String, appName: String, goal: String, screen: String): AppStep? {
@@ -146,8 +146,8 @@ internal object PhoneIntentInterpreter {
         val prompt = buildString {
             append("<|im_start|>system\n")
             append("You are VELOCITY's Android app-navigation controller. Choose exactly one next action based only on the visible accessibility text. ")
-            append("Return one JSON object: tap with label; type with text and purpose search/draft; scroll or swipe with direction up/down/left/right; long_press with an exact visible label; wait; done; or ask with message. ")
-            append("Never invent a button or screen element. Use exact visible labels. Use a directional swipe only when the visible screen and goal make the direction clear. Use long_press only for a uniquely labelled visible target. If a control is ambiguous, use ask. ")
+            append("Return one JSON object: tap with label; type with text and purpose search/draft; scroll or swipe with direction up/down/left/right; long_press with an exact visible label; drag with from_label and to_label for two uniquely labelled visible targets; wait; done; or ask with message. ")
+            append("Never invent a button or screen element. Use exact visible labels. Use a directional swipe only when the visible screen and goal make the direction clear. Use long_press only for a uniquely labelled visible target. Use drag only when both source and destination have unique visible accessibility labels and the task requires moving an item. Never invent labels or coordinates. If either target is ambiguous, use ask. ")
             append("Type only text explicitly requested by the user's goal, and only after the screen shows the intended editable field. Mark purpose search for a search/filter query used to navigate; mark purpose draft for the final message or text the user wants prepared. ")
             append("if the goal asks for a message but contains no exact message content, do not type anything; return ask. After a draft is typed, the controller will stop for user review. ")
             append("Never send, submit, post, publish, share, delete, purchase, pay, transfer, call, change security settings, or access credentials. ")
@@ -173,6 +173,13 @@ internal object PhoneIntentInterpreter {
             "type" -> json.optString("text").takeIf { it.isNotBlank() && it.length <= 500 }?.let { AppStep("type", text = it, purpose = json.optString("purpose").trim().lowercase().takeIf { p -> p == "search" || p == "draft" } ?: "draft") }
             "scroll", "swipe" -> json.optString("direction").trim().lowercase().takeIf { it in setOf("up", "down", "left", "right") }?.let { AppStep("swipe", direction = it) }
             "long_press" -> json.optString("label").trim().takeIf { it.isNotBlank() && it.length <= 100 }?.let { AppStep("long_press", target = it) }
+            "drag" -> {
+                val from = json.optString("from_label").trim()
+                val to = json.optString("to_label").trim()
+                if (from.isNotBlank() && to.isNotBlank() && from.length <= 100 && to.length <= 100 && from != to) {
+                    AppStep("drag", source = from, destination = to)
+                } else null
+            }
             "wait" -> AppStep("wait")
             "done" -> AppStep("done")
             "ask" -> AppStep("ask", message = json.optString("message").trim().take(240).ifBlank { "I need guidance from the current screen." })
