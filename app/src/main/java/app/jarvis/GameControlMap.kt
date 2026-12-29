@@ -12,7 +12,7 @@ internal object GameControlMap {
 
     private const val PREFS = "velocity_game_control_maps"
     private val allowed = setOf(
-        "joystick_center", "move_left", "move_right", "move_up", "move_down", "jump", "boost"
+        "joystick_center", "move_left", "move_right", "move_up", "move_down", "jump", "boost", "accelerate", "brake", "gear_up", "gear_down"
     )
 
     private fun key(packageName: String, control: String) = "$packageName:$control"
@@ -46,7 +46,7 @@ internal object GameControlMap {
                 addAll(listOf("move_left", "move_right", "move_up", "move_down")
                     .filter { get(context, packageName, it) != null })
             }
-            addAll(listOf("jump", "boost").filter { get(context, packageName, it) != null })
+            addAll(listOf("jump", "boost", "accelerate", "brake", "gear_up", "gear_down").filter { get(context, packageName, it) != null })
         }
         return controls.joinToString(", ").ifBlank { "none; user calibration required" }
     }
