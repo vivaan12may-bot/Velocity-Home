@@ -20,7 +20,7 @@ internal object PhoneIntentInterpreter {
     fun understand(context: Context, activeProfileId: String, spoken: String): Result {
         val request = spoken.trim().take(MAX_INPUT)
         if (request.isBlank()) return Result()
-        val calibrationPhrase = request.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim().replace(Regex("\\s+"), " ").removePrefix("jarvis ").removePrefix("please ")
+        val calibrationPhrase = request.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim().replace(Regex("\\s+"), " ").removePrefix("please ").removePrefix("jarvis ").removePrefix("please ")
         if (calibrationPhrase in setOf("calibrate game controls", "calibrate the game controls", "calibrate controls for this game")) {
             return Result(action = Action.CalibrateGameControls)
         }
