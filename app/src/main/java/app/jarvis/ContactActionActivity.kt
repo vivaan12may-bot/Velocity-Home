@@ -23,7 +23,6 @@ class ContactActionActivity : Activity() {
         private const val REQUEST_CONTACTS = 7301
         private const val REQUEST_PHONE = 7302
         private const val REQUEST_SMS = 7303
-        private const val REQUEST_STATE = 7304
     }
 
     private data class NumberChoice(val contactId: Long, val name: String, val number: String, val label: String)
@@ -82,27 +81,12 @@ class ContactActionActivity : Activity() {
         val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
         when (requestCode) {
             REQUEST_CONTACTS -> if (granted) resolveContact() else finishWith("Contact access was not granted. No call or message was made.")
-            REQUEST_STATE -> afterPhoneStatePermission?.also { afterPhoneStatePermission = null }?.invoke()
             REQUEST_PHONE -> if (granted) pendingChoice?.let(::placeCall) else finishWith("Phone permission was not granted. I did not place the call.")
             REQUEST_SMS -> if (granted) pendingChoice?.let(::confirmAndSend) else finishWith("SMS permission was not granted. I did not send the message.")
         }
     }
 
     private var pendingChoice: NumberChoice? = null
-    private var afterPhoneStatePermission: (() -> Unit)? = null
-
-    /** Request caller-state access once from an Activity; continue the requested action even if declined. */
-    private fun requestPhoneStateIfNeeded(next: () -> Unit) {
-        if (android.os.Build.VERSION.SDK_INT < 23 ||
-            checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
-        ) {
-            next()
-        } else {
-            afterPhoneStatePermission = next
-            requestPermissions(arrayOf(Manifest.permission.READ_PHONE_STATE), REQUEST_STATE)
-        }
-    }
-
     private fun resolveContact() {
         status.text = "Searching contacts…"
         thread {
