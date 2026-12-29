@@ -349,6 +349,85 @@ class WatcherService : AccessibilityService() {
         return true
     }
 
+    /**
+     * Opens a screenshot-based calibration for the currently visible game. If chat is
+     * foreground, Rocket League Sideswipe is launched first as the default calibration target.
+     */
+    private fun startGameControlCalibration(): Boolean {
+        val currentPackage = rootInActiveWindow?.packageName?.toString()
+        val targetPackage = if (!currentPackage.isNullOrBlank() && currentPackage != packageName) {
+            currentPackage
+        } else {
+            val matches = runCatching {
+                packageManager.getInstalledApplications(0).mapNotNull { info ->
+                    val label = packageManager.getApplicationLabel(info).toString()
+                    if (normalize(label).contains("rocket league sideswipe")) info.packageName else null
+                }
+            }.getOrDefault(emptyList())
+            if (matches.size != 1) return false
+            val launch = packageManager.getLaunchIntentForPackage(matches.single()) ?: return false
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { startActivity(launch) }.getOrElse { return false }
+            matches.single()
+        }
+
+        phoneTaskToken++
+        main.postDelayed({
+            thread(name = "velocity-game-calibration-capture") {
+                val bytes = ScreenVision.captureImageBytes(this)
+                if (bytes == null) {
+                    Live.line(ChatLine("jarvis", "caution", "I could not capture the game screen for calibration. Keep the game visible and try again."), Store(this).activeChat().id)
+                    return@thread
+                }
+                val file = runCatching {
+                    java.io.File(cacheDir, "velocity-game-calibration-${System.currentTimeMillis()}.jpg").apply {
+                        writeBytes(bytes)
+                    }
+                }.getOrNull() ?: return@thread
+                main.post {
+                    val intent = Intent(this, GameControlCalibrationActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        putExtra(GameControlCalibrationActivity.EXTRA_PACKAGE, targetPackage)
+                        putExtra(GameControlCalibrationActivity.EXTRA_SCREENSHOT, file.absolutePath)
+                    }
+                    runCatching { startActivity(intent) }
+                }
+            }
+        }, 1_400)
+        return true
+    }
+
+    /** Executes only saved, user-calibrated points for the exact foreground game package. */
+    private fun performCalibratedGameControl(targetPackage: String, control: String, durationMs: Long): Boolean {
+        if (rootInActiveWindow?.packageName?.toString() != targetPackage ||
+            durationMs !in 100L..1_800L
+        ) return false
+        val allowed = setOf("move_left", "move_right", "move_up", "move_down", "jump", "boost")
+        if (control !in allowed) return false
+        val metrics = resources.displayMetrics
+        fun point(name: String): android.graphics.PointF? {
+            val saved = GameControlMap.get(this, targetPackage, name) ?: return null
+            val x = saved.x * metrics.widthPixels
+            val y = saved.y * metrics.heightPixels
+            if (x !in 1f until metrics.widthPixels.toFloat() || y !in 1f until metrics.heightPixels.toFloat()) return null
+            return android.graphics.PointF(x, y)
+        }
+        val destination = point(control) ?: return false
+        val path = Path()
+        if (control.startsWith("move_")) {
+            val centre = point("joystick_center") ?: return false
+            path.moveTo(centre.x, centre.y)
+            path.lineTo(destination.x, destination.y)
+        } else {
+            path.moveTo(destination.x, destination.y)
+            path.lineTo(destination.x + 1f, destination.y)
+        }
+        val gesture = android.accessibilityservice.GestureDescription.Builder()
+            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, durationMs))
+            .build()
+        return dispatchGesture(gesture, null, null)
+    }
+
     /** Launches an app, then repeatedly observes its UI and asks the offline brain for one safe next step. */
     private fun startAppTask(appName: String, goal: String): Boolean {
         val profileId = runCatching { AIProfile.current(this).id }.getOrDefault("")
@@ -427,7 +506,7 @@ class WatcherService : AccessibilityService() {
                 main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
                 return@thread
             }
-            val plannedStep = PhoneIntentInterpreter.nextAppStep(this, profileId, appLabel, goal, combinedSnapshot)
+            val plannedStep = PhoneIntentInterpreter.nextAppStep(this, profileId, appLabel, goal, combinedSnapshot, targetPackage)
             main.post {
                 if (token != phoneTaskToken) return@post
                 when (plannedStep?.action) {
@@ -482,6 +561,14 @@ class WatcherService : AccessibilityService() {
                             main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, plannedStep.durationMs + 350)
                         } else {
                             main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
+                        }
+                    }
+                    "game_control" -> {
+                        if (!gameSession || !performCalibratedGameControl(targetPackage, plannedStep.target, plannedStep.durationMs)) {
+                            phoneTaskToken++
+                            Live.line(ChatLine("jarvis", "caution", "I cannot use that game control safely. Check that this game has been calibrated and that the saved control points still match the screen."), Store(this).activeChat().id)
+                        } else {
+                            main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, plannedStep.durationMs + 350)
                         }
                     }
                     "multi_touch" -> {
@@ -981,6 +1068,7 @@ class WatcherService : AccessibilityService() {
                 is Action.PlayVideoResult -> service.playVisibleVideoResult(action.position)
                 is Action.YouTubeSearchAndPlay -> service.startYoutubeWorkflow(action.query, action.position)
                 is Action.AppTask -> service.startAppTask(action.appName, action.goal)
+                Action.CalibrateGameControls -> service.startGameControlCalibration()
                 Action.StopPhoneControl -> service.cancelPhoneTask()
                 else -> false
                 }
