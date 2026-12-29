@@ -388,11 +388,9 @@ class WatcherService : AccessibilityService() {
             main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
             return
         }
+        // Some games expose no useful accessibility text. Keep observing the app and let
+        // the on-device screenshot OCR provide the first usable screen snapshot.
         val snapshot = visibleScreenText().orEmpty()
-        if (snapshot.isBlank()) {
-            main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
-            return
-        }
         val profileId = runCatching { AIProfile.current(this).id }.getOrDefault("jarvis")
         if (!DeviceCapabilityPolicy.canAccess(profileId, DeviceCapability.SCREEN_READ) ||
             !DeviceCapabilityPolicy.canAccess(profileId, DeviceCapability.APP_INTERACTION)
@@ -405,12 +403,16 @@ class WatcherService : AccessibilityService() {
             // Accessibility semantics are primary; bundled on-device OCR fills in text omitted by custom-drawn controls.
             val screenshotText = ScreenVision.captureText(this).orEmpty()
             val combinedSnapshot = (snapshot + if (screenshotText.isBlank()) "" else "\nScreenshot text:\n$screenshotText").take(3_500)
+            if (combinedSnapshot.isBlank()) {
+                main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
+                return@thread
+            }
             val plannedStep = PhoneIntentInterpreter.nextAppStep(this, profileId, appLabel, goal, combinedSnapshot)
             main.post {
                 if (token != phoneTaskToken) return@post
                 when (plannedStep?.action) {
                     "tap" -> {
-                        if (!AppTaskSafety.allows(plannedStep.target, snapshot)) {
+                        if (!AppTaskSafety.allows(plannedStep.target, combinedSnapshot)) {
                             phoneTaskToken++
                             Live.line(ChatLine("jarvis", "caution", "I stopped because this screen may involve a sensitive account, credential, payment, or consequential action. Please review it manually."), Store(this).activeChat().id)
                         } else if (tapVisibleLabel(plannedStep.target)) {
@@ -431,7 +433,7 @@ class WatcherService : AccessibilityService() {
                         }
                     }
                     "type" -> {
-                        if (!AppTaskSafety.allowsTyping(snapshot)) {
+                        if (!AppTaskSafety.allowsTyping(combinedSnapshot)) {
                             phoneTaskToken++
                             Live.line(ChatLine("jarvis", "caution", "I stopped because this screen may contain sensitive account or credential information. No text was entered."), Store(this).activeChat().id)
                         } else if (typeIntoFocusedField(plannedStep.text)) {
@@ -456,21 +458,21 @@ class WatcherService : AccessibilityService() {
                         else main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
                     }
                     "hold" -> {
-                        if (holdVisibleLabel(plannedStep.target, snapshot, plannedStep.durationMs)) {
+                        if (holdVisibleLabel(plannedStep.target, combinedSnapshot, plannedStep.durationMs)) {
                             main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, plannedStep.durationMs + 350)
                         } else {
                             main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
                         }
                     }
                     "multi_touch" -> {
-                        if (multiTouchVisibleLabels(plannedStep.target, plannedStep.secondTarget, snapshot, plannedStep.durationMs)) {
+                        if (multiTouchVisibleLabels(plannedStep.target, plannedStep.secondTarget, combinedSnapshot, plannedStep.durationMs)) {
                             main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 750)
                         } else {
                             main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
                         }
                     }
                     "drag" -> {
-                        if (dragBetweenLabels(plannedStep.source, plannedStep.destination, snapshot)) {
+                        if (dragBetweenLabels(plannedStep.source, plannedStep.destination, combinedSnapshot)) {
                             main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 750)
                         } else {
                             // Custom-rendered boards often expose no square nodes. OCR may supply
