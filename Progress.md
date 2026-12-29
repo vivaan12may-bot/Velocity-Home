@@ -484,3 +484,11 @@ Read this file, inspect the current branch/PR and latest Actions runs, then cont
 - Removed that unrelated permission request from the direct call/message path. Contact lookup still requires `READ_CONTACTS`; direct calling still requires Android `CALL_PHONE`; SMS still requires `SEND_SMS` and an explicit recipient/message confirmation.
 - Incoming caller announcement remains a separate receiver capability and may still be limited by Android/OEM/carrier caller-ID restrictions and permission availability.
 - This reduces an unnecessary permission interruption; it does not prove successful calls or SMS delivery on a phone. Exact-head Android CI and physical-device validation remain outstanding.
+
+
+### Direct-call flow cleanup (2026-12-29)
+- Removed the now-unused `READ_PHONE_STATE` permission-request callback and dead continuation state from `ContactActionActivity`. The direct call/message Activity no longer contains a path that can unexpectedly prompt for call-state access.
+- Direct contact calls still resolve the requested contact locally, ask the user to choose if multiple people/numbers match, request Android `CALL_PHONE` only when needed, and then use `ACTION_CALL` for the explicitly requested call.
+- Direct-number calls skip contact lookup and require a valid number plus Android `CALL_PHONE` permission.
+- SMS remains separate: exact recipient/message confirmation is required before sending. Caller announcement remains in `CallStateReceiver`, not this Activity.
+- This is a static code cleanup, not a successful-call claim. CI and physical-device validation are still required.
