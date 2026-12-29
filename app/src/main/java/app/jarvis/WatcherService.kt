@@ -409,7 +409,7 @@ class WatcherService : AccessibilityService() {
             val saved = GameControlMap.get(this, targetPackage, name) ?: return null
             val x = saved.x * metrics.widthPixels
             val y = saved.y * metrics.heightPixels
-            if (x !in 1f until metrics.widthPixels.toFloat() || y !in 1f until metrics.heightPixels.toFloat()) return null
+            if (x < 1f || y < 1f || x >= metrics.widthPixels.toFloat() || y >= metrics.heightPixels.toFloat()) return null
             return android.graphics.PointF(x, y)
         }
         val destination = point(control) ?: return false
