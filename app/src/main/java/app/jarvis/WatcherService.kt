@@ -455,6 +455,13 @@ class WatcherService : AccessibilityService() {
                         if (longPressVisibleLabel(plannedStep.target)) main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 650)
                         else main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
                     }
+                    "hold" -> {
+                        if (holdVisibleLabel(plannedStep.target, snapshot, plannedStep.durationMs)) {
+                            main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, plannedStep.durationMs + 350)
+                        } else {
+                            main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
+                        }
+                    }
                     "multi_touch" -> {
                         if (multiTouchVisibleLabels(plannedStep.target, plannedStep.secondTarget, snapshot, plannedStep.durationMs)) {
                             main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 750)
@@ -598,6 +605,45 @@ class WatcherService : AccessibilityService() {
         return dispatchGesture(
             android.accessibilityservice.GestureDescription.Builder()
                 .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 550))
+                .build(), null, null,
+        )
+    }
+
+    /**
+     * Holds one uniquely labelled visible control for a bounded interval.
+     * This is a short press-and-hold primitive, not an indefinite joystick latch.
+     */
+    private fun holdVisibleLabel(label: String, screenText: String, durationMs: Long): Boolean {
+        if (label.isBlank() || durationMs !in 100L..3_000L || !AppTaskSafety.allows(label, screenText)) return false
+        val root = rootInActiveWindow ?: return false
+        val wanted = normalize(label).trim()
+        if (wanted.isBlank()) return false
+        val matches = mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
+        val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty()) {
+            val node = queue.removeFirst()
+            val labels = listOfNotNull(node.text?.toString(), node.contentDescription?.toString(), node.hintText?.toString())
+                .map { normalize(it).trim() }
+            if (labels.any { it == wanted } && node.isVisibleToUser && node.isEnabled) matches.add(node)
+            for (index in 0 until node.childCount) node.getChild(index)?.let(queue::addLast)
+        }
+        val unique = matches.distinctBy { node ->
+            val bounds = android.graphics.Rect()
+            node.getBoundsInScreen(bounds)
+            "${bounds.left}:${bounds.top}:${bounds.right}:${bounds.bottom}"
+        }
+        if (unique.size != 1) return false
+        val bounds = android.graphics.Rect().also { unique.single().getBoundsInScreen(it) }
+        val metrics = resources.displayMetrics
+        if (bounds.isEmpty || bounds.left < 0 || bounds.top < 0 ||
+            bounds.right > metrics.widthPixels || bounds.bottom > metrics.heightPixels) return false
+        val x = bounds.exactCenterX()
+        val y = bounds.exactCenterY()
+        val path = Path().apply { moveTo(x, y); lineTo(x + 1f, y) }
+        return dispatchGesture(
+            android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, durationMs))
                 .build(), null, null,
         )
     }
