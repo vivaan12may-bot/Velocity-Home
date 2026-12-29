@@ -453,6 +453,11 @@ class WatcherService : AccessibilityService() {
                         if (longPressVisibleLabel(plannedStep.target)) main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 650)
                         else main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
                     }
+                    "drag" -> {
+                        if (dragBetweenLabels(plannedStep.source, plannedStep.destination, snapshot)) {
+                            main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 750)
+                        } else main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
+                    }
                     "wait" -> main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 650)
                     "done" -> {
                         phoneTaskToken++
@@ -529,6 +534,46 @@ class WatcherService : AccessibilityService() {
         return dispatchGesture(
             android.accessibilityservice.GestureDescription.Builder()
                 .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 700))
+                .build(), null, null,
+        )
+    }
+
+    /** Drags between two uniquely labelled, visible accessibility targets on the current screen. */
+    private fun dragBetweenLabels(sourceLabel: String, destinationLabel: String, screenText: String): Boolean {
+        if (sourceLabel.isBlank() || destinationLabel.isBlank() ||
+            !AppTaskSafety.allows(sourceLabel, screenText) || !AppTaskSafety.allows(destinationLabel, screenText)
+        ) return false
+        val root = rootInActiveWindow ?: return false
+        fun find(label: String): android.graphics.Rect? {
+            val wanted = normalize(label).trim()
+            val matches = mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
+            val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+            queue.add(root)
+            while (queue.isNotEmpty()) {
+                val node = queue.removeFirst()
+                val labels = listOfNotNull(node.text?.toString(), node.contentDescription?.toString(), node.hintText?.toString())
+                    .map { normalize(it).trim() }
+                if (labels.any { it == wanted } && node.isVisibleToUser && node.isEnabled) matches.add(node)
+                for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
+            }
+            val unique = matches.distinctBy { node ->
+                val bounds = android.graphics.Rect()
+                node.getBoundsInScreen(bounds)
+                "${bounds.left}:${bounds.top}:${bounds.right}:${bounds.bottom}"
+            }
+            if (unique.size != 1) return null
+            return android.graphics.Rect().also { unique.single().getBoundsInScreen(it) }.takeUnless { it.isEmpty }
+        }
+        val from = find(sourceLabel) ?: return false
+        val to = find(destinationLabel) ?: return false
+        val startX = from.exactCenterX()
+        val startY = from.exactCenterY()
+        val endX = to.exactCenterX()
+        val endY = to.exactCenterY()
+        val path = Path().apply { moveTo(startX, startY); lineTo(endX, endY) }
+        return dispatchGesture(
+            android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 550))
                 .build(), null, null,
         )
     }
