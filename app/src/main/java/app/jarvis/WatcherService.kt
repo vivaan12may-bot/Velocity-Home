@@ -561,12 +561,8 @@ class WatcherService : AccessibilityService() {
                 node.getBoundsInScreen(bounds)
                 "${bounds.left}:${bounds.top}:${bounds.right}:${bounds.bottom}"
             }
-            if (unique.size == 1) {
-                return android.graphics.Rect().also { unique.single().getBoundsInScreen(it) }.takeUnless { it.isEmpty }
-            }
-            if (unique.isNotEmpty()) return null
-            // OCR is a fallback for visible labels omitted from the accessibility tree.
-            return ScreenVision.findUniqueText(this, label)?.bounds
+            if (unique.size != 1) return null
+            return android.graphics.Rect().also { unique.single().getBoundsInScreen(it) }.takeUnless { it.isEmpty }
         }
         val from = find(sourceLabel) ?: return false
         val to = find(destinationLabel) ?: return false
