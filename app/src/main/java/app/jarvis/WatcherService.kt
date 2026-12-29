@@ -444,10 +444,14 @@ class WatcherService : AccessibilityService() {
                             Live.line(ChatLine("jarvis", "caution", "I could not identify one safe text field, so I stopped without typing."), Store(this).activeChat().id)
                         }
                     }
-                    "scroll" -> {
+                    "swipe" -> {
                         val moved = WatcherService.runPhoneControl(Action.Scroll(plannedStep.direction))
                         if (moved) main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 650)
-                        else phoneTaskToken++
+                        else main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
+                    }
+                    "long_press" -> {
+                        if (longPressVisibleLabel(plannedStep.target)) main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 650)
+                        else main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
                     }
                     "wait" -> main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 650)
                     "done" -> {
@@ -496,6 +500,37 @@ class WatcherService : AccessibilityService() {
             target = node.parent
         }
         return false
+    }
+
+    /** Long-presses one uniquely labelled, safe, visible accessibility target. */
+    private fun longPressVisibleLabel(label: String): Boolean {
+        val root = rootInActiveWindow ?: return false
+        if (!AppTaskSafety.allows(label, visibleScreenText(root))) return false
+        val wanted = normalize(label).trim()
+        if (wanted.isBlank()) return false
+        val matches = mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
+        val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty()) {
+            val node = queue.removeFirst()
+            val words = listOfNotNull(node.text?.toString(), node.contentDescription?.toString(), node.hintText?.toString())
+                .map { normalize(it).trim() }
+            if (words.any { it == wanted }) matches.add(node)
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
+        }
+        val unique = matches.distinctBy { it.hashCode() }
+        if (unique.size != 1) return false
+        val bounds = android.graphics.Rect()
+        unique.single().getBoundsInScreen(bounds)
+        if (bounds.isEmpty || !unique.single().isVisibleToUser) return false
+        val x = bounds.exactCenterX()
+        val y = bounds.exactCenterY()
+        val path = Path().apply { moveTo(x, y); lineTo(x + 1f, y) }
+        return dispatchGesture(
+            android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 700))
+                .build(), null, null,
+        )
     }
 
     /** Bounded local text snapshot shared by direct and model-planned action safety checks. */
@@ -760,10 +795,27 @@ class WatcherService : AccessibilityService() {
                 Action.GoHome -> service.performGlobalAction(GLOBAL_ACTION_HOME)
                 is Action.Scroll -> {
                     val metrics = service.resources.displayMetrics
-                    val x = metrics.widthPixels * 0.5f
-                    val startY = if (action.direction == "down") metrics.heightPixels * 0.35f else metrics.heightPixels * 0.75f
-                    val endY = if (action.direction == "down") metrics.heightPixels * 0.75f else metrics.heightPixels * 0.35f
-                    val path = Path().apply { moveTo(x, startY); lineTo(x, endY) }
+                    val startX = when (action.direction) {
+                        "left" -> metrics.widthPixels * 0.78f
+                        "right" -> metrics.widthPixels * 0.22f
+                        else -> metrics.widthPixels * 0.5f
+                    }
+                    val endX = when (action.direction) {
+                        "left" -> metrics.widthPixels * 0.22f
+                        "right" -> metrics.widthPixels * 0.78f
+                        else -> startX
+                    }
+                    val startY = when (action.direction) {
+                        "down" -> metrics.heightPixels * 0.35f
+                        "up" -> metrics.heightPixels * 0.75f
+                        else -> metrics.heightPixels * 0.5f
+                    }
+                    val endY = when (action.direction) {
+                        "down" -> metrics.heightPixels * 0.75f
+                        "up" -> metrics.heightPixels * 0.35f
+                        else -> startY
+                    }
+                    val path = Path().apply { moveTo(startX, startY); lineTo(endX, endY) }
                     service.dispatchGesture(
                         android.accessibilityservice.GestureDescription.Builder()
                             .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 350))
