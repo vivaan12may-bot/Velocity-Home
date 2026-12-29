@@ -64,22 +64,36 @@ class CallStateReceiver : BroadcastReceiver() {
     }
 
     private fun announce(context: Context, phrase: String) {
-        runCatching {
+        val pending = goAsync()
+        try {
             lateinit var engine: TextToSpeech
             engine = TextToSpeech(context) { result ->
                 if (result != TextToSpeech.SUCCESS) {
                     runCatching { engine.shutdown() }
+                    pending.finish()
                     return@TextToSpeech
                 }
                 engine.language = Locale.getDefault()
                 engine.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) = Unit
-                    override fun onDone(utteranceId: String?) { engine.shutdown() }
+                    override fun onDone(utteranceId: String?) {
+                        engine.shutdown()
+                        pending.finish()
+                    }
                     @Deprecated("Deprecated in Android")
-                    override fun onError(utteranceId: String?) { engine.shutdown() }
+                    override fun onError(utteranceId: String?) {
+                        engine.shutdown()
+                        pending.finish()
+                    }
                 })
-                engine.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, "velocity-incoming-caller")
+                val status = engine.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, "velocity-incoming-caller")
+                if (status == TextToSpeech.ERROR) {
+                    engine.shutdown()
+                    pending.finish()
+                }
             }
+        } catch (_: Exception) {
+            pending.finish()
         }
     }
 
