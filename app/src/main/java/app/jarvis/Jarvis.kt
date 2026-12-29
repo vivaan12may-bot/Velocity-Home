@@ -435,6 +435,7 @@ class Jarvis(context: Context) {
             } else openInstalledApp(a.name)
         }
         is Action.AppTask -> if (WatcherService.runUiAction(a)) null else "I could not start app control. Enable VELOCITY Accessibility in Android Settings and make sure the app is installed, sir."
+        Action.CalibrateGameControls -> if (WatcherService.runUiAction(a)) null else "I could not start game calibration. Open Rocket League Sideswipe first, or make sure it is installed and VELOCITY Accessibility is enabled."
         is Action.BrowserSearch -> {
             if (!DeviceCapabilityPolicy.canAccess(AIProfile.current(ctx).id, DeviceCapability.BROWSER_ACCESS)) {
                 "Browser access is not available to the active profile, sir."
