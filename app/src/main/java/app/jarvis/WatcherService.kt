@@ -455,6 +455,13 @@ class WatcherService : AccessibilityService() {
                         if (longPressVisibleLabel(plannedStep.target)) main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 650)
                         else main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
                     }
+                    "multi_touch" -> {
+                        if (multiTouchVisibleLabels(plannedStep.target, plannedStep.secondTarget, snapshot, plannedStep.durationMs)) {
+                            main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 750)
+                        } else {
+                            main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step, retries + 1) }, 500)
+                        }
+                    }
                     "drag" -> {
                         if (dragBetweenLabels(plannedStep.source, plannedStep.destination, snapshot)) {
                             main.postDelayed({ continueAppTask(token, targetPackage, appLabel, goal, step + 1, 0) }, 750)
@@ -593,6 +600,55 @@ class WatcherService : AccessibilityService() {
                 .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 550))
                 .build(), null, null,
         )
+    }
+
+    /**
+     * Presses two uniquely labelled, currently visible controls at the same time.
+     * Both touch paths are grounded in the live accessibility tree; no model-generated
+     * coordinates are accepted. The press is deliberately bounded to 100–600 ms.
+     */
+    private fun multiTouchVisibleLabels(firstLabel: String, secondLabel: String, screenText: String, durationMs: Long): Boolean {
+        if (firstLabel.isBlank() || secondLabel.isBlank() || normalize(firstLabel) == normalize(secondLabel)) return false
+        if (durationMs !in 100L..600L || !AppTaskSafety.allows(firstLabel, screenText) ||
+            !AppTaskSafety.allows(secondLabel, screenText)) return false
+        val root = rootInActiveWindow ?: return false
+        fun find(label: String): android.graphics.Rect? {
+            val wanted = normalize(label).trim()
+            val matches = mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
+            val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+            queue.add(root)
+            while (queue.isNotEmpty()) {
+                val node = queue.removeFirst()
+                val labels = listOfNotNull(node.text?.toString(), node.contentDescription?.toString(), node.hintText?.toString())
+                    .map { normalize(it).trim() }
+                if (labels.any { it == wanted } && node.isVisibleToUser && node.isEnabled) matches.add(node)
+                for (index in 0 until node.childCount) node.getChild(index)?.let(queue::addLast)
+            }
+            val unique = matches.distinctBy { node ->
+                val bounds = android.graphics.Rect()
+                node.getBoundsInScreen(bounds)
+                "${bounds.left}:${bounds.top}:${bounds.right}:${bounds.bottom}"
+            }
+            if (unique.size != 1) return null
+            return android.graphics.Rect().also { unique.single().getBoundsInScreen(it) }.takeUnless { it.isEmpty }
+        }
+        val first = find(firstLabel) ?: return false
+        val second = find(secondLabel) ?: return false
+        val metrics = resources.displayMetrics
+        fun onScreen(rect: android.graphics.Rect) = rect.left >= 0 && rect.top >= 0 &&
+            rect.right <= metrics.widthPixels && rect.bottom <= metrics.heightPixels
+        if (!onScreen(first) || !onScreen(second)) return false
+        fun press(rect: android.graphics.Rect) = Path().apply {
+            val x = rect.exactCenterX()
+            val y = rect.exactCenterY()
+            moveTo(x, y)
+            lineTo(x + 1f, y)
+        }
+        val gesture = android.accessibilityservice.GestureDescription.Builder()
+            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(press(first), 0, durationMs))
+            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(press(second), 0, durationMs))
+            .build()
+        return dispatchGesture(gesture, null, null)
     }
 
     /** Performs a drag only between two unique OCR targets from the same fresh screenshot. */
