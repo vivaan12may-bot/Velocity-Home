@@ -58,13 +58,13 @@ class ContactActionActivity : Activity() {
             val digits = requestedNumber.count(Char::isDigit)
             if (digits !in 7..15 || requestedNumber.any { !(it.isDigit() || it == '+' || it in " ()-") }) {
                 finishWith("That phone number is not valid.")
-            } else requestPhoneStateIfNeeded { execute(NumberChoice(-1, requestedNumber, requestedNumber, "Number")) }
+            } else execute(NumberChoice(-1, requestedNumber, requestedNumber, "Number"))
         } else checkContactsPermission()
     }
 
     private fun checkContactsPermission() {
         if (checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
-            requestPhoneStateIfNeeded { resolveContact() }
+            resolveContact()
         } else {
             if (shouldShowRequestPermissionRationale(Manifest.permission.READ_CONTACTS)) {
                 AlertDialog.Builder(this)
@@ -81,7 +81,7 @@ class ContactActionActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
         when (requestCode) {
-            REQUEST_CONTACTS -> if (granted) requestPhoneStateIfNeeded { resolveContact() } else finishWith("Contact access was not granted. No call or message was made.")
+            REQUEST_CONTACTS -> if (granted) resolveContact() else finishWith("Contact access was not granted. No call or message was made.")
             REQUEST_STATE -> afterPhoneStatePermission?.also { afterPhoneStatePermission = null }?.invoke()
             REQUEST_PHONE -> if (granted) pendingChoice?.let(::placeCall) else finishWith("Phone permission was not granted. I did not place the call.")
             REQUEST_SMS -> if (granted) pendingChoice?.let(::confirmAndSend) else finishWith("SMS permission was not granted. I did not send the message.")
