@@ -37,7 +37,7 @@ class CallStateReceiver : BroadcastReceiver() {
         // In that case we announce the caller as unavailable rather than guessing.
         @Suppress("DEPRECATION")
         val incomingNumber = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER).orEmpty().trim()
-        val callToken = incomingNumber.ifBlank { "private-${System.currentTimeMillis() / 5_000L}" }
+        val callToken = incomingNumber.ifBlank { "private" }
         if (preferences.getString(KEY_ANNOUNCED_CALL, null) == callToken) return
         preferences.edit().putString(KEY_ANNOUNCED_CALL, callToken).apply()
 
@@ -65,14 +65,21 @@ class CallStateReceiver : BroadcastReceiver() {
 
     private fun announce(context: Context, phrase: String) {
         runCatching {
-            TextToSpeech(context) { result ->
-                if (result != TextToSpeech.SUCCESS) return@TextToSpeech
-                val engine = activeSpeech
-                if (engine !== null) {
-                    engine.language = Locale.getDefault()
-                    engine.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, "velocity-incoming-caller")
+            lateinit var engine: TextToSpeech
+            engine = TextToSpeech(context) { result ->
+                if (result != TextToSpeech.SUCCESS) {
+                    runCatching { engine.shutdown() }
+                    return@TextToSpeech
                 }
-            }.also { activeSpeech = it }
+                engine.language = Locale.getDefault()
+                engine.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) = Unit
+                    override fun onDone(utteranceId: String?) { engine.shutdown() }
+                    @Deprecated("Deprecated in Android")
+                    override fun onError(utteranceId: String?) { engine.shutdown() }
+                })
+                engine.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, "velocity-incoming-caller")
+            }
         }
     }
 
@@ -81,7 +88,6 @@ class CallStateReceiver : BroadcastReceiver() {
         private const val KEY_STATE = "state"
         private const val KEY_UPDATED_AT = "updated_at"
         private const val KEY_ANNOUNCED_CALL = "announced_call"
-        @Volatile private var activeSpeech: TextToSpeech? = null
     }
 }
 
