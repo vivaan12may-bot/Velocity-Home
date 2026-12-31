@@ -14,7 +14,7 @@ import edge_tts
 
 OUT = Path(sys.argv[1])
 PROFILES = {
-    "jarvis": ("Jarvis", ["Davis", "Travis", "Harvey", "service", "nervous", "Jervis", "Marvis"]),
+    "jarvis": ("Jarvis", ["Javed", "Javid", "Davis", "Travis", "Harvey", "service", "nervous", "Jervis", "Marvis"]),
     "ultron": ("Ultron", ["Altron", "alter on", "ultra", "electron", "old Ron", "Walter"]),
     "friday": ("Friday", ["Freddy", "fry day", "Freida", "Thursday", "Saturday"]),
     "edith": ("EDITH", ["Edit", "Eddie", "Eden", "Aedith", "edit this"]),
