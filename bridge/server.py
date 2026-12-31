@@ -37,6 +37,8 @@ MAX_AUDIO = 64 * 1024 * 1024
 WHISPER_MODEL = os.environ.get("JARVIS_WHISPER", "large-v3-turbo")
 # Tells Whisper which unusual words to expect; it spells them right far more often this way.
 WHISPER_PROMPT = "Jarvis, set an alarm, add a task, mark it done, remind me, idea, take a note, sir."
+# Optional domain vocabulary helps Whisper spell uncommon names consistently. Keep personal names in the local environment, not in the repository.
+WHISPER_HOTWORDS = os.environ.get("JARVIS_WHISPER_HOTWORDS", "Jarvis").strip()
 VOICE_MODEL = HERE / "models" / "piper" / "en_GB-alan-medium.onnx"
 VOICE_RATE = 22050
 # Below 1 is deeper. The tempo makes up for what lowering the pitch slows down.
@@ -415,6 +417,7 @@ def transcribe(pcm: bytes) -> str:
 
     def run() -> str:
         segments, _ = speech_model.transcribe(audio, language="en", initial_prompt=WHISPER_PROMPT,
+                                              hotwords=WHISPER_HOTWORDS or None,
                                               vad_filter=True, condition_on_previous_text=False)
         return " ".join(s.text.strip() for s in segments).strip()
 
