@@ -102,8 +102,8 @@ class ContactActionActivity : Activity() {
                 contentResolver.query(
                     android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
                     projection,
-                    android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " LIKE ?",
-                    arrayOf("%$requestedName%"),
+                    null,
+                    null,
                     android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE NOCASE ASC"
                 )?.use { cursor ->
                     val idCol = cursor.getColumnIndexOrThrow(android.provider.ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
@@ -122,30 +122,69 @@ class ContactActionActivity : Activity() {
                     }
                 }
                 val key = normalizeContactName(requestedName)
-                val exact = rows.filter { normalizeContactName(it.name) == key }
-                (if (exact.isNotEmpty()) exact else rows.filter { normalizeContactName(it.name).contains(key) })
-                    .distinctBy { it.contactId to it.number }
+                val people = rows.distinctBy { it.contactId }.map { person ->
+                    Triple(person.contactId, person.name, contactNameDistance(key, person.name))
+                }
+                val exact = people.filter { it.third == 0 }
+                val close = people.filter { it.third in 1..2 && key.length >= 5 }
+                val candidates = if (exact.isNotEmpty()) exact + close else close
+                val ids = candidates.map { it.first }.toSet()
+                val matches = rows.filter { it.contactId in ids }.distinctBy { it.contactId to it.number }
+                matches to (exact.isEmpty() || close.isNotEmpty())
             }.getOrElse {
                 runOnUiThread { finishWith("I could not read contacts on this phone.") }
                 return@thread
             }
-            runOnUiThread { showMatches(found) }
+            runOnUiThread { showMatches(found.first, found.second) }
         }
     }
 
     private fun normalizeContactName(value: String): String =
         value.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
 
-    private fun showMatches(matches: List<NumberChoice>) {
+    /**
+     * Small edit-distance matching is used only to offer a confirmation choice, never to
+     * silently place a call or send a message. It catches near-homophones such as
+     * "Prishaa" and "Trisha" when speech recognition returns the wrong one.
+     */
+    private fun contactNameDistance(requested: String, contactName: String): Int {
+        if (requested.isBlank()) return Int.MAX_VALUE
+        val candidate = normalizeContactName(contactName)
+        if (candidate == requested) return 0
+        val tokens = candidate.split(' ').filter { it.isNotBlank() }
+        val distances = tokens.map { editDistance(requested, it) }.toMutableList()
+        distances += editDistance(requested, candidate)
+        return distances.minOrNull() ?: Int.MAX_VALUE
+    }
+
+    private fun editDistance(left: String, right: String): Int {
+        if (left == right) return 0
+        if (left.isEmpty()) return right.length
+        if (right.isEmpty()) return left.length
+        var previous = IntArray(right.length + 1) { it }
+        for (i in left.indices) {
+            val current = IntArray(right.length + 1)
+            current[0] = i + 1
+            for (j in right.indices) {
+                val substitution = previous[j] + if (left[i] == right[j]) 0 else 1
+                current[j + 1] = minOf(current[j] + 1, previous[j + 1] + 1, substitution)
+            }
+            previous = current
+        }
+        return previous[right.length]
+    }
+
+    private fun showMatches(matches: List<NumberChoice>, requireConfirmation: Boolean) {
         if (matches.isEmpty()) {
-            finishWith("I could not find $requestedName in your contacts.")
+            finishWith("I could not confidently match $requestedName. No phone action was made.")
             return
         }
         val people = matches.groupBy { it.contactId }
-        if (people.size > 1) {
+        if (requireConfirmation || people.size > 1) {
             val entries = people.values.map { it.first() }
             AlertDialog.Builder(this)
-                .setTitle("Which $requestedName?")
+                .setTitle("Confirm the contact you meant")
+                .setMessage("I heard \"$requestedName\". Choose the correct saved contact.")
                 .setItems(entries.map { it.name }.toTypedArray()) { _, which ->
                     showNumbers(people[entries[which].contactId].orEmpty())
                 }
